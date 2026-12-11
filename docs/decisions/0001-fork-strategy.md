@@ -1,0 +1,96 @@
+Summary: compares a full WezTerm fork, a downstream patch layer and a workspace on `wezterm-term`, and chooses the workspace on a pinned git rev.
+
+# ADR 0001: what of WezTerm we take
+
+Status: proposed, needs owner approval in phase 0.
+Date: 2026-12-11.
+Measured against: `wezterm/wezterm` at `01821526971234923bc13a67bb3296556b56260f` (2026-12-10), MIT.
+
+## Facts the decision needs
+
+Rust lines in the upstream tree, from the checkout above: 401,748 total, minus `deps/`.
+
+| Part | Lines | What it is |
+|---|---|---|
+| `wezterm-gui` | 178,066 | window, renderer, tab bar, key assignment, Lua event wiring |
+| `window` | 23,100 | own windowing layer over X11, Wayland, Cocoa, Win32 |
+| `mux` | 11,757 | tabs, panes, domains, server protocol |
+| `wezterm-escape-parser` | 10,917 | escape parsing |
+| `term` | 10,469 | the emulator model, input encoding, images |
+| `termwiz` | 10,377 | second emulator and terminal utilities |
+| `wezterm-font` | 10,267 | font discovery, shaping, rasterising |
+| `config` | 9,833 | Lua configuration, colour schemes, key tables |
+| `wezterm-surface` | 5,242 | lines, cells, sequences |
+| `lua-api-crates` | 4,362 | 15 Lua binding crates |
+| `wezterm-cell` | 1,913 | cell and attribute types |
+
+Published on crates.io (checked 2026-12-11): `termwiz` 0.23.3, `vtparse` 0.7.0, `portable-pty` 0.9.0, `wezterm-ssh` 0.4.0 (2022). Not published: `wezterm-term`, `wezterm-gui`, `wezterm-font`, `wezterm-surface`, `wezterm-cell`, `wezterm-escape-parser`, `config`, `mux`. Upstream says why: the emulation API has no stability guarantee (issue #2799, comment by wez on 2024-01-27).
+
+Dependency facts from the manifests:
+
+- `wezterm-term` needs 18 external crates, among them `image`, `terminfo`, `lru`, `url`, `serde`, plus 6 upstream crates (`termwiz`, `wezterm-cell`, `wezterm-surface`, `wezterm-escape-parser`, `wezterm-bidi`, `wezterm-dynamic`). It does not need `config`, `mux`, `gui` or Lua.
+- `mux` depends on `config`; `config` depends on `mlua` with a vendored Lua 5.4.
+- `wezterm-gui` depends on `config`, `mux`, `mux-lua`, `mlua`, `wezterm-ssh`, `wezterm-client`, `window`, `wezterm-font`, `wezterm-term`.
+
+## Option A: full fork
+
+Copy the repository, delete what we do not want, ship our own binary.
+
+- Build simplicity: high. One workspace, everything builds as upstream builds it.
+- Upstream tracking: bad. Every release is a manual merge of a 400k-line tree whose main branch moves daily. Our diffs sit inside files upstream also edits.
+- Review burden: bad. We review upstream commits that touch our patched areas, and we cannot tell a conflict from a behaviour change without reading it.
+- Trimming: only by editing code we did not write. `wezterm-gui` is the interface we want to replace, and it is 44% of the tree. Removing Lua means cutting `config` out of `mux` and `gui`, which is a refactor of both.
+- Binary size: still large. The GUI, Lua, `wezterm-ssh` with libssh2, and four bundled fonts are linked in unless each is cut and kept compiling.
+- Verdict: rejected. The work is in the part we are replacing.
+
+## Option B: thin downstream layer that patches and vendors crates
+
+Keep upstream's crates, add a patch series, rebuild upstream's binary with our changes.
+
+- Build simplicity: medium. A `[patch]` section or a vendored directory, plus a patch series applied at build time.
+- Upstream tracking: better than A, because our changes are a list of diffs rather than a tree. Still manual: each rev bump re-applies the series.
+- Review burden: medium, and it grows with each patch.
+- Trimming: limited to Cargo features (`vendored-fonts`, `wayland`) unless we patch `gui` internals. Feature flags cannot remove the Lua config, because it is threaded through `gui` and `mux` code rather than gated.
+- Binary size: as upstream, minus the fonts.
+- Verdict: rejected for v1. It only pays off if we keep `wezterm-gui`, and the product we want is a different interface.
+
+## Option C: workspace that consumes the emulator and replaces the UI
+
+Our repository; `wezterm-term` as a git dependency on a pinned rev; our own UI, pty plumbing, config, theming and profiles.
+
+- Build simplicity: high. One dependency line with a rev; cargo resolves the upstream workspace-internal path dependencies (confirmed by an independent spike on `fe3006aef`, 2026-08-12). We cannot publish our binary's crates to crates.io while a git dependency is in the tree. We do not plan to.
+- Upstream tracking: good. A bump is one rev in one file, then we read the compile errors. All contact with their API is in `src/emulator/`.
+- Review burden: small. We review diffs in the crates we use: `term`, `surface`, `escape-parser`, `cell`, `termwiz`, `bidi`, `dynamic`.
+- Trimming: nearly all of it is possible. We use about 40k of 402k upstream lines, and none of the GUI, mux, Lua, font stack or SSH client.
+- Binary size: no GUI, no Lua, no bundled fonts, no libssh2. We still pay for image decoding and a terminfo database, both required by `wezterm-term` features for sixel and iTerm2 images.
+- What we owe: an implementation of `TerminalConfiguration` (30 method declarations) and a host type for images and clipboard; our own scrollback policy, hyperlink table, image limits, selection, search and rendering.
+- Cost accepted: no semver. A rev bump can break our adapter, and we fix it. Upstream bug fixes reach us only when we bump.
+- Verdict: chosen.
+
+## What is load-bearing and expensive to remove
+
+| Part | Why it is expensive |
+|---|---|
+| Lua config (`config` + `lua-api-crates` + `mlua`) | The config is not a module that can be unplugged: `mux` and `gui` call it. Cutting it touches both, and cutting it while keeping `gui` is the costliest single change in the tree. |
+| `wezterm-gui` | 178k lines that mix rendering, window chrome, tab UI, key assignment and Lua events. There is no seam to take half of it. |
+| `window` | Their own windowing layer, replacing winit. Keeping it means adopting their input abstraction; removing it means writing the window layer anyway, in a design that expects theirs. |
+| `mux` | Tabs and panes live here, but it depends on `config`, so it drags the Lua VM. |
+| `wezterm-font` | Shaping and rasterising are genuinely hard, but the crate is unpublished and pulls native font libraries. Our alternative is pure Rust (`swash` + `fontdb`). |
+
+## What is cheap to cut
+
+`wezterm-mux-server`, `wezterm-mux-server-impl`, `wezterm-client`, `wezterm-uds`, `codec`, `wezterm-toast-notification`, `wezterm-open-url`, `frecency`, `ratelim`, `tabout`, `procinfo`, `env-bootstrap`, `wezterm-ssh`, the GUI, the Lua crates, the bundled fonts, the serial and telnet tabs. None of them is a dependency of `wezterm-term`.
+
+## Licence obligations
+
+- WezTerm is MIT. We must keep the copyright line and the permission text in copies and substantial portions of the software, which for a binary means a notices file. MIT allows modification and redistribution, needs no source disclosure and has no copyleft.
+- `wezterm-bidi` is "MIT AND Unicode-DFS-2016" and comes with `wezterm-term`, so the Unicode licence text must be in the notices file.
+- WezTerm's bundled fonts are OFL 1.1. We inherit nothing from them because we ship no WezTerm font binary. Any font we bundle needs its own OFL notice.
+- Per-crate manifests are inconsistent: 18 of 46 `Cargo.toml` files declare a licence, the rest rely on the repository `LICENSE.md`. The repository file is the authority and it is MIT.
+
+## Rules that follow
+
+1. The pinned rev is a build input. It is recorded in `Cargo.toml`, in `docs/perf/README.md` and in every performance report.
+2. All use of upstream types stays behind `src/emulator/`. No other module names a `wezterm_*` type.
+3. A rev bump is its own phase item, with the full command set from `agents.md` and a note of what changed.
+4. If we ever need to modify upstream code, we vendor the six crates into `vendor/` and keep the same adapter seam. We do not carry a patch series silently.
