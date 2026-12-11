@@ -26,13 +26,15 @@ Command: `cargo build --release -j 6` in `~/.cache/trybit/terminal/baseline/wezt
 | Binary, stripped | 29,282,624 B (27.9 MiB) | `strip` on a copy, then `stat -c %s` |
 | Build directory | 2.2 GB | `du -sh target/release` |
 | Version string | `wezterm 20261210-091211-01821526` | `wezterm --version` |
-| Cold start to first frame | not measured | needs a window on the desktop |
-| Idle RSS | not measured | needs a window on the desktop |
-| Full-scrollback RSS | not measured | needs a window on the desktop |
-| Input-to-photon latency | not measured | needs a window and a key injector |
-| Throughput | not measured | needs a window on the desktop |
+| Start to a usable shell | 48 ms, median of 3 (48, 49, 48) | `./scripts/bench.sh start 3`: process start until `sh` inside the window runs `date` |
+| Idle RSS | 100,840 kB (98.5 MiB), median of 3 (100,816 / 101,288 / 100,840) | `./scripts/bench.sh rss-idle`: window with `sh`, read after 60 s |
+| Full-scrollback RSS | 109,388 kB (106.8 MiB) | `./scripts/bench.sh rss-full`: `seq 1 2000000` then read after 12 s, default scrollback of 3,500 lines |
+| Throughput | 8,412 ms for 200 MB, 23 MB/s, median of 3 (8,412 / 8,426 / 8,383) | `./scripts/bench.sh throughput`: `cat` of a 200 MB file until it returns |
+| Input-to-photon latency | not measured | needs a photon timestamp; `wtype` and `ydotool` exist, but they type into the focused window and there is no frame source to time against |
 
-The five window metrics are the only ones left in phase 1, and they are blocked on one question for the owner: may a WezTerm window sit on the desktop for about four minutes while it is measured?
+Two honest notes on the numbers above. The start figure is **process start to a usable shell**, not to the first frame: upstream has no frame timestamp we can read, so it is a lower bound. The first idle run measured 111,280 kB with a cold font cache; the three runs above came after it. A ratio against these numbers is only valid when both binaries are measured the same way.
+
+Dropped frames during the throughput run are not counted yet: it needs a frame counter we add with our own renderer in phase 3.
 
 ## The six metrics
 
@@ -51,6 +53,7 @@ The five window metrics are the only ones left in phase 1, and they are blocked 
 - A metric we could not measure is written as "not measured" with the reason. It is not estimated.
 
 ## v1 budgets
+Frozen on 2026-12-11 against the baseline above. A change to a budget needs the owner's approval.
 
 Targets, all relative to the phase 1 baseline. They are targets until phase 8 measures them.
 
