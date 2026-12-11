@@ -1,0 +1,4 @@
+before the alt screen
+[?1049h[2J[1;1HALT SCREEN LINE ONE
+ALT SCREEN LINE TWO
+[?1049lback on the primary screen
