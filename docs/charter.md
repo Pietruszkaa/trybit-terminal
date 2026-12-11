@@ -30,7 +30,7 @@ A desktop terminal that keeps WezTerm's emulation core and adds the parts that m
 |---|---|---|
 | 1 | Name and naming scheme | `trybit-terminal`, `~/.config/trybit/terminal/`, `TRYBIT_TERMINAL_`, `io.trybit.Terminal` (ADR 0003) |
 | 2 | v1 platforms | Linux X11 + Wayland; macOS builds, Windows later |
-| 3 | Fork, patch layer, or crate consumer | Crate consumer on a pinned rev (ADR 0001) |
+| 3 | Fork, patch layer, or crate consumer | Crate consumer on a pinned rev, no fork. Emulator bugs are fixed in our tree and offered upstream (ADR 0001 and its 2026-12-11 revision) |
 | 4 | How much WezTerm Lua survives | None. TOML only. No compatibility layer, ever |
 | 5 | Tabby features in v1 | Profiles, sidebar, tabs/splits with restore, settings UI, themes, palette and switcher, keyring secrets (ADR 0002) |
 | 6 | Numbers behind "lightweight" | Ratios against the measured baseline: binary ≤ 0.60, idle RSS ≤ 0.70, start ≤ 1.00, input-to-photon p95 ≤ 16 ms, throughput ≥ 1.00 |
@@ -41,6 +41,11 @@ A desktop terminal that keeps WezTerm's emulation core and adds the parts that m
 | 11 | Autonomy | level 2, report after each phase |
 | 12 | First-run look | opinionated default theme, one-key swap to `classic-dark`, changeable later |
 | 13 | Voice for prose | neutral technical register; a Polish sample can become the voice sample later |
+| 14 | Window shell | stylised title bar carrying the tabs; one right sidebar for profiles, snippets and the settings entry (`docs/ui-brief.md`) |
+| 15 | Upstream stance | consume a pinned `main`; fix consumed-crate bugs locally and offer patches upstream; one vendored crate at a time |
+
+## Interface brief
+The owner's brief is in `docs/ui-brief.md`. In one line: a stylised title bar that carries the tabs, and one right sidebar that holds profiles (mostly SSH), snippets above the settings entry, and a settings panel that slides out from the right edge and closes when the user goes back to the terminal. There is no second panel and no settings tab.
 
 ## Module map
 
@@ -95,7 +100,7 @@ One goal per phase, one session, one readable commit, verification from `agents.
 | 3 | Renderer spike | Decide the UI stack with numbers, not taste | A window shows an 80x24 grid from the emulator with one font; frame time and input-to-photon recorded; ADR 0005 (wgpu or glow) accepted; budget from phase 1 held for these two metrics |
 | 4 | Local sessions | A usable terminal: pty, tabs, splits, resize | `vim`, `htop`, `less` and `tmux` behave; each pane has its own pty size; split/tab/focus/resize/close-guard tests pass; latency budget still holds |
 | 5 | Config and theme | The opinionated look, escapable in one step | Default committed file reproduces the window exactly; first-run swap to `classic-dark` in one action; theme change without restart; no hex outside the tokens file; every default overridable |
-| 6 | App shell | The application feel: sidebar, palette, switcher, settings | Every action reachable from the keyboard and the palette; focus always visible; settings screen edits every config key; no user-facing string inside a widget |
+| 6 | App shell | The application feel: title bar with the tabs, right sidebar, palette, switcher, settings slide-out | Every action reachable from the keyboard and the palette; focus always visible; the settings panel edits every config key and closes on a click in the grid; no user-facing string inside a widget |
 | 7 | Profiles and SSH | Named hosts with credentials that stay secret | Two profiles with different hosts, fonts and themes open from the launcher in two keystrokes; SSH through the system `ssh`; a changed host key is refused; no secret in config, log or panic message |
 | 8 | Hardening and package | A build we can hand to someone else | Budgets met and reported; `cargo deny` clean; notices file complete; desktop entry and man page installed from the package; release notes state what is missing |
 

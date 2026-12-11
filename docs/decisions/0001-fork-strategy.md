@@ -94,3 +94,29 @@ Our repository; `wezterm-term` as a git dependency on a pinned rev; our own UI, 
 2. All use of upstream types stays behind `src/emulator/`. No other module names a `wezterm_*` type.
 3. A rev bump is its own phase item, with the full command set from `agents.md` and a note of what changed.
 4. If we ever need to modify upstream code, we vendor the six crates into `vendor/` and keep the same adapter seam. We do not carry a patch series silently.
+
+## Revision 2026-12-11: the owner's intent, and what "fix the biggest issues" means
+
+The owner said: WezTerm is the base because it is Rust, a fork was never the idea, and the stale release leaves room to update things, read the issues and fix the biggest ones.
+
+Facts checked on 2026-12-11 against `wezterm/wezterm` (the repository moved from `wez/wezterm`):
+
+- Last tagged release `20240203-110809-5046fc22`, published 2024-02-03. That is 2 years and 10 months, so the owner is right about the age.
+- `main` head is `018215269712` from 2026-12-10, **1009 commits ahead** of that release. We pin `main`, so the age of the release never reaches us.
+- 1561 open issues. The most-wanted are UI features: quake or visor hotkey (#1751, 265 reactions), tmux control mode (#336), tab drag-reorder (#549), cursor trail (#7387), switchable pane layouts (#3516), popup windows (#270), menu bar and command palette (#1485). Those sit in the `wezterm-gui` layer that this ADR replaces, so they are other people's roadmap, not our bug list.
+
+So the decision does not change, and the owner's three intentions fit inside it:
+
+1. **Rust base:** yes. `wezterm-term` and its neighbours are the emulator, in Rust, from a pinned rev.
+2. **No fork:** yes. Option C is a consumer of crates, not a copy of the tree.
+3. **Fix the biggest issues:** split by where the bug lives.
+   - *In a crate we consume* (parser, grid, images, bidi, input encoding): we fix it in our tree, add a regression test, and offer the patch upstream. This is the only class we can fix without carrying the GUI.
+   - *In the GUI, mux or Lua config:* not ours. We do not ship that code. Several of those requests we answer by design: the command palette, the saved layout, the settings screen.
+   - *Staleness:* nothing is inherited from the 2024 release. Our own manifests pull current crate versions, and our compiler is 1.100.1.
+
+Cost of fixing upstream code, stated plainly: a local patch needs a vendored crate, so a rev bump becomes a rebase of that patch instead of a version edit. The budget that keeps this honest:
+
+- One vendored crate at a time, and only for a bug a user can hit in our app.
+- Every patch gets a row in `docs/upstream-patches.md`: what it fixes, the upstream issue number, the test that covers it, and the condition that lets us drop it.
+- A patch with no upstream issue and no test is deleted at the next rev bump.
+- We send the patch upstream when it applies to `main`; if upstream takes it, we drop the vendor at the next bump.
