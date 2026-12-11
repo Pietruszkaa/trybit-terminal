@@ -10,6 +10,17 @@ publish = false
 name = "trybit-terminal"
 path = "src/main.rs"
 
+# Phase 3 spike; replaced by the real window after ADR 0005.
+[[bin]]
+name = "grid-spike"
+path = "src/bin/grid_spike.rs"
+
 [dependencies]
+bytemuck = "1.25.2"
+fontdb = "0.24.0"
+pollster = "1.0.3"
+swash = "0.2.10"
 # The only upstream dependency in phase 2. See docs/decisions/0004.
 wezterm-term = { git = "https://github.com/wezterm/wezterm", rev = "01821526971234923bc13a67bb3296556b56260f" }
+wgpu = "25"
+winit = "0.30.13"

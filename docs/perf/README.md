@@ -45,6 +45,19 @@ Dropped frames during the throughput run are not counted yet: it needs a frame c
 5. Input-to-photon latency. A key press to the frame that shows its echo, p50 and p95 of at least 200 presses, using the same injector for both binaries.
 6. Throughput. Time to consume a 200 MB high-volume output file (`cat` of a generated text file), reported as MB/s and as dropped-frame count during the run.
 
+## Renderer spike, phase 3 (2026-12-11)
+
+`./target/release/grid-spike --frames 120`, 80x24 grid, 60 Hz display, vsync.
+
+| Metric | GL | Vulkan |
+|---|---|---|
+| Frame interval p50 / p95 | 16.68 / 16.83 ms | 16.66 / 17.03 ms |
+| CPU per frame p50 / p95 | 0.24 / 0.28 ms | 16.60 / 16.97 ms |
+| `present()` p50 / p95 | 16.41 / 16.59 ms | 0.03 / 0.04 ms |
+| Synthetic input to present p50 / p95 | 16.69 / 16.74 ms | 16.76 / 17.00 ms |
+
+The `input-to-photon p95 <= 16 ms` budget below cannot be met on a 60 Hz display: one refresh is 16.7 ms, so the floor is already above the budget. The budget needs the owner's decision before phase 8. Every figure here is our own code measured against itself; the upstream comparison for input latency is still missing, because the upstream binary has no equivalent counter.
+
 ## Comparison rule
 
 - Every metric is reported as a pair: upstream value, TryBit value, ratio.

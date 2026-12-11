@@ -4,3 +4,4 @@
 //! upstream type; see `docs/decisions/0004-emulator-adapter-surface.md`.
 
 pub mod emulator;
+pub mod render;
