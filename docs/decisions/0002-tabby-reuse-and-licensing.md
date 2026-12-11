@@ -2,7 +2,7 @@ Summary: records which Tabby features v1 reimplements in Rust, which are dropped
 
 # ADR 0002: what we take from Tabby
 
-Status: proposed, needs owner approval in phase 0.
+Status: accepted 2026-12-11. The owner approved the v1 feature set and moved plugins to the last, optional item after v1.
 Date: 2026-12-11.
 Licence check: Tabby's `LICENSE` is MIT, "Copyright (c) 2017 Tabby Developers" (read 2026-12-11). Tabby is TypeScript on Electron, with Angular in `tabby-core`, `tabby-terminal`, `tabby-ssh`, `tabby-local`, `tabby-serial`, `tabby-telnet`, `tabby-settings`, `tabby-plugin-manager`, `tabby-linkifier`, `tabby-web`.
 
@@ -33,7 +33,6 @@ Obligation that follows: none for Tabby code. The MIT notice goes into `THIRD-PA
 
 | Tabby feature | Cost of dropping | Cost of adding later |
 |---|---|---|
-| Plugins in JavaScript | Every extension request is our work; the app cannot be extended by users | High: an extension ABI (WASM or a helper process), a registry, versioning and a trust model. It is a project, not a phase |
 | Encrypted container with a master passphrase | Only the OS keyring path exists; a machine without a keyring has no secret store | Medium: an encrypted file with a passphrase, plus a migration from keyring entries |
 | SSH agent forwarding, X11 forwarding, Pageant | System `ssh` handles what it is configured for; we do not surface per-host toggles in v1 | Low: `ssh -A`, `-X` options passed through our host policy |
 | Zmodem file transfer | No in-session transfer; the system tools still work inside the terminal | Medium: protocol plus a transfer UI |
@@ -42,6 +41,13 @@ Obligation that follows: none for Tabby code. The MIT notice goes into `THIRD-PA
 | WinSCP, PuTTY integration, portable mode | Windows concerns, and Windows is after v1 | Low each |
 | Tab completion on Windows, Clink | Windows only | Not planned |
 | SFTP browser | A protocol client and an explorer view; it is a phase of its own | Medium to high. Planned as v1.1 |
+
+## After v1, last and optional: plugins
+The owner's answer (2026-12-11): plugins are the last feature after v1 and completely optional. Two reasons, both recorded. A plugin system lets users extend the terminal without waiting for us. And the best existing plugin sets are a source of feature ideas: we read what Tabby and WezTerm plugin authors built, then decide whether a feature belongs in the core.
+
+Cost, stated plainly: an extension ABI (WASM or a helper process), a registry, versioning, a sandbox and a trust model. It is a project, not a phase. It stays out of v1, out of the phase table and out of the dependency budget until the owner opens it. When it opens, it gets its own ADR, and the first question is what a plugin may touch.
+
+What it must not become: a way to keep alive a feature we decided not to build. A core feature is switched by the config (charter, feature switches); a plugin feature is somebody else's code.
 
 ## Features WezTerm already gives us, kept out of scope
 

@@ -2,13 +2,15 @@ Summary: the project charter for TryBit Terminal: mission, non-goals, assumption
 
 # TryBit Terminal: project charter
 
+Status: approved by the owner on 2026-12-11, with two changes: plugins are the last optional item after v1, and every user-facing feature has an off switch.
+
 ## Mission
 A desktop terminal that keeps WezTerm's emulation core and adds the parts that make Tabby feel like an application: profiles with a real connection list, a sidebar, panels, a settings screen, themes that apply without a restart, and a layout that survives a reboot. Lighter and more opinionated than WezTerm, faster and more predictable than Tabby. One person maintains it, so every feature must pay for its own upkeep.
 
 ## Non-goals for v1
-- Not a WezTerm replacement. Its Lua configuration, its multiplexer protocol, its SSH client internals and its plugin surface do not come along.
+- Not a WezTerm replacement. Its Lua configuration, its multiplexer protocol and its SSH client internals do not come along. Its plugin surface does not either: a plugin system is the last, optional item after v1 (ADR 0002).
 - Not an Electron-class application. No web view in the interface layer.
-- No plugins. No scripting language. No extension API.
+- No plugins in v1: no extension API and no scripting language. Plugins come last and stay optional.
 - No Windows build. No mobile, no browser UI.
 - No SFTP browser, no serial, no telnet, no Zmodem, no quake mode, no global hotkey.
 - No telemetry, no accounts, no cloud sync.
@@ -43,9 +45,14 @@ A desktop terminal that keeps WezTerm's emulation core and adds the parts that m
 | 13 | Voice for prose | neutral technical register; a Polish sample can become the voice sample later |
 | 14 | Window shell | stylised title bar carrying the tabs; one slim right sidebar for profiles, snippets and the settings entry, toggled by a key, with settings sliding over it (`docs/ui-brief.md`) |
 | 15 | Upstream stance | consume a pinned `main`; fix consumed-crate bugs locally and offer patches upstream; up to three vendored crates at a time |
+| 16 | Feature switches | every user-facing feature has one config key that turns it off, default on, with a test in both states |
+| 17 | Plugins | the last feature after v1, completely optional; the best plugin sets are a source of feature ideas (ADR 0002) |
 
 ## Interface brief
 The owner's brief is in `docs/ui-brief.md`. In one line: a stylised title bar that carries the tabs, and one slim right sidebar that holds profiles (mostly SSH), snippets above the settings entry, and a settings panel that slides out over the sidebar and closes on any click outside it or on Escape. The sidebar toggles with a key. A snippet types its text into the active terminal, and a held modifier also presses Enter. There is no second panel and no settings tab.
+
+## Feature switches
+Every user-facing feature has one config key that turns it off. The default is on, except where a row says otherwise. Off means off: no work in the background, no memory set aside, no key bound. Each switch gets a test in both states, and the settings screen shows the same key, so the file and the interface cannot disagree. A feature with no switch is not finished.
 
 ## Module map
 

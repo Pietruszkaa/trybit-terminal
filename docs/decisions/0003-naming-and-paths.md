@@ -2,7 +2,7 @@ Summary: fixes one product token, one config directory, one environment prefix a
 
 # ADR 0003: naming and paths
 
-Status: accepted in phase 0 unless the owner overrides it.
+Status: accepted 2026-12-11 with the charter.
 Date: 2026-12-11.
 
 ## Decision
