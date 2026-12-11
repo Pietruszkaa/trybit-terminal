@@ -9,11 +9,30 @@ No document, commit message, release note or chat reply says "lighter" or "faste
 | Field | Value |
 |---|---|
 | Upstream | `wezterm/wezterm` |
-| Pinned rev | to be re-pinned and recorded in phase 1 |
+| Pinned rev | `01821526971234923bc13a67bb3296556b56260f` (2026-12-10, "overlays: add ctrl-u and ctrl-w filter shortcuts (#8027)") |
 | Build | `cargo build --release` in the upstream tree, no local patches |
-| Date of build | phase 1 |
+| Date of build | 2026-12-11 |
 | Machine | AMD Ryzen 5 5500, 12 threads, 15 GB RAM, Linux 7.3.6-arch1-2, Intel Arc B580, Mesa EGL 1.5, KDE Plasma Wayland |
 | Toolchain | `rustc 1.100.1 (20ddd0171 2026-11-25)`, `cargo 1.100.1` |
+
+## Measured upstream, 2026-12-11
+
+Command: `cargo build --release -j 6` in `~/.cache/trybit/terminal/baseline/wezterm`, no patches, no extra flags.
+
+| Metric | Upstream value | How |
+|---|---|---|
+| Clean release build | 334 s (5 min 34 s), 547 crates | one run, `-j 6`, from an empty `target/` |
+| Binary, unstripped | 37,822,080 B (36.1 MiB) | `stat -c %s` on `target/release/wezterm` |
+| Binary, stripped | 29,282,624 B (27.9 MiB) | `strip` on a copy, then `stat -c %s` |
+| Build directory | 2.2 GB | `du -sh target/release` |
+| Version string | `wezterm 20261210-091211-01821526` | `wezterm --version` |
+| Cold start to first frame | not measured | needs a window on the desktop |
+| Idle RSS | not measured | needs a window on the desktop |
+| Full-scrollback RSS | not measured | needs a window on the desktop |
+| Input-to-photon latency | not measured | needs a window and a key injector |
+| Throughput | not measured | needs a window on the desktop |
+
+The five window metrics are the only ones left in phase 1, and they are blocked on one question for the owner: may a WezTerm window sit on the desktop for about four minutes while it is measured?
 
 ## The six metrics
 
@@ -55,7 +74,7 @@ Rationale for the ratios: we remove the GUI layer and Lua, and keep the emulator
 | One metric | `./scripts/bench.sh one <start\|size\|rss-idle\|rss-full\|latency\|throughput>` |
 | Compare with the last recorded run | `./scripts/bench.sh compare` |
 
-The scripts arrive in phase 1. Until they exist, the commands table in `agents.md` lists them as not yet present.
+The scripts are `scripts/bench.sh` and `scripts/upstream.sh`. A metric that needs a window refuses to run unless `BENCH_ALLOW_WINDOW=1` is set, and a metric we cannot take prints the reason instead of a number.
 
 ## Report format
 
