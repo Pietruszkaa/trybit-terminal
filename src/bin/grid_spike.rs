@@ -10,6 +10,7 @@
 //!   real key press costs.
 
 use std::fs;
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -19,12 +20,24 @@ use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::window::{Window, WindowId};
 
 use trybit_terminal::emulator::{Emulator, Geometry, Policy};
+use trybit_terminal::render::offscreen::{write_png, Offscreen};
 use trybit_terminal::render::Renderer;
 
 const FIXTURES: [&str; 2] = [
     "tests/fixtures/01-plain-text.vt",
     "tests/fixtures/02-sgr-colour.vt",
 ];
+
+fn fixture_screen() -> Vec<String> {
+    let mut emulator = Emulator::new(Geometry::default(), Policy::default());
+    for path in FIXTURES {
+        match fs::read(path) {
+            Ok(bytes) => emulator.feed(&bytes),
+            Err(err) => eprintln!("{path}: {err}"),
+        }
+    }
+    emulator.visible_lines()
+}
 
 struct Spike {
     emulator: Emulator,
@@ -219,12 +232,33 @@ impl ApplicationHandler for Spike {
     }
 }
 
+/// Renders one frame with no window, reads it back and writes a PNG.
+fn render_png(path: &Path) -> Result<(), String> {
+    let lines = fixture_screen();
+    let mut offscreen = Offscreen::new_grid(80, 24)?;
+    let (width, height) = offscreen.size();
+    let pixels = offscreen.render(&lines)?;
+    write_png(path, width, height, &pixels)?;
+    println!(
+        "wrote {}: {}x{} px, cell {:?}, font {}, {} quads",
+        path.display(),
+        width,
+        height,
+        offscreen.cell_size(),
+        offscreen.font_name(),
+        offscreen.quads()
+    );
+    Ok(())
+}
+
 fn main() {
     let mut limit = 300;
     let mut backends = wgpu::Backends::all();
+    let mut png: Option<String> = None;
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
+            "--png" => png = args.next(),
             "--frames" => {
                 if let Some(value) = args.next() {
                     limit = value.parse().unwrap_or(300);
@@ -238,6 +272,14 @@ fn main() {
             },
             other => eprintln!("unknown argument: {other}"),
         }
+    }
+
+    if let Some(path) = png {
+        if let Err(message) = render_png(Path::new(&path)) {
+            eprintln!("{message}");
+            std::process::exit(1);
+        }
+        return;
     }
 
     let event_loop = match EventLoop::new() {

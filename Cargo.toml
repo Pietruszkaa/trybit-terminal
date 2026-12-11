@@ -18,6 +18,7 @@ path = "src/bin/grid_spike.rs"
 [dependencies]
 bytemuck = "1.25.2"
 fontdb = "0.24.0"
+png = "0.18"
 pollster = "1.0.3"
 swash = "0.2.10"
 # The only upstream dependency in phase 2. See docs/decisions/0004.
