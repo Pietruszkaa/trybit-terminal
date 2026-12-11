@@ -2,7 +2,7 @@ Summary: compares a full WezTerm fork, a downstream patch layer and a workspace 
 
 # ADR 0001: what of WezTerm we take
 
-Status: proposed, needs owner approval in phase 0.
+Status: accepted 2026-12-11. The owner confirmed the crate-consumer base, refused a fork, and set a vendoring budget of three crates.
 Date: 2026-12-11.
 Measured against: `wezterm/wezterm` at `01821526971234923bc13a67bb3296556b56260f` (2026-12-10), MIT.
 
@@ -116,7 +116,7 @@ So the decision does not change, and the owner's three intentions fit inside it:
 
 Cost of fixing upstream code, stated plainly: a local patch needs a vendored crate, so a rev bump becomes a rebase of that patch instead of a version edit. The budget that keeps this honest:
 
-- One vendored crate at a time, and only for a bug a user can hit in our app.
+- Up to three vendored crates at a time (the owner's answer, 2026-12-11), and only for a bug a user can hit in our app. Above three, a rev bump costs more than the fixes are worth, and the case goes back to the owner.
 - Every patch gets a row in `docs/upstream-patches.md`: what it fixes, the upstream issue number, the test that covers it, and the condition that lets us drop it.
 - A patch with no upstream issue and no test is deleted at the next rev bump.
 - We send the patch upstream when it applies to `main`; if upstream takes it, we drop the vendor at the next bump.

@@ -41,11 +41,11 @@ A desktop terminal that keeps WezTerm's emulation core and adds the parts that m
 | 11 | Autonomy | level 2, report after each phase |
 | 12 | First-run look | opinionated default theme, one-key swap to `classic-dark`, changeable later |
 | 13 | Voice for prose | neutral technical register; a Polish sample can become the voice sample later |
-| 14 | Window shell | stylised title bar carrying the tabs; one right sidebar for profiles, snippets and the settings entry (`docs/ui-brief.md`) |
-| 15 | Upstream stance | consume a pinned `main`; fix consumed-crate bugs locally and offer patches upstream; one vendored crate at a time |
+| 14 | Window shell | stylised title bar carrying the tabs; one slim right sidebar for profiles, snippets and the settings entry, toggled by a key, with settings sliding over it (`docs/ui-brief.md`) |
+| 15 | Upstream stance | consume a pinned `main`; fix consumed-crate bugs locally and offer patches upstream; up to three vendored crates at a time |
 
 ## Interface brief
-The owner's brief is in `docs/ui-brief.md`. In one line: a stylised title bar that carries the tabs, and one right sidebar that holds profiles (mostly SSH), snippets above the settings entry, and a settings panel that slides out from the right edge and closes when the user goes back to the terminal. There is no second panel and no settings tab.
+The owner's brief is in `docs/ui-brief.md`. In one line: a stylised title bar that carries the tabs, and one slim right sidebar that holds profiles (mostly SSH), snippets above the settings entry, and a settings panel that slides out over the sidebar and closes on any click outside it or on Escape. The sidebar toggles with a key. A snippet types its text into the active terminal, and a held modifier also presses Enter. There is no second panel and no settings tab.
 
 ## Module map
 

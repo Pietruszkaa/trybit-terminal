@@ -18,8 +18,17 @@ Status: from the owner, 2026-12-11. This is a design constraint, not a proposal.
 - No settings tab, and no settings window that steals focus and stays open.
 - No second side panel, no left dock, no tool panel inside the grid.
 
-## Open points for the owner
+## Answers from the owner (2026-12-11)
 
-1. The sidebar itself: is it always visible, with the settings panel sliding out over it, or does the whole sidebar slide out from the right edge on demand? The brief says the settings panel slides out; it does not say the sidebar does.
-2. "Close on interaction": does a click anywhere outside the panel close it, or only a click on the terminal grid? The first is easier to predict, the second is safer when the user drags a selection.
-3. Snippets: is a snippet text that is typed into the shell, or a key sequence, or a command that runs in a new pane? They need one meaning before phase 5.
+1. **The sidebar hides by a key.** It is not permanent furniture. Its default state during a session is open, and a key closes it. The settings panel slides out over the sidebar, not instead of it.
+2. **The sidebar stays slim.** It is a column, not a dashboard: one line per profile, no descriptions, no cards. Starting width 220 px, minimum 160, maximum 320. A profile row shows a name and a small status dot, nothing else.
+3. **Close rule:** any click outside the settings panel closes it, and so does Escape. A click on the title bar, the sidebar or the grid all count as outside.
+4. **A snippet types its text into the active terminal.** It does not open a pane and it does not send keys. A modifier held during the click also presses Enter, which runs the line. Default modifier `Ctrl`, overridable in the keymap; the exact default is decided in phase 6 and written here.
+
+## Keys to settle in phase 6
+
+| Action | Proposed default |
+|---|---|
+| Toggle the sidebar | `Ctrl+Shift+B` |
+| Run a snippet instead of inserting it | `Ctrl` held during the click |
+| Close the settings panel | click outside, `Escape` |
