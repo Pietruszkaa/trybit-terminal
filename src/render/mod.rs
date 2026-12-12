@@ -51,10 +51,17 @@ impl Renderer {
         }))
         .map_err(|err| format!("no usable adapter: {err}"))?;
         let info = adapter.get_info();
+        // Downlevel defaults cap a texture side at 2048 px, which a 300x100 cell grid
+        // (2700x2000 px) passes. Take the adapter's own cap for that one field and
+        // keep the rest of the downlevel set, so the spike can measure a large grid.
+        let limits = wgpu::Limits {
+            max_texture_dimension_2d: adapter.limits().max_texture_dimension_2d,
+            ..wgpu::Limits::downlevel_defaults()
+        };
         let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
             label: Some("trybit"),
             required_features: wgpu::Features::empty(),
-            required_limits: wgpu::Limits::downlevel_defaults(),
+            required_limits: limits,
             memory_hints: Default::default(),
             trace: wgpu::Trace::Off,
         }))
@@ -101,6 +108,11 @@ impl Renderer {
 
     pub fn cell_size(&self) -> (u32, u32) {
         self.painter.cell_size()
+    }
+
+    /// The surface size the last frame was drawn at, in pixels.
+    pub fn size(&self) -> (u32, u32) {
+        (self.config.width, self.config.height)
     }
 
     /// Quads drawn in the last frame: one background plus one per printable glyph.

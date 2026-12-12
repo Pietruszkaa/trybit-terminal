@@ -1,4 +1,5 @@
-//! Phase 3 spike: one window, an 80x24 grid from the adapter, and timings.
+//! Phase 3 spike: one window, a grid from the adapter (80x24 unless `--grid` says
+//! otherwise), and timings.
 //!
 //! It renders a fixed number of frames, prints the numbers, and closes itself.
 //! Numbers it prints:
@@ -45,6 +46,8 @@ struct Spike {
     lines: Vec<Vec<Cell>>,
     window: Option<Arc<Window>>,
     renderer: Option<Renderer>,
+    cols: usize,
+    rows: usize,
     frames: usize,
     limit: usize,
     frame_ms: Vec<f64>,
@@ -58,8 +61,8 @@ struct Spike {
 }
 
 impl Spike {
-    fn new(limit: usize, backends: wgpu::Backends) -> Self {
-        let mut emulator = Emulator::new(Geometry::default(), Policy::default());
+    fn new(limit: usize, backends: wgpu::Backends, cols: usize, rows: usize) -> Self {
+        let mut emulator = Emulator::new(Geometry::cells(rows, cols), Policy::default());
         for path in FIXTURES {
             match fs::read(path) {
                 Ok(bytes) => emulator.feed(&bytes),
@@ -72,6 +75,8 @@ impl Spike {
             lines,
             window: None,
             renderer: None,
+            cols,
+            rows,
             frames: 0,
             limit,
             frame_ms: Vec::new(),
@@ -149,7 +154,14 @@ impl Spike {
             "font {} at 15 px, cell {cell_w}x{cell_h} px",
             self.renderer.as_ref().map(|r| r.font_name()).unwrap_or("?")
         );
-        println!("grid 80x24, window {}x{} px", 80 * cell_w, 24 * cell_h);
+        let (surface_w, surface_h) = self.renderer.as_ref().map(|r| r.size()).unwrap_or((0, 0));
+        println!(
+            "grid {}x{}, window {}x{} px, surface {surface_w}x{surface_h} px",
+            self.cols,
+            self.rows,
+            self.cols as u32 * cell_w,
+            self.rows as u32 * cell_h
+        );
         println!(
             "quads {}",
             self.renderer.as_ref().map(|r| r.last_quads()).unwrap_or(0)
@@ -184,6 +196,8 @@ fn percentile(sorted: &[f64], p: f64) -> f64 {
 
 impl ApplicationHandler for Spike {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+        // The window has to hold the whole grid, or the numbers describe a picture
+        // smaller than the grid the CPU built quads for.
         let attributes = Window::default_attributes()
             .with_title("TryBit Terminal, renderer spike")
             .with_inner_size(winit::dpi::LogicalSize::new(960, 640));
@@ -199,9 +213,9 @@ impl ApplicationHandler for Spike {
         match Renderer::new(window.clone(), self.backends, background) {
             Ok(renderer) => {
                 let (cell_w, cell_h) = renderer.cell_size();
-                let _ = window.request_inner_size(winit::dpi::LogicalSize::new(
-                    f64::from(80 * cell_w),
-                    f64::from(24 * cell_h),
+                let _ = window.request_inner_size(winit::dpi::PhysicalSize::new(
+                    self.cols as u32 * cell_w,
+                    self.rows as u32 * cell_h,
                 ));
                 self.renderer = Some(renderer);
             }
@@ -254,9 +268,22 @@ fn render_png(path: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// `300x100` as `(300, 100)`: columns, then rows.
+fn parse_grid(value: &str) -> Option<(usize, usize)> {
+    let (cols, rows) = value.split_once('x')?;
+    let cols = cols.trim().parse().ok()?;
+    let rows = rows.trim().parse().ok()?;
+    if cols == 0 || rows == 0 {
+        return None;
+    }
+    Some((cols, rows))
+}
+
 fn main() {
     let mut limit = 300;
     let mut backends = wgpu::Backends::all();
+    let mut cols = 80;
+    let mut rows = 24;
     let mut png: Option<String> = None;
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
@@ -267,6 +294,13 @@ fn main() {
                     limit = value.parse().unwrap_or(300);
                 }
             }
+            "--grid" => match args.next().as_deref().and_then(parse_grid) {
+                Some((c, r)) => {
+                    cols = c;
+                    rows = r;
+                }
+                None => eprintln!("--grid wants COLSxROWS, for example 300x100"),
+            },
             "--backend" => match args.next().as_deref() {
                 Some("vulkan") => backends = wgpu::Backends::VULKAN,
                 Some("gl") => backends = wgpu::Backends::GL,
@@ -293,7 +327,7 @@ fn main() {
         }
     };
     event_loop.set_control_flow(ControlFlow::Poll);
-    let mut spike = Spike::new(limit, backends);
+    let mut spike = Spike::new(limit, backends, cols, rows);
     if let Err(err) = event_loop.run_app(&mut spike) {
         eprintln!("event loop failed: {err}");
         std::process::exit(1);

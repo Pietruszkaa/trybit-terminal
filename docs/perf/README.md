@@ -82,9 +82,52 @@ Evidence:
 - `~/.config/kwinoutputconfig.json` was written at 13:52:43 today, and the journal shows the lock screen coming up at 13:52:41 and the output being configured again. That is the only display configuration event in this boot.
 - The interval is exactly one period, p95 within 0.15 ms of p50, over 300 frames on both backends. A free-running loop would not sit on 5.55 ms.
 
-Not proven: that the output was at 60 Hz during the phase 3 runs. The arithmetic fits (16.67 ms is one refresh at 60 Hz), but no log records the earlier mode. The owner can confirm whether the refresh rate or HDR changed at 13:52 today.
+Not proven: that the output was at 60 Hz during the phase 3 runs. The arithmetic fits (16.67 ms is one refresh at 60 Hz), but no log records the earlier mode. The owner can confirm whether the refresh rate or HDR changed at 13:52 today. The 60 Hz run below measures what this code does on a 60 Hz mode, which is the part that can be measured today.
 
-Consequence for the budgets: `input-to-photon p95 <= 16 ms` is one refresh at 60 Hz, so it was never reachable on that mode. At 180 Hz one refresh is 5.56 ms and the budget is reachable in principle. The budget still needs the owner's decision, and it must name the display mode it is measured on.
+## Display at 60 Hz, measured (2026-12-12)
+
+The output was put on mode 1 with `kscreen-doctor output.DP-1.mode.1`. `kscreen-doctor -o` then reported `2560x1440@59.95*`, and the mode was put back to `2560x1440@180.00*` afterwards. HDR stayed enabled throughout.
+
+`./target/release/grid-spike --frames 300 --backend <gl|vulkan>`, 80x24 grid, 1,981 quads:
+
+| Metric | GL | Vulkan |
+|---|---|---|
+| Frame interval p50 / p95 | 16.68 / 16.79 ms | 16.69 / 16.84 ms |
+| CPU per frame p50 / p95 | 0.29 / 0.36 ms | 16.62 / 16.76 ms |
+| `present()` p50 / p95 | 16.36 / 16.50 ms | 0.03 / 0.05 ms |
+| Synthetic input to present p50 / p95 | 16.68 / 16.81 ms | 16.57 / 16.68 ms |
+
+One refresh at 59.95 Hz is 16.68 ms. The measured interval is 16.68 ms on GL and 16.69 ms on Vulkan, so the loop sits on one refresh and does not free-run. This is the same 16.7 ms as the phase 3 table, measured on a known mode: the code gives exactly one refresh at 60 Hz, so the phase 3 interval was the display and not a missing pace.
+
+## 300x100 cells (2026-12-12)
+
+`--grid` was added to the spike: `./target/release/grid-spike --frames 300 --grid 300x100 --backend <gl|vulkan>`. The grid is 30,000 cells, the window and the surface are 2700x2000 px at cell 9x20 px, and the frame holds 30,061 quads. The window is larger than the 2560x1440 output, so the compositor shows only the part that fits; the surface really is 2700x2000 and the spike draws all of it.
+
+At 180 Hz:
+
+| Metric | GL | Vulkan |
+|---|---|---|
+| Frame interval p50 / p95 | 5.56 / 5.70 ms | 5.55 / 5.73 ms |
+| CPU per frame p50 / p95 | 0.59 / 0.76 ms | 5.49 / 5.67 ms |
+| `present()` p50 / p95 | 4.95 / 5.13 ms | 0.03 / 0.05 ms |
+| Synthetic input to present p50 / p95 | 5.48 / 5.55 ms | 5.45 / 5.59 ms |
+
+At 60 Hz:
+
+| Metric | GL | Vulkan |
+|---|---|---|
+| Frame interval p50 / p95 | 16.69 / 16.81 ms | 16.69 / 16.84 ms |
+| CPU per frame p50 / p95 | 0.57 / 0.66 ms | 16.62 / 16.77 ms |
+| `present()` p50 / p95 | 16.09 / 16.25 ms | 0.03 / 0.05 ms |
+| Synthetic input to present p50 / p95 | 16.59 / 16.72 ms | 16.59 / 16.68 ms |
+
+What this says about rebuilding every quad per frame: on GL, going from 1,981 quads at 80x24 to 30,061 quads at 300x100 raises the CPU cost of a frame from 0.25 ms to 0.59 ms. That is 0.34 ms for 28,080 more quads, about 12 ns each. It is 3.5% of one refresh at 60 Hz and 10.6% of one refresh at 180 Hz, and the interval stays on one refresh on both modes. So a full rebuild holds at 300x100 without a damage model, and the damage model is a GPU-work and power question, not a CPU-cost one. The Vulkan CPU figure contains the present wait (`present()` itself is 0.03 ms), so it bounds the build cost from above and cannot be split further.
+
+Two notes on the run. Both backends show one long frame at start (`max` 695 ms on GL and 21.9 ms on Vulkan) while the 2700x2000 surface is created and first shown; p50 and p95 do not contain it. The first attempt failed with `Surface width and height must be within the maximum supported texture size. Requested was (2700, 2000), maximum extent for either dimension is 2048`: the spike asked for `Limits::downlevel_defaults()`, and that cap is a choice in our code, not a hardware limit. The renderer now takes the adapter's `max_texture_dimension_2d` and keeps the rest of the downlevel set.
+
+## Consequence for the budgets
+
+`input-to-photon p95 <= 16 ms` is one refresh at 60 Hz, so it was never reachable on that mode. At 180 Hz one refresh is 5.56 ms and the budget is reachable in principle. The budget still needs the owner's decision, and it must name the display mode it is measured on.
 
 ## Comparison rule
 
