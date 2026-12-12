@@ -1,4 +1,4 @@
-Summary: how the input-latency budget is measured: the harness that is built, the guard that keeps it out of the owner's session, the numbers from 2026-12-12 down to the microsecond, and the one part that is still not measured, which is the frame reaching the display.
+Summary: how the input-latency budget is measured: the harness that is built, the guard that keeps it out of the owner's session, the numbers from 2026-12-12 down to the microsecond, and the frame reaching the display, which is measured through `wp_presentation` on a vendored `winit`.
 
 # Measuring input latency
 
@@ -188,7 +188,11 @@ The difference between the listed and the failing cases is who is asking. `pw-du
 
 Who is allowed, then? The portal. `org.freedesktop.portal.ScreenCast` is present on the session bus, and its documented way to consume a screencast is `OpenPipeWireRemote`, which returns a **file descriptor** of a PipeWire connection that carries the permission. `zkde_screencast_unstable_v1` has no such fd in any of its requests, which is consistent with the node being reachable only through the portal's connection.
 
-That was not tested, on purpose: the portal shows a consent dialog, and that dialog would appear in the owner's session. So the honest state is: a plain client cannot consume the stream by id or serial, the portal path is the documented one and needs consent, and we did not open it.
+That was not tested on purpose at first: the portal shows a consent dialog in the owner's session. It was tested on 2026-12-12, with the dialog left for the owner to accept or refuse.
+
+Test: a PyGObject `Gio` client on the session bus ran `CreateSession`, `SelectSources` (monitor, cursor hidden), `Start` and then `OpenPipeWireRemote`, with a 50 s timeout on each answer. What the owner saw on screen was the standard portal dialog: a **"Screen Sharing"** window titled by the portal that lists the selectable screens, and a **Share** and a **Cancel** button, plus the Screen Sharing indicator in the system tray once a stream starts. Nothing is captured until Share is pressed.
+
+Result: the request object was created (`/org/freedesktop/portal/desktop/request/1_5692/trybit`) and **no answer arrived within 50 s**, so no `Start` result and no file descriptor: the run ended with `session: null, node: null, fd: None`. The dialog was not accepted, so the portal route stays **unproven, not disproven**. To settle it, the same script has to be run again and someone at the screen has to press Share; then `OpenPipeWireRemote` hands back an fd and the consumer tries that connection instead of the session one.
 
 What that means for a capture client: it would have to use the portal (a dialog per run) and connect with the fd the portal hands out. That is a different product decision, and it makes the capture route less attractive than this note assumed, not more.
 
@@ -200,9 +204,33 @@ The plan was to patch `wgpu` so the app can read `wp_presentation` for the frame
 - A `wgpu-hal` patch alone is not enough: the surface lives in `wgpu-core`'s public wrapper, so an API that reaches it would have to be threaded through `wgpu-hal`, then `wgpu-core`, then `wgpu`: three forks.
 - A `winit` patch is one crate and one method: `WaylandWindow` already holds the surface, so `wayland_surface() -> Option<NonNull<c_void>>` next to `xdg_toplevel()` exposes the pointer the app needs, on the connection that already owns it.
 
-So the shape of the work is: vendor `winit` with that method, and add a measurement-only module that creates a `wp_presentation` object on the same connection, asks for feedback on our surface just before the frame is committed, and reads the `presented` event with its clock and timestamp. `wp_fifo_manager_v1` (KWin offers it) already makes the commit wait for the right refresh, which is why our `present()` returns so quickly and why the display information has to come from feedback instead.
+The work, now built:
 
-This is not built. The 2-frame limit stays unscored until it is, and phase 4 stays open on that criterion.
+- `vendor/winit` (1.3 MB, `winit 0.30.13`) with one added accessor, `WindowExtWayland::wayland_surface() -> Option<WlSurface>`, beside `xdg_toplevel()`. It returns the proxy itself rather than a raw pointer, so the app gets an object it can send requests on, and `[patch.crates-io]` points at it. Nothing else in the crate is changed.
+- `src/app/present.rs`: binds `wp_presentation` (v1..=2) on the connection that owns the surface, asks for `feedback` on the surface **before** the frame is committed and flushes, then waits up to 20 ms for `presented` and reports its `tv_sec_hi/tv_sec_lo/tv_nsec`. It is constructed only when `TRYBIT_TERMINAL_LATENCY_LOG` names a file, so the shipped path neither binds the global nor waits.
+- The compositor's clock is `CLOCK_MONOTONIC` (`clock_id = 1`, read back and logged), so its timestamp lands on the probe's own zero, taken with `clock_gettime` at start; `presented_us` in the log is on the same scale as `key_us`.
+
+Two things had to be got right before the number meant anything, and both were wrong in the first build:
+
+- **Which frame answered.** The first version took any `presented` event and reported frames 6 s old, because the first frame of a run is presented long after it was committed. The module now remembers the `ObjectId` of the feedback it asked for and drops answers to any other.
+- **A frame cannot be shown before it is sent.** A timestamp earlier than our own `present_us` is a stale frame; those are dropped and logged as `-1` rather than folded into the percentiles.
+
+`wp_fifo_manager_v1` (KWin offers it) makes the commit wait for the right refresh, which is why `present()` returns in 0.1 ms and why the display information has to come from feedback instead.
+
+### Key to presented, 2026-12-12
+
+Run: `scripts/latency.sh`, private `kwin_wayland --virtual` at `2560x1440@60`, 200 injected keys 200 ms apart, `target/release/trybit-terminal`, `LATENCY_REFRESH_HZ=60 scripts/latency_stats.py`:
+
+| Segment | p50 | p95 | max |
+|---|---|---|---|
+| key to the echo's frame drawn | 0.360 ms | 0.458 ms | 47.270 ms |
+| key to the handover (`present`) | 0.454 ms | 0.563 ms | 48.908 ms |
+| key to `presented` | 9.854 ms | 16.969 ms | 52.834 ms |
+| same, in frames of the rig's 60 Hz | 0.59 | 1.02 | 3.17 |
+
+200 of 200 samples carried a `presented` timestamp. The maximum is the **first** frame of the run, which pays for the pipeline's first commit; the p95 is what the budget is written against.
+
+Against the limit: **1.02 frames at p95 is inside the 2-frame limit**, and that is the reading the budget is written in, because one frame is one refresh of the mode in use. The absolute reading the budget names, 11.11 ms at 180 Hz, is **not measured**: this rig's virtual output runs at 60 Hz, where a frame wait alone can be 16.7 ms, so 16.969 ms here is 1.02 frames and would be about a third of that at 180 Hz. It cannot be inferred, only measured, on a 180 Hz rig (rig B in the table above, which needs the owner's session).
 
 ## What stays unmeasured
 

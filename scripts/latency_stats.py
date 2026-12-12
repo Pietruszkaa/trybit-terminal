@@ -18,10 +18,13 @@ line is paired with the first `paint_impl` that starts after it: `paint_impl bef
 call_draw` marks the start of a frame and `paint_impl elapsed=` marks the end of its
 draw, which is the same point as our `drawn`.
 """
+import os
 import statistics
 import sys
 
-FRAME_MS = 1000.0 / 179.94
+# Frames are the unit that travels between displays; the rate is the one the run used.
+REFRESH_HZ = float(os.environ.get("LATENCY_REFRESH_HZ", "179.94"))
+FRAME_MS = 1000.0 / REFRESH_HZ
 
 
 def percent(samples, fraction):
@@ -43,7 +46,7 @@ def report(label, samples, frames_of):
 
 
 def trybit(lines):
-    drawn, total = [], []
+    drawn, total, shown = [], [], []
     for line in lines:
         if not line.startswith("key_us="):
             continue
@@ -51,7 +54,10 @@ def trybit(lines):
         key = int(field["key_us"])
         drawn.append((int(field.get("drawn_us", field["present_us"])) - key) / 1000.0)
         total.append((int(field["present_us"]) - key) / 1000.0)
-    return drawn, total
+        shown_us = int(field.get("presented_us", "-1"))
+        if shown_us >= 0:
+            shown.append((shown_us - key) / 1000.0)
+    return drawn, total, shown
 
 
 def stamp(line):
@@ -93,10 +99,14 @@ def wezterm(lines):
 def main():
     path = sys.argv[1]
     lines = open(path, errors="replace").read().splitlines()
-    drawn, total = trybit(lines)
+    drawn, total, shown = trybit(lines)
     if total:
         report("trybit drawn", drawn, lambda ms: ms / FRAME_MS)
         report("trybit present", total, lambda ms: ms / FRAME_MS)
+        if shown:
+            report("trybit presented", shown, lambda ms: ms / FRAME_MS)
+        else:
+            print("trybit presented: no samples (the compositor sent no feedback)")
         return
     paints = wezterm(lines)
     if paints:

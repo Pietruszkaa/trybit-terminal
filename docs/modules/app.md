@@ -43,17 +43,23 @@ and the process exits 0.
 
 ## The latency probe
 
-`latency.rs` records four instants per key press: the key from the window system, the
+`latency.rs` records five instants per key press: the key from the window system, the
 child's answer reaching the emulator, our drawing of the frame being recorded (called by
-`Renderer::render_marked`, which is why `render` takes that form), and the frame being
-handed to the compositor.
+`Renderer::render_marked`, which is why `render` takes that form), the frame being
+handed to the compositor, and the compositor's own word on when it was shown.
 `TRYBIT_TERMINAL_LATENCY_LOG=<path>` turns it on and it appends one line per press to
 that file. Without the variable it is three branches per key. It is a measurement, not
 a feature, so it has no config key.
 
-The number it gives stops at the handover: our `present()` does not wait for the
-compositor, so the time until the display shows the frame is not in it. The recorded
-drawing instant is there to be compared with upstream's own log, which stops there. Both halves of
+`present.rs` supplies the fifth instant and runs only while the probe is on. It binds
+`wp_presentation` on the connection that owns our surface, asks for feedback just before
+the frame is committed, and reads the `presented` timestamp on `CLOCK_MONOTONIC`, which
+is the clock the probe started on. It needs the surface, which `winit` does not expose, so
+the build uses the vendored copy in `vendor/winit` whose one added accessor is
+`WindowExtWayland::wayland_surface()`.
+
+The recorded drawing instant is there to be compared with upstream's own log, which stops
+there; the `presented` instant is the one the 2-frame limit is scored on. Both halves of
 the input-latency budget are read against that: see `docs/perf/input-latency-method.md`.
 
 ## Invariants

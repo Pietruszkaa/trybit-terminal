@@ -12,6 +12,7 @@ knows nothing about sessions or layout.
 | `src/app/mod.rs` | The event loop: window, keys, shortcuts, wiring. | `session`, `mux`, `render` | `docs/modules/app.md` |
 | `src/app/compose.rs` | The tab bar and the panes as one cell grid. | `emulator`, `mux` | `docs/modules/app.md` |
 | `src/app/latency.rs` | The input-latency probe, off unless a variable names a file. | nothing | `docs/modules/app.md` |
+| `src/app/present.rs` | `wp_presentation` feedback for our own surface, only while the probe is on. | `wayland-client`, `wayland-protocols` | `docs/modules/app.md` |
 | `src/emulator/mod.rs` | The only place that names a `wezterm-term` type. | upstream | `docs/modules/emulator.md` |
 | `src/session/mod.rs` | One pane's terminal: pty, emulator and the reader thread. | `emulator`, `pty` | `docs/modules/session.md` |
 | `src/pty/mod.rs` | Spawning, resizing, reading and writing a child on `portable-pty`. | `portable-pty` | `docs/modules/session.md` |

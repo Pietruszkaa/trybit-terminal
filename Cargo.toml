@@ -33,7 +33,17 @@ wezterm-term = { git = "https://github.com/wezterm/wezterm", rev = "018215269712
 wgpu = "25"
 winit = "0.30.13"
 
-[dev-dependencies]
-# The latency harness injects keys through KWin's fake-input protocol.
+# The latency measurement reads presentation feedback from the compositor, and its
+# injector speaks KWin's fake-input protocol.
 wayland-client = "0.31"
+wayland-protocols = { version = "0.32", features = ["client"] }
+libc = "0.2"
+
+[dev-dependencies]
 wayland-protocols-plasma = { version = "0.3", features = ["client"] }
+
+[patch.crates-io]
+# One added accessor: `WindowExtWayland::wayland_surface`. The measurement needs the
+# window's own surface to ask the compositor when the frame was presented. Patch is in
+# vendor/winit; nothing else there is changed.
+winit = { path = "vendor/winit" }

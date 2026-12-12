@@ -6,6 +6,7 @@
 
 pub mod compose;
 pub mod latency;
+pub mod present;
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -23,6 +24,7 @@ use crate::render::Renderer;
 use crate::session::Session;
 use compose::{compose, pane_area, PaneView};
 use latency::Latency;
+use present::Present;
 
 /// Starts the window and runs until it closes.
 pub fn run() -> Result<(), String> {
@@ -49,6 +51,8 @@ struct App {
     foreground: Colour,
     shell: String,
     latency: Latency,
+    /// Presentation feedback, present only when the latency probe is on.
+    present: Option<Present>,
 }
 
 impl App {
@@ -73,6 +77,7 @@ impl App {
             },
             shell: std::env::var("SHELL").unwrap_or_else(|_| "sh".to_string()),
             latency: Latency::from_env(),
+            present: None,
         }
     }
 
@@ -286,11 +291,24 @@ impl App {
             return;
         };
         let screen = self.compose();
-        let latency = &mut self.latency;
-        let mut drawn = || latency.on_drawn();
-        let rendered = renderer.render_marked(&screen, &mut drawn);
+        // The feedback request has to leave before the commit does, so it goes first.
+        if let Some(present) = &mut self.present {
+            present.request();
+        }
+        let rendered = {
+            let latency = &mut self.latency;
+            let mut drawn = || latency.on_drawn();
+            renderer.render_marked(&screen, &mut drawn)
+        };
+        let present_at = std::time::Instant::now();
+        // One refresh at 60 Hz is up to 17 ms away; the wait is part of the
+        // measurement run only and costs nothing when the probe is off.
+        let presented = self
+            .present
+            .as_mut()
+            .and_then(|present| present.wait(std::time::Duration::from_millis(20)));
         match rendered {
-            Ok(_) => latency.on_present(),
+            Ok(_) => self.latency.on_present(present_at, presented),
             Err(message) => eprintln!("{message}"),
         }
         self.renderer = Some(renderer);
@@ -341,6 +359,18 @@ impl ApplicationHandler<()> for App {
             (size.height / cell_h).max(1) as u16,
         );
         self.renderer = Some(renderer);
+        // The measurement needs the window's own surface, so it is set up here.
+        if self.latency.is_on() {
+            use winit::platform::wayland::WindowExtWayland as _;
+            self.present = window.wayland_surface().and_then(Present::new);
+            match &self.present {
+                Some(present) => eprintln!(
+                    "latency: presentation feedback on (clock {:?})",
+                    present.clock()
+                ),
+                None => eprintln!("latency: no presentation feedback from this compositor"),
+            }
+        }
         self.window = Some(window);
 
         let mux = Mux::new(0);
