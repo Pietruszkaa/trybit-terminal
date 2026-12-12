@@ -12,7 +12,8 @@
 #   1. It never starts a key until the app itself has printed `latency: focus true`.
 #   2. It watches that line during the run and stops the injector on `focus false`, so a
 #      window that loses the focus gets no more keys.
-#   3. It never touches the display configuration; the mode is only read.
+#   3. It never reads or writes the display configuration: the frame period it prints
+#      comes from the compositor's own answer to the app.
 set -u
 cd "$(dirname "$0")/.." || exit 1
 
@@ -24,7 +25,7 @@ keys=${LATENCY_KEYS:-200}
 gap=${LATENCY_GAP_MS:-200}
 # Seconds to wait for the window to be focused. KWin can refuse a focus request from a
 # process the user did not start with a click, so the window must be clicked once.
-focus_wait=${LATENCY_FOCUS_WAIT:-20}
+focus_wait=${LATENCY_FOCUS_WAIT:-60}
 
 fail() {
     printf 'latency: %s\n' "$1" >&2
@@ -33,17 +34,12 @@ fail() {
 
 [ -n "${WAYLAND_DISPLAY:-}" ] || fail "no WAYLAND_DISPLAY: this is the owner's session, not a private one" 2
 
-# Read-only: the mode the reading is scored against.
-mode=$(wayland-info 2>/dev/null | grep -A12 "name: DP-1" | grep -E "name:|width:|height:|refresh:" |
-    sed 's/^[[:space:]]*//' | tr '\n' ' ')
-[ -n "$mode" ] || fail "the session reports no DP-1 output" 2
-printf 'output: %s\n' "$mode"
-
 # Build the injector before the window opens, so the keys start on time.
 cargo build -q --example type_keys || fail "the injector did not build" 2
+injector_bin=target/debug/examples/type_keys
 
 rm -f "$log" "$log.app"
-trybit_latency=1 TRYBIT_TERMINAL_LATENCY_LOG="$log" SHELL=/bin/sh "$binary" "$@" >> "$log.app" 2>&1 &
+TRYBIT_TERMINAL_LATENCY_LOG="$log" SHELL=/bin/sh "$binary" "$@" >> "$log.app" 2>&1 &
 app=$!
 trap 'kill "$app" 2>/dev/null; wait "$app" 2>/dev/null' EXIT
 
@@ -55,7 +51,7 @@ for _ in $(seq 1 $((focus_wait * 2))); do
         tail -5 "$log.app" >&2
         fail "the terminal did not start"
     fi
-    if grep -q "latency: focus true" "$log.app"; then
+    if [ "$(grep "latency: focus" "$log.app" | tail -1)" = "latency: focus true" ]; then
         focused=1
         break
     fi
@@ -67,18 +63,13 @@ done
 }
 
 # A focus that lasts: the window may take the focus, lose it to the window that had it
-# before, and take it again. Keys wait for three quiet seconds.
-for _ in $(seq 1 12); do
-    sleep 0.5
-    if ! grep -q "latency: focus true" "$log.app"; then
-        fail "the window lost the focus while settling, so no keys were sent" 2
-    fi
-    if [ "$(grep -c "latency: focus" "$log.app")" = "$(grep -c "latency: focus true" "$log.app")" ]; then
-        continue
-    fi
-done
+# before, and take it again. The keys wait until the focus has held for three seconds.
+sleep 3
+if [ "$(grep "latency: focus" "$log.app" | tail -1)" != "latency: focus true" ]; then
+    fail "the window lost the focus while settling, so no keys were sent" 2
+fi
 
-cargo run -q --example type_keys -- "$keys" "$gap" &
+"$injector_bin" "$keys" "$gap" &
 injector=$!
 # Guard 2: a window that loses the focus gets no more keys.
 while kill -0 "$injector" 2>/dev/null; do
@@ -96,4 +87,11 @@ kill "$app" 2>/dev/null
 wait "$app" 2>/dev/null
 trap - EXIT
 
+frame_ns=$(grep -o "compositor frame period [0-9]*" "$log.app" | tail -1 | grep -o "[0-9]*$")
 printf 'lines: %s, app output: %s\n' "$(wc -l < "$log" 2>/dev/null || echo 0)" "$log.app"
+if [ -n "$frame_ns" ]; then
+    printf 'frame period: %s ns, so score with LATENCY_REFRESH_HZ=%s\n' \
+        "$frame_ns" "$(awk -v ns="$frame_ns" 'BEGIN { printf "%.3f", 1e9 / ns }')"
+else
+    printf 'frame period: the compositor sent no feedback, so use the 60 Hz rig result\n'
+fi

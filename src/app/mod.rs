@@ -53,8 +53,6 @@ struct App {
     latency: Latency,
     /// Presentation feedback, present only when the latency probe is on.
     present: Option<Present>,
-    /// The compositor's frame period is logged once per run, not once per key.
-    refresh_logged: bool,
 }
 
 impl App {
@@ -80,7 +78,6 @@ impl App {
             shell: std::env::var("SHELL").unwrap_or_else(|_| "sh".to_string()),
             latency: Latency::from_env(),
             present: None,
-            refresh_logged: false,
         }
     }
 
@@ -310,12 +307,6 @@ impl App {
             .present
             .as_mut()
             .and_then(|present| present.wait(std::time::Duration::from_millis(20)));
-        if presented.is_some() && !self.refresh_logged {
-            if let Some(ns) = self.present.as_ref().and_then(Present::refresh_ns) {
-                eprintln!("latency: compositor frame period {ns} ns");
-                self.refresh_logged = true;
-            }
-        }
         match rendered {
             Ok(_) => self.latency.on_present(present_at, presented),
             Err(message) => eprintln!("{message}"),

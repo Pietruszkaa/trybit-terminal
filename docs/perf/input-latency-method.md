@@ -221,7 +221,7 @@ The work, now built:
 
 - `vendor/winit` (1.3 MB, `winit 0.30.13`) with one added accessor, `WindowExtWayland::wayland_surface() -> Option<WlSurface>`, beside `xdg_toplevel()`. It returns the proxy itself rather than a raw pointer, so the app gets an object it can send requests on, and `[patch.crates-io]` points at it. Nothing else in the crate is changed.
 - `src/app/present.rs`: binds `wp_presentation` (v1..=2) on the connection that owns the surface, asks for `feedback` on the surface **before** the frame is committed and flushes, then waits up to 20 ms for `presented` and reports its `tv_sec_hi/tv_sec_lo/tv_nsec`. It is constructed only when `TRYBIT_TERMINAL_LATENCY_LOG` names a file, so the shipped path neither binds the global nor waits.
-- The compositor's clock is `CLOCK_MONOTONIC` (`clock_id = 1`, read back and logged), so its timestamp lands on the probe's own zero, taken with `clock_gettime` at start; `presented_us` in the log is on the same scale as `key_us`.
+- The compositor's clock is `CLOCK_MONOTONIC` (`clock_id = 1`, read back and logged), so its timestamp lands on the probe's own zero, taken with `clock_gettime` at start; `presented_us` in the log is on the same scale as `key_us`. A compositor that names another clock turns the measurement off (the timestamp is dropped, `presented_us=-1`) instead of reporting a number on the wrong scale.
 
 Two things had to be got right before the number meant anything, and both were wrong in the first build:
 

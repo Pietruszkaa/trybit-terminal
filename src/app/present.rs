@@ -102,6 +102,8 @@ pub struct Present {
     state: State,
     outstanding: Option<WpPresentationFeedback>,
     surface: WlSurface,
+    /// The frame period is worth one line per run, not one per key.
+    logged_refresh: bool,
 }
 
 impl Present {
@@ -123,6 +125,7 @@ impl Present {
             },
             outstanding: None,
             surface,
+            logged_refresh: false,
         };
         // `clock_id` is sent once, when the object is created.
         let _ = me.queue.roundtrip(&mut me.state);
@@ -143,11 +146,6 @@ impl Present {
         let _ = self.conn.flush();
     }
 
-    /// The frame period the compositor reports with its first answer.
-    pub fn refresh_ns(&self) -> Option<u32> {
-        self.state.seen.refresh_ns
-    }
-
     /// The clock the compositor names, once it has said.
     pub fn clock(&self) -> Option<u32> {
         self.state.seen.clock
@@ -157,6 +155,12 @@ impl Present {
     /// returns its timestamp in nanoseconds. The wait reads the socket itself, because
     /// the window is idle between two frames and nothing else would.
     pub fn wait(&mut self, budget: Duration) -> Option<u64> {
+        // The timestamp only means something against our own clock: CLOCK_MONOTONIC is
+        // the one `latency::monotonic_ns` reads, and anything else would be a number on
+        // a different scale reported as if it were not.
+        if self.state.seen.clock != Some(1) {
+            return None;
+        }
         let deadline = Instant::now() + budget;
         loop {
             let _ = self.conn.flush();
@@ -164,6 +168,12 @@ impl Present {
                 let _ = guard.read();
             }
             let _ = self.queue.dispatch_pending(&mut self.state);
+            if !self.logged_refresh {
+                if let Some(ns) = self.state.seen.refresh_ns {
+                    eprintln!("latency: compositor frame period {ns} ns");
+                    self.logged_refresh = true;
+                }
+            }
             if let Some(at) = self.state.seen.presented_ns.take() {
                 return Some(at);
             }
