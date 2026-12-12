@@ -1,7 +1,9 @@
 //! The glyph atlas rasterises on demand and asks the fallback chain for characters the
 //! first face does not have. No GPU is needed: the atlas is pixels in memory.
 
-use trybit_terminal::render::atlas::{Atlas, CACHE_BYTES, CACHE_FACES, CACHE_FACE_BYTES};
+use trybit_terminal::render::atlas::{
+    Atlas, CACHE_BYTES, CACHE_FACES, CACHE_FACE_BYTES, FILL_CHUNK,
+};
 
 fn atlas() -> Atlas {
     Atlas::build(15.0, "").expect("a system monospace face")
@@ -182,4 +184,48 @@ fn a_face_is_read_once_however_many_characters_arrive() {
         reads,
         "the kept face is used again instead of being read for each character"
     );
+}
+
+/// A face is copied into the cache over several frames, so a big collection never lands
+/// in one frame, and the atlas stays pending until the copy is done.
+#[test]
+fn a_face_is_copied_into_the_cache_over_several_frames() {
+    let mut atlas = atlas();
+    let screen = || {
+        [(0x4E00u32, false)]
+            .into_iter()
+            .filter_map(|(code, italic)| char::from_u32(code).map(|ch| (ch, italic)))
+    };
+
+    atlas.ensure(screen());
+    if atlas.cached_bytes() > FILL_CHUNK {
+        assert!(
+            atlas.cached_faces() > 0,
+            "the face that answered is being kept"
+        );
+        assert_eq!(
+            atlas.cached_ready(),
+            0,
+            "{} bytes are not copied in one frame",
+            atlas.cached_bytes()
+        );
+        assert!(atlas.filling_cache(), "the copy is in progress");
+        assert!(
+            atlas.pending(),
+            "the atlas asks for another frame while a face is being copied"
+        );
+    }
+
+    let mut frames = 0;
+    while atlas.pending() {
+        atlas.ensure(screen());
+        frames += 1;
+        assert!(frames < 1000, "the copy stops making progress");
+    }
+    assert_eq!(
+        atlas.cached_ready(),
+        atlas.cached_faces(),
+        "every kept face is copied in full"
+    );
+    assert!(!atlas.filling_cache(), "no copy is left open");
 }

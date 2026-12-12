@@ -67,11 +67,16 @@ out the frame is drawn with what is ready and `Renderer::pending` asks for anoth
 frame.
 
 The data of the faces in use is kept in memory: a collection like the 18 MB Noto CJK is
-read once, not once per character. The cache holds at most 4 faces, at most 64 MB in
+not read again for every character. The cache holds at most 4 faces, at most 64 MB in
 total, and it does not keep a face bigger than 32 MB. Faces that only the scan asks for
-are not kept: only a face that answered is. A full 80x24 screen of new Chinese text
-fills in about 1.6 s of wall time, most of it rasterising hinted glyphs, and the face is
-read 2,253 times in total for the first such screen and not at all for the next one. A character the configured
+are not kept: only a face that answered is.
+
+A kept face is copied in over several frames, 1 MB and 1 ms at a time, so a big
+collection never lands in one frame, and it is used only once the copy is done. Until
+then the face is read from the system as before. A full 80x24 screen of new Chinese text
+fills in about 1.6 s of wall time, most of it rasterising hinted glyphs, with no frame
+over 4.9 ms on the measuring machine, and the face is read 2,265 times for the first such
+screen and not at all for the next one. A character the configured
 face lacks is looked for in the system's other faces, monospaced first, and drawn from
 whichever has it: that is how CJK, Hebrew, Cyrillic, box drawing and symbols appear. A
 glyph wider than a cell is drawn smaller to stay inside its box. Colour fonts are not

@@ -55,6 +55,12 @@ const SCAN_TIME: Duration = Duration::from_micros(1_500);
 pub const CACHE_BYTES: usize = 64 << 20;
 pub const CACHE_FACES: usize = 4;
 pub const CACHE_FACE_BYTES: usize = 32 << 20;
+/// How long one frame spends copying a face into the cache. Reading an 18 MB collection
+/// takes about ten milliseconds, so it is copied in slices inside the frame budget
+/// instead of in one go: no frame goes over the display period.
+const FILL_TIME: Duration = Duration::from_millis(1);
+/// The most bytes one copy step moves, so even a fast disk cannot flood a frame.
+pub const FILL_CHUNK: usize = 1 << 20;
 /// The most boxes the atlas may hold: 16 columns by 4,096 rows.
 const MAX_GLYPHS: u32 = COLUMNS * 4096;
 
@@ -125,9 +131,19 @@ impl Atlas {
         self.faces.cached_bytes()
     }
 
-    /// How many faces the cache holds.
+    /// How many faces the cache holds, copied in or still being copied.
     pub fn cached_faces(&self) -> usize {
         self.faces.cached_faces()
+    }
+
+    /// How many faces the cache has copied in full. A face is used only once it is here.
+    pub fn cached_ready(&self) -> usize {
+        self.faces.ready_faces()
+    }
+
+    /// True while a face is still being copied into the cache.
+    pub fn filling_cache(&self) -> bool {
+        self.faces.filling()
     }
 
     /// How many times a face was read from the system. The faces in use are kept, so this
@@ -235,8 +251,12 @@ impl Atlas {
         }
 
         // Work through the queue while the frame has budget: a character whose scan was
-        // cut short is finished first, then the new ones.
+        // cut short is finished first, then the new ones. A face being kept is copied in
+        // a slice of the same budget, so a big collection never lands in one frame.
         while added < NEW_PER_CALL && started.elapsed() < FRAME_BUDGET {
+            if self.faces.filling() {
+                self.faces.fill(FILL_TIME);
+            }
             let (ch, italic, from) = match self.scanning.take() {
                 Some(item) => item,
                 None => match queue.pop_front() {
@@ -255,7 +275,7 @@ impl Atlas {
                 Step::More(next) => self.scanning = Some((ch, italic, next)),
             }
         }
-        self.pending = self.scanning.is_some() || !queue.is_empty();
+        self.pending = self.scanning.is_some() || !queue.is_empty() || self.faces.filling();
         changed
     }
 
@@ -415,14 +435,19 @@ struct Chain {
     reads: u64,
 }
 
-/// The data of one face, kept for the characters that will come next.
+/// The data of one face, kept for the characters that will come next. It is copied in
+/// over several frames, and used only once all of it is in.
 struct Cached {
     id: fontdb::ID,
     data: Vec<u8>,
+    /// How many bytes are copied in so far. A face with less than all of them is not used.
+    filled: usize,
     /// Which face inside the file, for a collection that holds several.
     index: u32,
     /// The lookup number that last used this face.
     used: u64,
+    /// Where the bytes come from, kept so the rest can be copied in later frames.
+    source: fontdb::Source,
 }
 
 impl Chain {
@@ -561,7 +586,11 @@ impl Chain {
     fn with_face<T>(&mut self, id: fontdb::ID, use_it: impl FnOnce(&[u8], u32) -> T) -> Option<T> {
         self.clock += 1;
         let clock = self.clock;
-        if let Some(pos) = self.cache.iter().position(|entry| entry.id == id) {
+        if let Some(pos) = self
+            .cache
+            .iter()
+            .position(|entry| entry.id == id && entry.filled == entry.data.len())
+        {
             self.cache[pos].used = clock;
             let entry = &self.cache[pos];
             return Some(use_it(&entry.data, entry.index));
@@ -574,32 +603,22 @@ impl Chain {
             .with_face_data(id, |data, index| use_it(data, index))
     }
 
-    /// Keeps `data` for the characters that come next. When the limit is reached the face
-    /// used longest ago goes first. A face bigger than the limit for one face is used but
-    /// not kept.
-    fn keep(&mut self, id: fontdb::ID, data: Vec<u8>, index: u32, clock: u64) {
-        if data.len() > CACHE_FACE_BYTES {
-            return;
-        }
+    /// Makes room for `len` more bytes. When a limit is reached the face used longest ago
+    /// goes first, and a face still being copied in goes before a face in use.
+    fn make_room(&mut self, len: usize) {
         while !self.cache.is_empty()
-            && (self.cache.len() >= CACHE_FACES || self.cached_bytes + data.len() > CACHE_BYTES)
+            && (self.cache.len() >= CACHE_FACES || self.cached_bytes + len > CACHE_BYTES)
         {
             let (pos, _) = self
                 .cache
                 .iter()
                 .enumerate()
-                .min_by_key(|(_, entry)| entry.used)
+                .min_by_key(|(_, entry)| (entry.filled == entry.data.len(), entry.used))
                 .expect("the cache is not empty");
             self.cached_bytes -= self.cache[pos].data.len();
             self.cache.remove(pos);
         }
-        self.cached_bytes += data.len();
-        self.cache.push(Cached {
-            id,
-            data,
-            index,
-            used: clock,
-        });
+        self.cached_bytes += len;
     }
 
     /// The bytes the cache holds, so a test can see the limit works.
@@ -626,22 +645,88 @@ impl Chain {
         self.keep_face(index);
     }
 
-    /// Reads the face at `index` once and keeps it, when the limits allow. A face inside a
-    /// collection is read from the file of the collection, so the whole file is kept and
-    /// the face index says which one inside it to use.
+    /// Starts keeping the face at `index`: the room is taken and the entry is made, and
+    /// `fill` copies the bytes in over the frames that follow.
+    ///
+    /// A face inside a collection is read from the file of the collection, so the whole
+    /// file is kept and the face index says which one inside it to use.
     fn keep_face(&mut self, index: usize) {
         let id = self.candidates[index];
         if self.cache.iter().any(|entry| entry.id == id) {
             return;
         }
-        let clock = self.clock;
-        self.reads += 1;
-        let loaded = self
-            .db
-            .with_face_data(id, |data, face_index| (data.to_vec(), face_index));
-        if let Some((data, face_index)) = loaded {
-            self.keep(id, data, face_index, clock);
+        let Some(face) = self.db.face(id) else {
+            return;
+        };
+        let source = face.source.clone();
+        let face_index = face.index;
+        let Some(len) = source_len(&source) else {
+            return;
+        };
+        if len == 0 || len > CACHE_FACE_BYTES {
+            return;
         }
+        self.make_room(len);
+        self.cache.push(Cached {
+            id,
+            data: vec![0u8; len],
+            filled: 0,
+            index: face_index,
+            used: self.clock,
+            source,
+        });
+    }
+
+    /// Copies the face being kept in, for at most `budget`. True when one is still being
+    /// copied after this step.
+    fn fill(&mut self, budget: Duration) -> bool {
+        let Some(entry) = self
+            .cache
+            .iter_mut()
+            .find(|entry| entry.filled < entry.data.len())
+        else {
+            return false;
+        };
+        let started = Instant::now();
+        let mut failed = false;
+        while entry.filled < entry.data.len() && started.elapsed() < budget {
+            let end = (entry.filled + FILL_CHUNK).min(entry.data.len());
+            let copied = read_source(
+                &entry.source,
+                entry.filled,
+                &mut entry.data[entry.filled..end],
+            );
+            match copied {
+                Some(0) | None => {
+                    failed = true;
+                    break;
+                }
+                Some(n) => entry.filled += n,
+            }
+        }
+        let more = entry.filled < entry.data.len();
+        if failed {
+            // The bytes cannot be read after all, so the entry is dropped and the face is
+            // read from the system as before.
+            self.cache.retain(|entry| entry.filled <= entry.data.len());
+            return false;
+        }
+        more
+    }
+
+    /// True while a face is still being copied in.
+    fn filling(&self) -> bool {
+        self.cache
+            .iter()
+            .any(|entry| entry.filled < entry.data.len())
+    }
+
+    /// How many faces are fully copied in, so a test can see the fill finish.
+    fn ready_faces(&self) -> usize {
+        self.cache
+            .iter()
+            .filter(|entry| entry.filled == entry.data.len())
+            .count()
     }
 
     /// Rasterises `ch` from the face. A glyph wider than the cell is drawn smaller, so
@@ -689,6 +774,57 @@ impl Chain {
         })
         .flatten()
     }
+}
+
+/// How many bytes a face holds, or `None` when the file cannot be read.
+fn source_len(source: &fontdb::Source) -> Option<usize> {
+    match source {
+        fontdb::Source::File(path) => std::fs::metadata(path).ok().map(|meta| meta.len() as usize),
+        other => source_bytes(other).map(|bytes| bytes.len()),
+    }
+}
+
+/// The bytes of a face that came from memory, or `None` when it lives in a file.
+fn source_bytes(source: &fontdb::Source) -> Option<&[u8]> {
+    match source {
+        fontdb::Source::Binary(data) => Some(data.as_ref().as_ref()),
+        _ => None,
+    }
+}
+
+/// Copies bytes of a face into `buf`, starting at `offset`. `None` when the bytes cannot
+/// be read, and `Some(0)` at the end of the file.
+fn read_source(source: &fontdb::Source, offset: usize, buf: &mut [u8]) -> Option<usize> {
+    match source {
+        fontdb::Source::File(path) => read_file_at(path, offset, buf),
+        other => {
+            let bytes = source_bytes(other)?;
+            if offset >= bytes.len() {
+                return Some(0);
+            }
+            let end = (offset + buf.len()).min(bytes.len());
+            let len = end - offset;
+            buf[..len].copy_from_slice(&bytes[offset..end]);
+            Some(len)
+        }
+    }
+}
+
+/// Reads part of a file into `buf`, without reading the whole file again.
+fn read_file_at(path: &std::path::Path, offset: usize, buf: &mut [u8]) -> Option<usize> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut file = std::fs::File::open(path).ok()?;
+    file.seek(SeekFrom::Start(offset as u64)).ok()?;
+    let mut done = 0;
+    while done < buf.len() {
+        match file.read(&mut buf[done..]) {
+            Ok(0) => break,
+            Ok(n) => done += n,
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(_) => return None,
+        }
+    }
+    Some(done)
 }
 
 fn box_uv(slot: u32, width: u32, height: u32, box_w: u32, box_h: u32) -> [f32; 4] {
