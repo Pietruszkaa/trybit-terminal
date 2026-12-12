@@ -1,0 +1,391 @@
+//! The event loop: one window, the tabs and splits in it, and the sessions behind
+//! them.
+//!
+//! The window draws one cell grid. `compose` builds that grid from the tab bar and
+//! the panes, so the renderer needs to know nothing about tabs, splits or ptys.
+
+pub mod compose;
+
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use winit::application::ApplicationHandler;
+use winit::event::{ElementState, KeyEvent, WindowEvent};
+use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
+use winit::keyboard::{Key as WinitKey, ModifiersState, NamedKey};
+use winit::window::{Window, WindowId};
+
+use crate::emulator::{Cell, Colour, Geometry, Key, Mods};
+use crate::mux::{Axis, Close, Direction, Mux, PaneId, Rect};
+use crate::pty::CellSize;
+use crate::render::Renderer;
+use crate::session::Session;
+use compose::{compose, pane_area, PaneView};
+
+/// Starts the window and runs until it closes.
+pub fn run() -> Result<(), String> {
+    let event_loop =
+        EventLoop::<()>::new().map_err(|err| format!("cannot start the event loop: {err}"))?;
+    event_loop.set_control_flow(ControlFlow::Wait);
+    let proxy = event_loop.create_proxy();
+    let mut app = App::new(proxy);
+    event_loop
+        .run_app(&mut app)
+        .map_err(|err| format!("the event loop failed: {err}"))
+}
+
+struct App {
+    proxy: EventLoopProxy<()>,
+    window: Option<Arc<Window>>,
+    renderer: Option<Renderer>,
+    mux: Option<Mux>,
+    sessions: HashMap<PaneId, Session>,
+    cell: CellSize,
+    grid: (u16, u16),
+    mods: ModifiersState,
+    background: Colour,
+    foreground: Colour,
+    shell: String,
+}
+
+impl App {
+    fn new(proxy: EventLoopProxy<()>) -> Self {
+        Self {
+            proxy,
+            window: None,
+            renderer: None,
+            mux: None,
+            sessions: HashMap::new(),
+            cell: CellSize {
+                width: 9,
+                height: 20,
+            },
+            grid: (80, 24),
+            mods: ModifiersState::empty(),
+            background: Colour { r: 0, g: 0, b: 0 },
+            foreground: Colour {
+                r: 255,
+                g: 255,
+                b: 255,
+            },
+            shell: std::env::var("SHELL").unwrap_or_else(|_| "sh".to_string()),
+        }
+    }
+
+    fn pane_area(&self) -> Rect {
+        pane_area(self.grid)
+    }
+
+    fn geometry(&self, rect: Rect) -> Geometry {
+        Geometry::with_cell(
+            rect.height as usize,
+            rect.width as usize,
+            self.cell.width as usize,
+            self.cell.height as usize,
+        )
+    }
+
+    /// Starts a session for `pane` at `rect`.
+    fn start_session(&mut self, pane: PaneId, rect: Rect) -> Result<(), String> {
+        let proxy = self.proxy.clone();
+        let session = Session::spawn(
+            &self.shell,
+            &[],
+            self.geometry(rect),
+            self.cell,
+            move || {
+                let _ = proxy.send_event(());
+            },
+        )?;
+        self.sessions.insert(pane, session);
+        Ok(())
+    }
+
+    /// Gives every pane the size of its rectangle, so each pty has its own size.
+    fn relayout(&mut self) {
+        let Some(mux) = &self.mux else {
+            return;
+        };
+        let rects = mux.active_tab().rects(self.pane_area());
+        for (pane, rect) in rects {
+            let geometry = self.geometry(rect);
+            if let Some(session) = self.sessions.get_mut(&pane) {
+                if let Err(message) = session.resize(geometry) {
+                    eprintln!("pane {pane}: {message}");
+                }
+            }
+        }
+        self.redraw();
+    }
+
+    /// Adds a tab and starts its session.
+    fn new_tab(&mut self) {
+        let Some(mux) = &mut self.mux else {
+            return;
+        };
+        let pane = mux.next_pane();
+        mux.new_tab(pane);
+        let rect = self.pane_area();
+        if let Err(message) = self.start_session(pane, rect) {
+            eprintln!("{message}");
+        }
+        self.relayout();
+    }
+
+    /// Splits the focused pane and starts a session in the new one.
+    fn split(&mut self, axis: Axis) {
+        let Some(mux) = &mut self.mux else {
+            return;
+        };
+        let pane = mux.next_pane();
+        if let Err(message) = mux.split(pane, axis) {
+            eprintln!("{message}");
+            return;
+        }
+        let rect = self.pane_area();
+        if let Err(message) = self.start_session(pane, rect) {
+            eprintln!("{message}");
+        }
+        self.relayout();
+    }
+
+    /// Closes the focused pane, or the window when it was the last one.
+    fn close_pane(&mut self, event_loop: &ActiveEventLoop) {
+        let Some(mux) = &mut self.mux else {
+            return;
+        };
+        match mux.close_focused() {
+            Close::Window => event_loop.exit(),
+            Close::Tab(_) => self.relayout(),
+            Close::Pane(pane) => {
+                if let Some(mut session) = self.sessions.remove(&pane) {
+                    session.close();
+                }
+                self.relayout();
+            }
+        }
+    }
+
+    /// Builds the cell grid the window draws.
+    fn compose(&self) -> Vec<Vec<Cell>> {
+        let Some(mux) = &self.mux else {
+            return Vec::new();
+        };
+        compose(mux, self.grid, (self.foreground, self.background), |pane| {
+            self.sessions.get(&pane).map(|session| PaneView {
+                cells: session.cells(),
+                cursor: session.cursor_cell(),
+                title: session.title(),
+            })
+        })
+    }
+
+    /// Sends a key to the focused pane, or runs a shortcut.
+    fn on_key(&mut self, event_loop: &ActiveEventLoop, event: &KeyEvent) {
+        if event.state != ElementState::Pressed {
+            return;
+        }
+        let ctrl = self.mods.control_key();
+        let shift = self.mods.shift_key();
+        let alt = self.mods.alt_key();
+        if ctrl && shift {
+            match event.logical_key {
+                WinitKey::Character(ref text) => match text.to_lowercase().as_str() {
+                    "t" => return self.new_tab(),
+                    "w" => return self.close_pane(event_loop),
+                    "d" => return self.split(Axis::Horizontal),
+                    "e" => return self.split(Axis::Vertical),
+                    _ => {}
+                },
+                WinitKey::Named(NamedKey::ArrowLeft) => return self.resize(-0.05),
+                WinitKey::Named(NamedKey::ArrowRight) => return self.resize(0.05),
+                _ => {}
+            }
+        }
+        if ctrl && !shift {
+            if let WinitKey::Named(NamedKey::Tab) = event.logical_key {
+                if let Some(mux) = &mut self.mux {
+                    mux.next_tab();
+                }
+                self.relayout();
+                return;
+            }
+        }
+        if alt {
+            let direction = match event.logical_key {
+                WinitKey::Named(NamedKey::ArrowLeft) => Some(Direction::Left),
+                WinitKey::Named(NamedKey::ArrowRight) => Some(Direction::Right),
+                WinitKey::Named(NamedKey::ArrowUp) => Some(Direction::Up),
+                WinitKey::Named(NamedKey::ArrowDown) => Some(Direction::Down),
+                _ => None,
+            };
+            if let Some(direction) = direction {
+                let area = self.pane_area();
+                if let Some(mux) = &mut self.mux {
+                    mux.focus_direction(direction, area);
+                }
+                self.redraw();
+                return;
+            }
+        }
+        let Some(key) = translate(&event.logical_key) else {
+            return;
+        };
+        let mods = Mods { ctrl, alt, shift };
+        let focus = self.mux.as_ref().map(Mux::focused);
+        if let Some(pane) = focus {
+            if let Some(session) = self.sessions.get_mut(&pane) {
+                if let Err(message) = session.key(key, mods) {
+                    eprintln!("pane {pane}: {message}");
+                }
+            }
+        }
+    }
+
+    fn resize(&mut self, delta: f32) {
+        if let Some(mux) = &mut self.mux {
+            if mux.resize_focused(delta) {
+                self.relayout();
+            }
+        }
+    }
+
+    /// Recomputes the grid from the window size and resizes every pane.
+    fn on_resized(&mut self, width: u32, height: u32) {
+        if let Some(renderer) = &mut self.renderer {
+            renderer.resize(width, height);
+        }
+        let cols = (width / u32::from(self.cell.width)).max(1) as u16;
+        let rows = (height / u32::from(self.cell.height)).max(1) as u16;
+        if (cols, rows) == self.grid {
+            return;
+        }
+        self.grid = (cols, rows);
+        self.relayout();
+    }
+
+    /// Asks for one frame. The loop waits when nothing changes, so every path that
+    /// changes the picture calls this.
+    fn redraw(&self) {
+        if let Some(window) = &self.window {
+            window.request_redraw();
+        }
+    }
+
+    fn draw(&mut self) {
+        let Some(mut renderer) = self.renderer.take() else {
+            return;
+        };
+        let screen = self.compose();
+        if let Err(message) = renderer.render(&screen) {
+            eprintln!("{message}");
+        }
+        self.renderer = Some(renderer);
+    }
+}
+
+impl ApplicationHandler<()> for App {
+    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+        let attributes = Window::default_attributes()
+            .with_title("TryBit Terminal")
+            .with_inner_size(winit::dpi::LogicalSize::new(960, 640));
+        let window = match event_loop.create_window(attributes) {
+            Ok(window) => Arc::new(window),
+            Err(err) => {
+                eprintln!("cannot create a window: {err}");
+                event_loop.exit();
+                return;
+            }
+        };
+        let renderer = match Renderer::new(window.clone(), wgpu::Backends::all(), self.background) {
+            Ok(renderer) => renderer,
+            Err(message) => {
+                eprintln!("{message}");
+                event_loop.exit();
+                return;
+            }
+        };
+        let (cell_w, cell_h) = renderer.cell_size();
+        self.cell = CellSize {
+            width: cell_w as u16,
+            height: cell_h as u16,
+        };
+        let size = window.inner_size();
+        self.grid = (
+            (size.width / cell_w).max(1) as u16,
+            (size.height / cell_h).max(1) as u16,
+        );
+        self.renderer = Some(renderer);
+        self.window = Some(window);
+
+        let mux = Mux::new(0);
+        let first = mux.focused();
+        self.mux = Some(mux);
+        let rect = self.pane_area();
+        if let Err(message) = self.start_session(first, rect) {
+            eprintln!("{message}");
+            event_loop.exit();
+            return;
+        }
+        self.redraw();
+    }
+
+    fn user_event(&mut self, _event_loop: &ActiveEventLoop, _event: ()) {
+        let mut changed = false;
+        for session in self.sessions.values_mut() {
+            changed |= session.poll();
+        }
+        if changed {
+            self.redraw();
+        }
+    }
+
+    fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
+        match event {
+            WindowEvent::CloseRequested => event_loop.exit(),
+            WindowEvent::ModifiersChanged(modifiers) => self.mods = modifiers.state(),
+            WindowEvent::Resized(size) => self.on_resized(size.width, size.height),
+            WindowEvent::KeyboardInput { event, .. } => self.on_key(event_loop, &event),
+            WindowEvent::RedrawRequested => self.draw(),
+            _ => {}
+        }
+    }
+}
+
+/// Maps a winit key to ours. Named keys first, then the character the layout gave.
+fn translate(key: &WinitKey) -> Option<Key> {
+    match key {
+        WinitKey::Named(named) => Some(match named {
+            NamedKey::Enter => Key::Enter,
+            NamedKey::Tab => Key::Tab,
+            NamedKey::Backspace => Key::Backspace,
+            NamedKey::Escape => Key::Escape,
+            NamedKey::Delete => Key::Delete,
+            NamedKey::Insert => Key::Insert,
+            NamedKey::Home => Key::Home,
+            NamedKey::End => Key::End,
+            NamedKey::PageUp => Key::PageUp,
+            NamedKey::PageDown => Key::PageDown,
+            NamedKey::ArrowUp => Key::Up,
+            NamedKey::ArrowDown => Key::Down,
+            NamedKey::ArrowLeft => Key::Left,
+            NamedKey::ArrowRight => Key::Right,
+            NamedKey::Space => Key::Char(' '),
+            NamedKey::F1 => Key::Function(1),
+            NamedKey::F2 => Key::Function(2),
+            NamedKey::F3 => Key::Function(3),
+            NamedKey::F4 => Key::Function(4),
+            NamedKey::F5 => Key::Function(5),
+            NamedKey::F6 => Key::Function(6),
+            NamedKey::F7 => Key::Function(7),
+            NamedKey::F8 => Key::Function(8),
+            NamedKey::F9 => Key::Function(9),
+            NamedKey::F10 => Key::Function(10),
+            NamedKey::F11 => Key::Function(11),
+            NamedKey::F12 => Key::Function(12),
+            _ => return None,
+        }),
+        WinitKey::Character(text) => text.chars().next().map(Key::Char),
+        _ => None,
+    }
+}

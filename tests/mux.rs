@@ -1,0 +1,171 @@
+//! Tabs and splits are pure data, so these tests need no window and no pty.
+
+use trybit_terminal::mux::{Axis, Close, Direction, Mux, Rect};
+
+fn area() -> Rect {
+    Rect::new(0, 1, 80, 23)
+}
+
+#[test]
+fn a_new_window_has_one_tab_and_one_pane() {
+    let mux = Mux::new(0);
+    assert_eq!(mux.tabs().len(), 1);
+    assert_eq!(mux.focused(), 0);
+    assert_eq!(mux.panes(), vec![0]);
+    assert_eq!(mux.active_tab().rects(area()), vec![(0, area())]);
+}
+
+#[test]
+fn a_horizontal_split_spends_one_column_on_the_divider() {
+    let mut mux = Mux::new(0);
+    mux.split(1, Axis::Horizontal).expect("split");
+    let rects = mux.active_tab().rects(area());
+    assert_eq!(rects.len(), 2);
+    let (first, second) = (rects[0].1, rects[1].1);
+    assert_eq!(first.x, 0);
+    assert_eq!(first.width, 40, "half of 79 usable columns, rounded up");
+    assert_eq!(second.x, 41, "one column of divider after the first pane");
+    assert_eq!(second.width, 39);
+    assert_eq!(first.height, 23);
+    assert_eq!(second.height, 23);
+    assert_eq!(mux.focused(), 1, "the new pane takes the focus");
+}
+
+#[test]
+fn a_vertical_split_spends_one_row_on_the_divider() {
+    let mut mux = Mux::new(0);
+    mux.split(1, Axis::Vertical).expect("split");
+    let rects = mux.active_tab().rects(area());
+    let (first, second) = (rects[0].1, rects[1].1);
+    assert_eq!(first.height, 11);
+    assert_eq!(second.y, 13, "one row of divider after the first pane");
+    assert_eq!(second.height, 11);
+    assert_eq!(first.width, 80);
+}
+
+#[test]
+fn nested_splits_stay_inside_the_area() {
+    let mut mux = Mux::new(0);
+    mux.split(1, Axis::Horizontal).expect("split");
+    mux.split(2, Axis::Vertical).expect("split the new pane");
+    let rects = mux.active_tab().rects(area());
+    assert_eq!(rects.len(), 3);
+    for (pane, rect) in &rects {
+        assert!(rect.width > 0 && rect.height > 0, "pane {pane} is empty");
+        assert!(
+            rect.x >= area().x && rect.y >= area().y,
+            "pane {pane} starts outside"
+        );
+        assert!(
+            rect.x + rect.width <= area().x + area().width,
+            "pane {pane} runs past the right edge"
+        );
+        assert!(
+            rect.y + rect.height <= area().y + area().height,
+            "pane {pane} runs past the bottom edge"
+        );
+    }
+    // No two panes share a cell.
+    let mut seen = std::collections::HashSet::new();
+    for (_, rect) in &rects {
+        for y in rect.y..rect.y + rect.height {
+            for x in rect.x..rect.x + rect.width {
+                assert!(seen.insert((x, y)), "cell {x},{y} is in two panes");
+            }
+        }
+    }
+}
+
+#[test]
+fn closing_the_last_pane_of_the_last_tab_asks_for_the_window_to_close() {
+    let mut mux = Mux::new(0);
+    assert_eq!(mux.close_focused(), Close::Window);
+    assert_eq!(mux.tabs().len(), 1, "nothing was removed");
+}
+
+#[test]
+fn closing_a_pane_keeps_the_other_one_and_moves_the_focus() {
+    let mut mux = Mux::new(0);
+    mux.split(1, Axis::Horizontal).expect("split");
+    assert_eq!(mux.close_focused(), Close::Pane(1));
+    assert_eq!(mux.panes(), vec![0]);
+    assert_eq!(mux.focused(), 0);
+    assert_eq!(mux.active_tab().rects(area()), vec![(0, area())]);
+}
+
+#[test]
+fn closing_the_only_pane_of_a_tab_removes_the_tab() {
+    let mut mux = Mux::new(0);
+    mux.new_tab(1);
+    assert_eq!(mux.tabs().len(), 2);
+    assert_eq!(mux.close_focused(), Close::Tab(1));
+    assert_eq!(mux.tabs().len(), 1);
+    assert_eq!(mux.active(), 0);
+}
+
+#[test]
+fn focus_walks_the_panes_and_wraps() {
+    let mut mux = Mux::new(0);
+    mux.split(1, Axis::Horizontal).expect("split");
+    mux.split(2, Axis::Vertical).expect("split");
+    assert_eq!(mux.focused(), 2);
+    mux.focus_next();
+    assert_eq!(mux.focused(), 0);
+    mux.focus_previous();
+    assert_eq!(mux.focused(), 2);
+}
+
+#[test]
+fn focus_moves_towards_a_direction() {
+    let mut mux = Mux::new(0);
+    mux.split(1, Axis::Horizontal).expect("split");
+    assert_eq!(mux.focused(), 1, "the new pane is on the right");
+    assert!(mux.focus_direction(Direction::Left, area()));
+    assert_eq!(mux.focused(), 0);
+    assert!(mux.focus_direction(Direction::Right, area()));
+    assert_eq!(mux.focused(), 1);
+    assert!(
+        !mux.focus_direction(Direction::Right, area()),
+        "there is nothing further right"
+    );
+}
+
+#[test]
+fn resizing_a_split_stays_within_its_limits() {
+    let mut mux = Mux::new(0);
+    mux.split(1, Axis::Horizontal).expect("split");
+    for _ in 0..40 {
+        mux.resize_focused(0.05);
+    }
+    let rects = mux.active_tab().rects(area());
+    assert!(rects[0].1.width >= 7, "the first pane keeps a tenth");
+    assert!(rects[1].1.width >= 7, "the second pane keeps a tenth");
+    for _ in 0..40 {
+        mux.resize_focused(-0.05);
+    }
+    let rects = mux.active_tab().rects(area());
+    assert!(rects[0].1.width >= 7);
+    assert!(rects[1].1.width >= 7);
+}
+
+#[test]
+fn tabs_can_be_selected_and_cycled() {
+    let mut mux = Mux::new(0);
+    mux.new_tab(1);
+    mux.new_tab(2);
+    assert_eq!(mux.active(), 2);
+    mux.next_tab();
+    assert_eq!(mux.active(), 0);
+    mux.previous_tab();
+    assert_eq!(mux.active(), 2);
+    assert!(mux.select_tab(1));
+    assert_eq!(mux.active(), 1);
+    assert!(!mux.select_tab(9), "there is no tab 9");
+}
+
+#[test]
+fn pane_numbers_are_handed_out_once() {
+    let mut mux = Mux::new(0);
+    assert_eq!(mux.next_pane(), 1);
+    assert_eq!(mux.next_pane(), 2);
+}

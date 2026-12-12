@@ -1,0 +1,50 @@
+Summary: the event loop and the composition: which key does what, and how the tabs and panes become one cell grid.
+
+# `app`
+
+## Responsibility
+
+Owns the window, the renderer, the tabs, and the sessions behind the panes. Turns keys
+into shortcuts or into bytes for the shell, and keeps every pty the size of its pane.
+
+## Keys
+
+| Keys | Action |
+|---|---|
+| Ctrl+Shift+T | New tab |
+| Ctrl+Shift+W | Close the focused pane; the last pane of the last tab closes the window |
+| Ctrl+Shift+D | Split the focused pane into two side by side |
+| Ctrl+Shift+E | Split the focused pane into two, one above the other |
+| Ctrl+Shift+Left / Right | Resize the split that holds the focused pane |
+| Ctrl+Tab | Next tab |
+| Alt+Left / Right / Up / Down | Move the focus to the pane in that direction |
+| Anything else | Encoded by the emulator and written to the focused pane's pty |
+
+## Composition
+
+`compose` takes the layout, the grid size, the two colours and one `PaneView` per pane,
+and returns the cells the renderer draws:
+
+1. row 0 is the tab bar: ` N:title ` for each tab, the active one reversed;
+2. every pane of the active tab is copied into its rectangle;
+3. any cell of the pane area that no pane covers is a divider, painted halfway between
+   the two colours;
+4. the cursor of the focused pane is drawn as a reversed cell.
+
+This is pure, so `tests/compose.rs` tests it and writes a picture with no window.
+
+## Invariants
+
+- The grid is `window pixels / cell size`, and every pane's pty is resized to its own
+  rectangle whenever the layout or the window changes.
+- The loop waits when nothing happens: a frame is requested by a key, a layout change or
+  a chunk from a reader thread, never by a timer.
+- One renderer, one surface, one cell grid.
+
+## Pitfalls
+
+- A shortcut that changes the layout must call `relayout`, which resizes the ptys and
+  asks for a frame. A pane whose pty was not resized draws at the old size.
+- `Session::cells()` allocates a grid per pane per frame. The damage model removes it.
+- The tab title comes from the focused pane's escape-sequence title, and falls back to
+  the shell's name.

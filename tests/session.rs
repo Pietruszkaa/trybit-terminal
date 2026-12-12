@@ -1,0 +1,156 @@
+//! A session is a real child on a real pty. These tests start `sh` and check what
+//! reaches the screen, so they cover the pty, the reader thread and the adapter.
+
+use std::thread;
+use std::time::{Duration, Instant};
+
+use trybit_terminal::emulator::{Geometry, Key, Mods};
+use trybit_terminal::pty::CellSize;
+use trybit_terminal::session::Session;
+
+fn cell() -> CellSize {
+    CellSize {
+        width: 9,
+        height: 20,
+    }
+}
+
+fn session(program: &str, args: &[&str], rows: usize, cols: usize) -> Session {
+    let args: Vec<String> = args.iter().map(|arg| (*arg).to_string()).collect();
+    Session::spawn(
+        program,
+        &args,
+        Geometry::with_cell(rows, cols, 9, 20),
+        cell(),
+        || {},
+    )
+    .expect("the session must start")
+}
+
+/// The visible screen as text, one line per row.
+fn text(session: &mut Session) -> String {
+    session
+        .cells()
+        .iter()
+        .map(|row| row.iter().map(|cell| cell.ch).collect::<String>())
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// Polls the session until `needle` is on the screen, or the timeout passes.
+fn wait_for(session: &mut Session, needle: &str, timeout: Duration) -> bool {
+    let start = Instant::now();
+    while start.elapsed() < timeout {
+        session.poll();
+        if text(session).contains(needle) {
+            return true;
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
+    false
+}
+
+fn type_text(session: &mut Session, text: &str) {
+    for ch in text.chars() {
+        session
+            .key(Key::Char(ch), Mods::default())
+            .expect("a key must encode");
+    }
+}
+
+#[test]
+fn output_from_the_child_reaches_the_screen() {
+    let mut session = session("sh", &["-c", "echo hello-from-the-pty; sleep 2"], 24, 80);
+    assert!(
+        wait_for(&mut session, "hello-from-the-pty", Duration::from_secs(5)),
+        "the child's output must reach the emulator"
+    );
+}
+
+#[test]
+fn keys_reach_the_child_and_its_answer_comes_back() {
+    let mut session = session("sh", &[], 24, 80);
+    thread::sleep(Duration::from_millis(300));
+    // The typed text is not the answer, so a match cannot come from the echo.
+    type_text(&mut session, "echo $((6*7))");
+    session
+        .key(Key::Enter, Mods::default())
+        .expect("Enter must encode");
+    assert!(
+        wait_for(&mut session, "42", Duration::from_secs(5)),
+        "the shell must answer the command we typed"
+    );
+}
+
+#[test]
+fn a_resize_reaches_the_child() {
+    let mut session = session("sh", &[], 24, 80);
+    thread::sleep(Duration::from_millis(300));
+    session
+        .resize(Geometry::with_cell(10, 40, 9, 20))
+        .expect("the resize must reach the pty");
+    type_text(&mut session, "stty size");
+    session
+        .key(Key::Enter, Mods::default())
+        .expect("Enter must encode");
+    assert!(
+        wait_for(&mut session, "10 40", Duration::from_secs(5)),
+        "the child must see the new size"
+    );
+}
+
+#[test]
+fn pasted_text_is_written_as_it_is() {
+    let mut session = session("sh", &["-c", "read line; echo got:$line"], 24, 80);
+    thread::sleep(Duration::from_millis(300));
+    session.paste("abc\n").expect("the paste must be written");
+    assert!(
+        wait_for(&mut session, "got:abc", Duration::from_secs(5)),
+        "the child must read the pasted line"
+    );
+}
+
+#[test]
+fn the_exit_code_is_reported() {
+    let mut session = session("sh", &["-c", "exit 3"], 24, 80);
+    let start = Instant::now();
+    while start.elapsed() < Duration::from_secs(5) {
+        session.poll();
+        if session.exit_code() == Some(3) {
+            return;
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
+    panic!("the exit code must be 3, got {:?}", session.exit_code());
+}
+
+#[test]
+fn a_wide_grid_keeps_its_own_size() {
+    let mut session = session("sh", &[], 40, 120);
+    thread::sleep(Duration::from_millis(300));
+    type_text(&mut session, "stty size");
+    session
+        .key(Key::Enter, Mods::default())
+        .expect("Enter must encode");
+    assert!(
+        wait_for(&mut session, "40 120", Duration::from_secs(5)),
+        "a session keeps the size it was started with"
+    );
+}
+
+#[test]
+fn two_panes_keep_their_own_pty_sizes() {
+    let mut left = session("sh", &[], 10, 40);
+    let mut right = session("sh", &[], 12, 60);
+    thread::sleep(Duration::from_millis(300));
+    for (session, size) in [(&mut left, "10 40"), (&mut right, "12 60")] {
+        type_text(session, "stty size");
+        session
+            .key(Key::Enter, Mods::default())
+            .expect("Enter must encode");
+        assert!(
+            wait_for(session, size, Duration::from_secs(5)),
+            "each pane must report its own size: {size}"
+        );
+    }
+}

@@ -1,0 +1,39 @@
+Summary: where to look in the code: one row per module, with its responsibility and its details file.
+
+# Code map
+
+The tree is one package with a library and three binaries. Dependencies flow one way:
+`app` → `session`, `mux`; `session` → `emulator`, `pty`; `render` is called by `app` and
+knows nothing about sessions or layout.
+
+| Module | Responsibility | Depends on | Details |
+|---|---|---|---|
+| `src/main.rs` | Arguments, then the window. Nothing else. | `app` | — |
+| `src/app/mod.rs` | The event loop: window, keys, shortcuts, wiring. | `session`, `mux`, `render` | `docs/modules/app.md` |
+| `src/app/compose.rs` | The tab bar and the panes as one cell grid. | `emulator`, `mux` | `docs/modules/app.md` |
+| `src/emulator/mod.rs` | The only place that names a `wezterm-term` type. | upstream | `docs/modules/emulator.md` |
+| `src/session/mod.rs` | One pane's terminal: pty, emulator and the reader thread. | `emulator`, `pty` | `docs/modules/session.md` |
+| `src/pty/mod.rs` | Spawning, resizing, reading and writing a child on `portable-pty`. | `portable-pty` | `docs/modules/session.md` |
+| `src/mux/mod.rs` | Tabs, the split tree and the rectangles it produces. Pure data. | nothing | `docs/modules/mux.md` |
+| `src/render/mod.rs` | The window surface and one frame. | `wgpu`, `winit` | `docs/modules/render.md` |
+| `src/render/painter.rs` | Glyphs, colours, quads: the drawing work. | `wgpu` | `docs/modules/render.md` |
+| `src/render/offscreen.rs` | A frame with no window, as pixels and a PNG. | `wgpu`, `png` | `docs/modules/render.md` |
+| `src/render/atlas.rs` | The glyph atlas, upright and slanted. | `swash` | `docs/modules/render.md` |
+| `src/bin/grid-spike.rs` | The measuring tool: frames, timings, a PNG. | the library | `docs/perf/README.md` |
+| `src/bin/fixtures.rs` | The phase 2 check: fixtures in, screens out. | `emulator` | `tests/fixtures.rs` |
+
+## Entry points
+
+- The product starts at `src/main.rs` → `app::run` → `App::resumed`.
+- A pane starts at `Session::spawn`, which starts `Pty::spawn` and the reader thread.
+- A frame starts at `App::draw`, which calls `compose` and then `Renderer::render`.
+
+## Where to look
+
+- "Why does a key not reach the shell?" → `src/app/mod.rs` (`translate`, `on_key`),
+  then `src/emulator/mod.rs` (`key_down`).
+- "Why is the screen empty?" → the reader thread in `src/session/mod.rs`, then
+  `src/app/mod.rs` (`user_event`, `draw`).
+- "Why is the layout wrong?" → `src/mux/mod.rs` (`rects`, `divide`).
+- "Why does a pixel look wrong?" → `src/render/painter.rs`, then `src/render/atlas.rs`.
+- "What is the performance claim?" → `docs/perf/README.md`.

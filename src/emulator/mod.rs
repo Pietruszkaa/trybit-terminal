@@ -7,6 +7,7 @@
 use std::sync::Arc;
 
 use wezterm_term::color::ColorPalette;
+use wezterm_term::input::{KeyCode, KeyModifiers};
 use wezterm_term::{Intensity, Terminal, TerminalConfiguration, TerminalSize, Underline};
 
 /// The visible grid, in cells and in pixels.
@@ -25,11 +26,21 @@ pub struct Geometry {
 impl Geometry {
     /// A geometry for `rows` x `cols` cells with an 8 x 16 px cell and no DPI hint.
     pub fn cells(rows: usize, cols: usize) -> Self {
+        Self::with_cell(rows, cols, 8, 16)
+    }
+
+    /// A geometry for `rows` x `cols` cells of `cell_width_px` x `cell_height_px`.
+    pub fn with_cell(
+        rows: usize,
+        cols: usize,
+        cell_width_px: usize,
+        cell_height_px: usize,
+    ) -> Self {
         Self {
             rows,
             cols,
-            cell_width_px: 8,
-            cell_height_px: 16,
+            cell_width_px,
+            cell_height_px,
             dpi: 0,
         }
     }
@@ -126,6 +137,76 @@ pub struct Cell {
     pub underline: bool,
 }
 
+/// One key press, in our own words, so no other module names an upstream type.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Key {
+    Char(char),
+    Enter,
+    /// Shift with Tab is encoded by upstream as a back tab.
+    Tab,
+    Backspace,
+    Escape,
+    Delete,
+    Insert,
+    Home,
+    End,
+    PageUp,
+    PageDown,
+    Up,
+    Down,
+    Left,
+    Right,
+    /// F1 is 1, F12 is 12.
+    Function(u8),
+}
+
+impl Key {
+    fn upstream(self) -> KeyCode {
+        match self {
+            Key::Char(ch) => KeyCode::Char(ch),
+            Key::Enter => KeyCode::Enter,
+            Key::Tab => KeyCode::Tab,
+            Key::Backspace => KeyCode::Backspace,
+            Key::Escape => KeyCode::Escape,
+            Key::Delete => KeyCode::Delete,
+            Key::Insert => KeyCode::Insert,
+            Key::Home => KeyCode::Home,
+            Key::End => KeyCode::End,
+            Key::PageUp => KeyCode::PageUp,
+            Key::PageDown => KeyCode::PageDown,
+            Key::Up => KeyCode::UpArrow,
+            Key::Down => KeyCode::DownArrow,
+            Key::Left => KeyCode::LeftArrow,
+            Key::Right => KeyCode::RightArrow,
+            Key::Function(n) => KeyCode::Function(n),
+        }
+    }
+}
+
+/// The modifiers held with a key press.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Mods {
+    pub ctrl: bool,
+    pub alt: bool,
+    pub shift: bool,
+}
+
+impl Mods {
+    fn upstream(self) -> KeyModifiers {
+        let mut mods = KeyModifiers::NONE;
+        if self.ctrl {
+            mods |= KeyModifiers::CTRL;
+        }
+        if self.alt {
+            mods |= KeyModifiers::ALT;
+        }
+        if self.shift {
+            mods |= KeyModifiers::SHIFT;
+        }
+        mods
+    }
+}
+
 /// One terminal: the emulator, fed bytes, read back as text and as cells.
 pub struct Emulator {
     term: Terminal,
@@ -134,6 +215,15 @@ pub struct Emulator {
 
 impl Emulator {
     pub fn new(geometry: Geometry, policy: Policy) -> Self {
+        Self::with_writer(geometry, policy, Box::new(std::io::sink()))
+    }
+
+    /// Builds an emulator whose encoded input goes to `writer`, which is the pty.
+    pub fn with_writer(
+        geometry: Geometry,
+        policy: Policy,
+        writer: Box<dyn std::io::Write + Send>,
+    ) -> Self {
         let size = TerminalSize {
             rows: geometry.rows,
             cols: geometry.cols,
@@ -148,10 +238,46 @@ impl Emulator {
             Arc::new(config),
             "TryBitTerminal",
             env!("CARGO_PKG_VERSION"),
-            // Phase 2 has no pty. Answerback and encoded input go nowhere.
-            Box::new(std::io::sink()),
+            writer,
         );
         Self { term, palette }
+    }
+
+    /// Encodes one key press and writes it to the pty.
+    ///
+    /// The encoding is upstream's: it follows the terminal modes the program set,
+    /// such as application cursor keys, so we do not write escape sequences here.
+    pub fn key_down(&mut self, key: Key, mods: Mods) -> Result<(), String> {
+        self.term
+            .key_down(key.upstream(), mods.upstream())
+            .map_err(|err| format!("cannot encode a key: {err}"))
+    }
+
+    /// Resizes the grid. The pty is resized by the caller, which owns it.
+    pub fn resize(&mut self, geometry: Geometry) {
+        self.term.resize(TerminalSize {
+            rows: geometry.rows,
+            cols: geometry.cols,
+            pixel_width: geometry.cols * geometry.cell_width_px,
+            pixel_height: geometry.rows * geometry.cell_height_px,
+            dpi: geometry.dpi,
+        });
+    }
+
+    /// The title the program set with an escape sequence, if any.
+    pub fn title(&self) -> String {
+        self.term.get_title().to_string()
+    }
+
+    /// Where the cursor is, in cells, or `None` when the program hid it.
+    pub fn cursor_cell(&self) -> Option<(usize, usize)> {
+        let cursor = self.term.cursor_pos();
+        // The visibility type lives in another upstream crate, so compare against its
+        // default, which is `Visible`, rather than naming the type here.
+        if cursor.visibility != Default::default() {
+            return None;
+        }
+        Some((cursor.x, cursor.y.max(0) as usize))
     }
 
     /// The default foreground and background, before any attribute applies.

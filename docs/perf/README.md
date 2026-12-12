@@ -142,6 +142,20 @@ Why these two and not one: the ratio catches a regression against upstream, and 
 
 The measurement is unchanged: a key press to the frame that shows its echo, p50 and p95 of at least 200 presses, the same injector for both binaries. It is still not measured here, for the reason in the baseline table, and the rig that would take it is planned in `input-latency-method.md`.
 
+## Local sessions (2026-12-12)
+
+The renderer's path did not change in phase 4: the window still draws one cell grid, now composed from the tab bar and the panes. `./target/release/grid-spike --frames 300 --backend gl`, same machine and mode as above:
+
+| Metric | 80x24, 1,981 quads | 300x100, 30,061 quads |
+|---|---|---|
+| Frame interval p50 / p95 | 5.56 / 5.71 ms | 5.57 / 5.79 ms |
+| CPU per frame p50 / p95 | 0.26 / 0.30 ms | 0.58 / 0.75 ms |
+| `present()` p50 / p95 | 5.28 / 5.42 ms | 4.97 / 5.21 ms |
+
+Both rows match the 300x100 table above within 0.01 ms, so the phase added no cost to the drawing path.
+
+Not measured in this phase: the app's own frame cost, because `compose` copies each pane's grid every frame and the app has no timing output yet; and the input-latency budget, because the harness is planned and not built (`input-latency-method.md`). The six-metric suite (`./scripts/bench.sh all`) was not run in phase 4; it needs a window and the upstream build, and nothing in this phase touched startup or memory.
+
 ## Comparison rule
 
 - Every metric is reported as a pair: upstream value, TryBit value, ratio.

@@ -1,0 +1,172 @@
+//! One terminal: a pty, an emulator, and the thread that moves bytes between them.
+//!
+//! The reader thread never touches the emulator. It sends chunks over a bounded
+//! channel and wakes the event loop; the loop drains the channel and feeds the
+//! emulator. A full channel blocks the reader, which is the backpressure that keeps
+//! a fast program from growing our memory without limit.
+
+use std::io::{Read, Write};
+
+use std::sync::mpsc::{self, Receiver, SyncSender, TryRecvError};
+use std::thread::{self, JoinHandle};
+
+use crate::emulator::{Emulator, Geometry, Key, Mods, Policy};
+use crate::pty::{CellSize, Pty, WriteQueue};
+
+/// How many chunks may wait for the event loop before the reader blocks.
+const QUEUE_CHUNKS: usize = 256;
+/// The largest read from the pty in one go.
+const CHUNK_BYTES: usize = 8 * 1024;
+
+/// One terminal in a pane.
+pub struct Session {
+    emulator: Emulator,
+    pty: Pty,
+    input: WriteQueue,
+    chunks: Receiver<Vec<u8>>,
+    reader: Option<JoinHandle<()>>,
+    geometry: Geometry,
+    cell: CellSize,
+    exit_code: Option<u32>,
+}
+
+impl Session {
+    /// Starts `program` in a pty of `geometry` cells and feeds its output to a new
+    /// emulator. `wake` is called after every chunk, so the event loop can redraw.
+    pub fn spawn(
+        program: &str,
+        args: &[String],
+        geometry: Geometry,
+        cell: CellSize,
+        wake: impl Fn() + Send + 'static,
+    ) -> Result<Self, String> {
+        let (mut pty, writer) = Pty::spawn(
+            program,
+            args,
+            geometry.cols as u16,
+            geometry.rows as u16,
+            cell,
+        )?;
+        // The emulator encodes keys into one handle; the session keeps another for
+        // pasted text, which is written as it is.
+        let input = writer.clone();
+        let emulator = Emulator::with_writer(geometry, Policy::default(), Box::new(writer));
+        let reader = pty
+            .take_reader()
+            .ok_or_else(|| "the pty gave no reader".to_string())?;
+        let (sender, chunks) = mpsc::sync_channel(QUEUE_CHUNKS);
+        let handle = thread::Builder::new()
+            .name("pty-reader".to_string())
+            .spawn(move || read_loop(reader, sender, wake))
+            .map_err(|err| format!("cannot start the reader thread: {err}"))?;
+        Ok(Self {
+            emulator,
+            pty,
+            input,
+            chunks,
+            reader: Some(handle),
+            geometry,
+            cell,
+            exit_code: None,
+        })
+    }
+
+    /// Feeds everything the child has written since the last call. Returns true when
+    /// the screen may have changed.
+    pub fn poll(&mut self) -> bool {
+        let mut changed = false;
+        loop {
+            match self.chunks.try_recv() {
+                Ok(chunk) => {
+                    self.emulator.feed(&chunk);
+                    changed = true;
+                }
+                Err(TryRecvError::Empty) => break,
+                Err(TryRecvError::Disconnected) => break,
+            }
+        }
+        if changed {
+            self.exit_code = self.pty.try_wait().ok().flatten();
+        }
+        changed
+    }
+
+    /// Encodes one key press and sends it to the child.
+    pub fn key(&mut self, key: Key, mods: Mods) -> Result<(), String> {
+        self.emulator.key_down(key, mods)
+    }
+
+    /// Writes text to the child as it is, without key encoding. Used for paste.
+    pub fn paste(&mut self, text: &str) -> Result<(), String> {
+        self.input
+            .write_all(text.as_bytes())
+            .and_then(|()| self.input.flush())
+            .map_err(|err| format!("cannot write to the pty: {err}"))
+    }
+
+    /// Sets the grid size for both the emulator and the pty.
+    pub fn resize(&mut self, geometry: Geometry) -> Result<(), String> {
+        if geometry.cols == self.geometry.cols && geometry.rows == self.geometry.rows {
+            return Ok(());
+        }
+        self.geometry = geometry;
+        self.emulator.resize(geometry);
+        self.pty
+            .resize(geometry.cols as u16, geometry.rows as u16, self.cell)
+    }
+
+    pub fn geometry(&self) -> Geometry {
+        self.geometry
+    }
+
+    pub fn cells(&self) -> Vec<Vec<crate::emulator::Cell>> {
+        self.emulator.visible_cells()
+    }
+
+    pub fn title(&self) -> String {
+        self.emulator.title()
+    }
+
+    pub fn cursor_cell(&self) -> Option<(usize, usize)> {
+        self.emulator.cursor_cell()
+    }
+
+    /// The child's exit code, once it has ended.
+    pub fn exit_code(&mut self) -> Option<u32> {
+        if self.exit_code.is_none() {
+            self.exit_code = self.pty.try_wait().ok().flatten();
+        }
+        self.exit_code
+    }
+
+    /// Ends the child and waits for the reader thread to finish.
+    pub fn close(&mut self) {
+        self.pty.kill();
+        if let Some(handle) = self.reader.take() {
+            let _ = handle.join();
+        }
+    }
+}
+
+impl Drop for Session {
+    fn drop(&mut self) {
+        self.close();
+    }
+}
+
+fn read_loop(mut reader: Box<dyn Read + Send>, sender: SyncSender<Vec<u8>>, wake: impl Fn()) {
+    let mut buffer = vec![0u8; CHUNK_BYTES];
+    loop {
+        match reader.read(&mut buffer) {
+            Ok(0) => break,
+            Ok(read) => {
+                if sender.send(buffer[..read].to_vec()).is_err() {
+                    break;
+                }
+                wake();
+            }
+            Err(err) if err.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(_) => break,
+        }
+    }
+}

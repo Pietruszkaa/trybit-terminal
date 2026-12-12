@@ -10,14 +10,21 @@ publish = false
 name = "trybit-terminal"
 path = "src/main.rs"
 
-# Phase 3 spike; replaced by the real window after ADR 0005.
+# Phase 3 spike; kept as the renderer's measuring tool.
 [[bin]]
 name = "grid-spike"
 path = "src/bin/grid_spike.rs"
 
+# The phase 2 fixture check, kept as a headless way to see the emulator's screen.
+[[bin]]
+name = "fixtures"
+path = "src/bin/fixtures.rs"
+
 [dependencies]
 bytemuck = "1.25.2"
 fontdb = "0.24.0"
+# Phase 4: the pty. See docs/decisions/0006-local-sessions.md.
+portable-pty = "0.9.0"
 png = "0.18"
 pollster = "1.0.3"
 swash = "0.2.10"

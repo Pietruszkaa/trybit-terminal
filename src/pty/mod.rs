@@ -1,0 +1,164 @@
+//! Spawning, resizing, reading and writing a child on `portable-pty`.
+//!
+//! One `Pty` is one child process on a pseudo terminal. It hands out a reader for
+//! the child's output and a bounded write queue for its input, and it keeps the
+//! master and the child so the size can change and the exit status can be read.
+//!
+//! Input goes through a queue and a writer thread, not straight to the pty. A
+//! program that stops reading cannot block the event loop, and the queue has a
+//! fixed depth, so a paste cannot grow our memory without limit.
+
+use std::io::{self, Read, Write};
+use std::sync::mpsc::{self, Receiver, SyncSender};
+use std::thread::{self, JoinHandle};
+
+use portable_pty::{native_pty_system, Child, CommandBuilder, MasterPty, PtySize};
+
+/// How many write chunks may wait for the pty before a write blocks.
+const QUEUE_CHUNKS: usize = 64;
+
+/// The size of one cell, in pixels. The pty reports the grid in pixels too, and
+/// programs such as `vim` use it to decide how much to draw.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CellSize {
+    pub width: u16,
+    pub height: u16,
+}
+
+/// A handle that writes to the child through a bounded queue.
+///
+/// Cloning it gives another handle to the same queue. It is `Write`, so the
+/// emulator can own one and the session can keep another for pasted text.
+#[derive(Clone)]
+pub struct WriteQueue {
+    sender: SyncSender<Vec<u8>>,
+}
+
+impl Write for WriteQueue {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        if bytes.is_empty() {
+            return Ok(0);
+        }
+        self.sender
+            .send(bytes.to_vec())
+            .map_err(|_| io::Error::new(io::ErrorKind::BrokenPipe, "the pty writer stopped"))?;
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        // The writer thread flushes after every chunk.
+        Ok(())
+    }
+}
+
+/// One child process on a pseudo terminal.
+pub struct Pty {
+    master: Box<dyn MasterPty + Send>,
+    child: Box<dyn Child + Send + Sync>,
+    reader: Option<Box<dyn Read + Send>>,
+    writer: Option<JoinHandle<()>>,
+}
+
+impl Pty {
+    /// Starts `program` with `args` on a new pty of `cols` x `rows` cells.
+    ///
+    /// Returns the pty and a write queue for the child's input.
+    pub fn spawn(
+        program: &str,
+        args: &[String],
+        cols: u16,
+        rows: u16,
+        cell: CellSize,
+    ) -> Result<(Self, WriteQueue), String> {
+        let pair = native_pty_system()
+            .openpty(size(cols, rows, cell))
+            .map_err(|err| format!("cannot open a pty: {err}"))?;
+        let mut command = CommandBuilder::new(program);
+        command.args(args);
+        // The child inherits our environment, so the shell sees the same PATH as the
+        // terminal that started it. These two say what kind of terminal it is.
+        command.env("TERM", "xterm-256color");
+        command.env("COLORTERM", "truecolor");
+        let child = pair
+            .slave
+            .spawn_command(command)
+            .map_err(|err| format!("cannot start {program}: {err}"))?;
+        // The slave side belongs to the child now. Keeping it open here would stop
+        // the reader from ever seeing end of file.
+        drop(pair.slave);
+        let reader = pair
+            .master
+            .try_clone_reader()
+            .map_err(|err| format!("cannot read from the pty: {err}"))?;
+        let mut writer = pair
+            .master
+            .take_writer()
+            .map_err(|err| format!("cannot write to the pty: {err}"))?;
+        let (sender, queue) = mpsc::sync_channel::<Vec<u8>>(QUEUE_CHUNKS);
+        let handle = thread::Builder::new()
+            .name("pty-writer".to_string())
+            .spawn(move || write_loop(&mut writer, queue))
+            .map_err(|err| format!("cannot start the writer thread: {err}"))?;
+        Ok((
+            Self {
+                master: pair.master,
+                child,
+                reader: Some(reader),
+                writer: Some(handle),
+            },
+            WriteQueue { sender },
+        ))
+    }
+
+    /// Takes the reader for the child's output. It can be taken once.
+    pub fn take_reader(&mut self) -> Option<Box<dyn Read + Send>> {
+        self.reader.take()
+    }
+
+    /// Sets the grid size. The child gets `SIGWINCH` and sees the new size.
+    pub fn resize(&mut self, cols: u16, rows: u16, cell: CellSize) -> Result<(), String> {
+        self.master
+            .resize(size(cols, rows, cell))
+            .map_err(|err| format!("cannot resize the pty: {err}"))
+    }
+
+    /// The exit code, once the child has ended.
+    pub fn try_wait(&mut self) -> Result<Option<u32>, String> {
+        match self.child.try_wait() {
+            Ok(Some(status)) => Ok(Some(status.exit_code())),
+            Ok(None) => Ok(None),
+            Err(err) => Err(format!("cannot read the child's state: {err}")),
+        }
+    }
+
+    /// Ends the child. The writer thread stops on its own when the last write
+    /// handle is dropped, so it is not joined here: the emulator still holds one
+    /// while this runs, and joining would wait for a queue that cannot close yet.
+    pub fn kill(&mut self) {
+        let _ = self.child.kill();
+        self.writer.take();
+    }
+}
+
+impl Drop for Pty {
+    fn drop(&mut self) {
+        self.kill();
+    }
+}
+
+fn write_loop(writer: &mut Box<dyn Write + Send>, queue: Receiver<Vec<u8>>) {
+    while let Ok(chunk) = queue.recv() {
+        if writer.write_all(&chunk).is_err() || writer.flush().is_err() {
+            break;
+        }
+    }
+}
+
+fn size(cols: u16, rows: u16, cell: CellSize) -> PtySize {
+    PtySize {
+        rows: rows.max(1),
+        cols: cols.max(1),
+        pixel_width: cols.saturating_mul(cell.width),
+        pixel_height: rows.saturating_mul(cell.height),
+    }
+}
