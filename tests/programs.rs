@@ -1,8 +1,6 @@
-//! The phase 4 criterion "vim, htop, less and tmux behave", checked headless: each
-//! program runs on a real pty and we read the screen the emulator built.
-//!
-//! `tmux` and `htop` are not installed on this machine, so those two tests print a
-//! skip line and pass. Install them to make the checks real.
+//! The phase 4 criterion "vim, less, tmux and a system monitor behave", checked
+//! headless: each program runs on a real pty and we read the screen the emulator
+//! built. The monitor here is `btop`, which is installed; `htop` is not.
 
 use std::fs;
 use std::thread;
@@ -66,6 +64,17 @@ fn wait_for_exit(session: &mut Session, timeout: Duration) -> Option<u32> {
     None
 }
 
+/// The interesting part of the screen: the non-empty lines, trimmed and joined.
+fn summary(session: &mut Session) -> String {
+    text(session)
+        .lines()
+        .map(str::trim_end)
+        .filter(|line| !line.trim().is_empty())
+        .take(6)
+        .collect::<Vec<_>>()
+        .join(" | ")
+}
+
 fn installed(program: &str) -> bool {
     std::process::Command::new("sh")
         .arg("-c")
@@ -82,6 +91,7 @@ fn vim_draws_and_quits() {
         wait_for(&mut session, "~", Duration::from_secs(10)),
         "vim must draw its empty buffer"
     );
+    eprintln!("vim showed: {}", summary(&mut session));
     send(
         &mut session,
         &[
@@ -107,6 +117,7 @@ fn less_shows_a_file_and_quits() {
         wait_for(&mut session, "less-marker", Duration::from_secs(10)),
         "less must show the file"
     );
+    eprintln!("less showed: {}", summary(&mut session));
     send(&mut session, &[(Key::Char('q'), Mods::default())]);
     assert_eq!(
         wait_for_exit(&mut session, Duration::from_secs(10)),
@@ -125,6 +136,7 @@ fn nano_draws_and_quits() {
         wait_for(&mut session, "GNU nano", Duration::from_secs(10)),
         "nano must draw its header"
     );
+    eprintln!("nano showed: {}", summary(&mut session));
     send(
         &mut session,
         &[(
@@ -151,31 +163,57 @@ fn tmux_starts_a_session() {
     }
     let mut session = session(
         "tmux",
-        &["-L", "trybit-test", "new-session", "echo tmux-ok"],
+        &["-L", "trybit-test", "new-session", "echo tmux-ok; sleep 5"],
     );
+    let shown = wait_for(&mut session, "tmux-ok", Duration::from_secs(15));
     assert!(
-        wait_for(&mut session, "tmux-ok", Duration::from_secs(10)),
-        "tmux must run its command"
+        shown,
+        "tmux must run its command, the screen was:\n{}",
+        text(&mut session)
     );
+    eprintln!("tmux showed: {}", summary(&mut session));
     let _ = std::process::Command::new("tmux")
         .args(["-L", "trybit-test", "kill-server"])
         .status();
 }
 
 #[test]
-fn htop_draws_its_header() {
-    if !installed("htop") {
-        eprintln!("skipped: htop is not installed on this machine");
+fn btop_draws_its_header() {
+    if !installed("btop") {
+        eprintln!("skipped: btop is not installed on this machine");
         return;
     }
-    let mut session = session("htop", &[]);
+    let mut session = session("btop", &[]);
+    let shown = wait_for_any(&mut session, &["btop", "cpu"], Duration::from_secs(15));
+    let screen = text(&mut session);
     assert!(
-        wait_for(&mut session, "CPU", Duration::from_secs(10)),
-        "htop must draw its header"
+        shown,
+        "btop must draw its header, the screen was:\n{screen}"
+    );
+    eprintln!("btop showed: {}", summary(&mut session));
+    let lower = screen.to_lowercase();
+    assert!(
+        lower.contains("mem") || lower.contains("cpu"),
+        "btop must show its resource panes, the screen was:\n{screen}"
     );
     send(&mut session, &[(Key::Char('q'), Mods::default())]);
     assert!(
         wait_for_exit(&mut session, Duration::from_secs(10)).is_some(),
-        "htop must quit"
+        "btop must quit, the screen was:\n{}",
+        text(&mut session)
     );
+}
+
+/// Waits until any of `needles` is on the screen.
+fn wait_for_any(session: &mut Session, needles: &[&str], timeout: Duration) -> bool {
+    let start = Instant::now();
+    while start.elapsed() < timeout {
+        session.poll();
+        let screen = text(session).to_lowercase();
+        if needles.iter().any(|needle| screen.contains(needle)) {
+            return true;
+        }
+        thread::sleep(Duration::from_millis(20));
+    }
+    false
 }

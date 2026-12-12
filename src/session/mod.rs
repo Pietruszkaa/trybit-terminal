@@ -72,7 +72,10 @@ impl Session {
     }
 
     /// Feeds everything the child has written since the last call. Returns true when
-    /// the screen may have changed.
+    /// the screen may have changed, or when the child has ended.
+    ///
+    /// The exit code is checked on every call, not only when output arrived: a child
+    /// that exits without printing must still be seen, or its pane would sit there.
     pub fn poll(&mut self) -> bool {
         let mut changed = false;
         loop {
@@ -85,8 +88,9 @@ impl Session {
                 Err(TryRecvError::Disconnected) => break,
             }
         }
-        if changed {
+        if self.exit_code.is_none() {
             self.exit_code = self.pty.try_wait().ok().flatten();
+            changed |= self.exit_code.is_some();
         }
         changed
     }
@@ -169,4 +173,7 @@ fn read_loop(mut reader: Box<dyn Read + Send>, sender: SyncSender<Vec<u8>>, wake
             Err(_) => break,
         }
     }
+    // Wake once more when the child is gone, so the loop can see the exit code even
+    // when the last read produced no output.
+    wake();
 }

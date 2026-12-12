@@ -262,21 +262,35 @@ impl Mux {
 
     /// Closes the focused pane, unless it is the last pane of the last tab.
     pub fn close_focused(&mut self) -> Close {
-        let tab = &mut self.tabs[self.active];
-        let target = tab.focus;
+        let target = self.focused();
+        self.close_pane(target).unwrap_or(Close::Window)
+    }
+
+    /// Closes `pane`, wherever it is, and moves the focus if it had it.
+    ///
+    /// Returns `None` when no tab holds that pane, and `Close::Window` when it was
+    /// the last pane of the last tab: the caller closes the window, and the tree is
+    /// left as it was.
+    pub fn close_pane(&mut self, pane: PaneId) -> Option<Close> {
+        let index = self.tabs.iter().position(|tab| tab.root.contains(pane))?;
+        let tab = &mut self.tabs[index];
         if tab.panes().len() == 1 {
             if self.tabs.len() == 1 {
-                return Close::Window;
+                return Some(Close::Window);
             }
-            let removed = self.active;
-            self.tabs.remove(removed);
-            self.active = self.active.min(self.tabs.len() - 1);
-            return Close::Tab(removed);
+            let had_focus = index == self.active;
+            self.tabs.remove(index);
+            if index < self.active || had_focus {
+                self.active = self.active.saturating_sub(1).min(self.tabs.len() - 1);
+            }
+            return Some(Close::Tab(index));
         }
-        let node = std::mem::replace(&mut tab.root, Node::Leaf(target));
-        tab.root = node.remove(target).unwrap_or(Node::Leaf(target));
-        tab.focus = tab.root.first_leaf();
-        Close::Pane(target)
+        let node = std::mem::replace(&mut tab.root, Node::Leaf(pane));
+        tab.root = node.remove(pane).unwrap_or(Node::Leaf(pane));
+        if tab.focus == pane {
+            tab.focus = tab.root.first_leaf();
+        }
+        Some(Close::Pane(pane))
     }
 
     /// Moves the focus to the next pane of the tab, wrapping around.

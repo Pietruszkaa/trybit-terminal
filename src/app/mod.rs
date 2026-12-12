@@ -284,6 +284,18 @@ impl App {
     }
 }
 
+impl Drop for App {
+    fn drop(&mut self) {
+        // The surface must be dropped before the window it was created from, or the
+        // process segfaults on the way out. Sessions close their children here too.
+        self.renderer = None;
+        self.window = None;
+        for session in self.sessions.values_mut() {
+            session.close();
+        }
+    }
+}
+
 impl ApplicationHandler<()> for App {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         let attributes = Window::default_attributes()
@@ -330,10 +342,33 @@ impl ApplicationHandler<()> for App {
         self.redraw();
     }
 
-    fn user_event(&mut self, _event_loop: &ActiveEventLoop, _event: ()) {
+    fn user_event(&mut self, event_loop: &ActiveEventLoop, _event: ()) {
         let mut changed = false;
         for session in self.sessions.values_mut() {
             changed |= session.poll();
+        }
+        // A pane whose child has ended goes away, and the focus moves. When it was
+        // the last pane of the last tab, the window closes.
+        let mut ended: Vec<PaneId> = Vec::new();
+        for (pane, session) in self.sessions.iter_mut() {
+            if session.exit_code().is_some() {
+                ended.push(*pane);
+            }
+        }
+        for pane in ended {
+            if let Some(mut session) = self.sessions.remove(&pane) {
+                session.close();
+            }
+            let outcome = self.mux.as_mut().and_then(|mux| mux.close_pane(pane));
+            match outcome {
+                Some(Close::Window) => {
+                    event_loop.exit();
+                    return;
+                }
+                Some(_) => self.relayout(),
+                None => {}
+            }
+            changed = true;
         }
         if changed {
             self.redraw();

@@ -15,6 +15,7 @@ rectangles, the focused pane, and what a close does. Nothing here draws or spawn
 | `next_pane()` | Hands out the next pane number. Numbers are never reused. |
 | `split(pane, axis)` | Splits the focused pane and focuses the new one. |
 | `close_focused()` | `Close::Pane`, `Close::Tab` or `Close::Window`, and the last one means the window should close. |
+| `close_pane(pane)` | Closes a named pane, wherever it is, and moves the focus only if that pane had it. `None` when no tab holds it. |
 | `focus_next()`, `focus_previous()`, `focus_direction(dir, area)` | Moves the focus. |
 | `resize_focused(delta)` | Changes the ratio of the split that holds the focused pane. |
 | `Tab::rects(area)` | Every pane of a tab with its rectangle. |
@@ -29,6 +30,8 @@ rectangles, the focused pane, and what a close does. Nothing here draws or spawn
 - Panes never overlap. `tests/mux.rs` checks cells for duplicates.
 - The focus always names a pane that exists: closing a pane moves the focus to another
   pane of the tab, closing a tab selects a neighbour.
+- `close_pane` on a pane that does not hold the focus leaves the focus alone, so a
+  shell that ends in the background pane does not steal the keyboard.
 
 ## Pitfalls
 

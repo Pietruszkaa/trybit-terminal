@@ -33,6 +33,14 @@ and returns the cells the renderer draws:
 
 This is pure, so `tests/compose.rs` tests it and writes a picture with no window.
 
+## When a shell ends
+
+`user_event` polls every session and reads its exit code. A pane whose child has ended
+is closed: its session is dropped (which kills and joins), `mux.close_pane` removes it,
+the ptys are resized to the new layout, and the frame is redrawn. The focus moves only
+when the closed pane had it. If it was the last pane of the last tab, the window closes
+and the process exits 0.
+
 ## Invariants
 
 - The grid is `window pixels / cell size`, and every pane's pty is resized to its own
@@ -40,6 +48,8 @@ This is pure, so `tests/compose.rs` tests it and writes a picture with no window
 - The loop waits when nothing happens: a frame is requested by a key, a layout change or
   a chunk from a reader thread, never by a timer.
 - One renderer, one surface, one cell grid.
+- `Drop for App` drops the renderer before the window. The other order segfaults on
+  Wayland, which is how the app's first exit check failed.
 
 ## Pitfalls
 

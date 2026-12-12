@@ -169,3 +169,40 @@ fn pane_numbers_are_handed_out_once() {
     assert_eq!(mux.next_pane(), 1);
     assert_eq!(mux.next_pane(), 2);
 }
+
+#[test]
+fn closing_a_pane_that_is_not_focused_keeps_the_focus() {
+    let mut mux = Mux::new(0);
+    mux.split(1, Axis::Horizontal).expect("split");
+    mux.split(2, Axis::Vertical).expect("split");
+    // The focus is pane 2; close pane 0 from the other side of the tree.
+    assert_eq!(mux.close_pane(0), Some(Close::Pane(0)));
+    assert_eq!(mux.focused(), 2, "the focus did not move");
+    assert_eq!(mux.panes(), vec![1, 2]);
+}
+
+#[test]
+fn closing_a_pane_that_held_the_focus_moves_it() {
+    let mut mux = Mux::new(0);
+    mux.split(1, Axis::Horizontal).expect("split");
+    assert_eq!(mux.focused(), 1);
+    assert_eq!(mux.close_pane(1), Some(Close::Pane(1)));
+    assert_eq!(mux.focused(), 0);
+}
+
+#[test]
+fn closing_a_pane_by_number_in_another_tab() {
+    let mut mux = Mux::new(0);
+    mux.new_tab(1);
+    // Tab 1 is active; close pane 0, which belongs to tab 0.
+    assert_eq!(mux.close_pane(0), Some(Close::Tab(0)));
+    assert_eq!(mux.tabs().len(), 1);
+    assert_eq!(mux.focused(), 1, "the remaining tab keeps its pane");
+}
+
+#[test]
+fn closing_a_pane_that_does_not_exist_does_nothing() {
+    let mut mux = Mux::new(0);
+    assert_eq!(mux.close_pane(99), None);
+    assert_eq!(mux.panes(), vec![0]);
+}

@@ -154,3 +154,21 @@ fn two_panes_keep_their_own_pty_sizes() {
         );
     }
 }
+
+#[test]
+fn a_child_that_exits_without_output_is_seen() {
+    // Nothing is printed, so only the exit check can report the end.
+    let mut session = session("sh", &["-c", "exit 7"], 24, 80);
+    let start = Instant::now();
+    while start.elapsed() < Duration::from_secs(5) {
+        session.poll();
+        if session.exit_code() == Some(7) {
+            return;
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
+    panic!(
+        "a silent exit must be visible, got {:?}",
+        session.exit_code()
+    );
+}
