@@ -23,7 +23,7 @@ One window, one `wgpu` surface, one instanced quad pipeline, one glyph atlas ras
 
 How to read the two columns: the total frame cost is the same, about one refresh. GL blocks in `present()`; Vulkan blocks in `submit()`. The numbers say our drawing code is not the limit at 80x24: 0.24 ms of CPU work sits inside a 16.7 ms frame.
 
-About the display rate: the interval is 16.7 ms, so this panel runs at 60 Hz. A key that arrives just after a present waits up to one full frame. The measured 16.7 ms is that wait, not our code. The `input-to-photon p95 <= 16 ms` budget in `docs/perf/README.md` cannot be met on a 60 Hz display by any renderer; it needs the owner's decision (see the phase report).
+About the display rate: the interval is 16.7 ms, so this panel runs at 60 Hz. A key that arrives just after a present waits up to one full frame. The measured 16.7 ms is that wait, not our code. An absolute `p95 <= 16 ms` budget cannot be met on a 60 Hz display by any renderer, which is why the owner adopted a display-relative budget on 2026-12-12: at most 1.00 of upstream at the same display rate, and at most 2 frames (`docs/perf/README.md`).
 
 About what this does not measure: the synthetic feed skips the operating system input path and the compositor. There is no photon timestamp. The number is a lower bound, and `wtype` was not used because it types into whatever window has focus.
 

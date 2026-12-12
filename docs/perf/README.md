@@ -56,7 +56,7 @@ Dropped frames during the throughput run are not counted yet: it needs a frame c
 | `present()` p50 / p95 | 16.41 / 16.59 ms | 0.03 / 0.04 ms |
 | Synthetic input to present p50 / p95 | 16.69 / 16.74 ms | 16.76 / 17.00 ms |
 
-The `input-to-photon p95 <= 16 ms` budget below cannot be met on a 60 Hz display: one refresh is 16.7 ms, so the floor is already above the budget. The budget needs the owner's decision before phase 8. Every figure here is our own code measured against itself; the upstream comparison for input latency is still missing, because the upstream binary has no equivalent counter.
+An absolute `p95 <= 16 ms` budget cannot be met on a 60 Hz display: one refresh is 16.7 ms, so the floor is already above it. The owner replaced that figure with a display-relative budget on 2026-12-12; see "Budget change" below. Every figure here is our own code measured against itself; the upstream comparison for input latency is still missing, because the upstream binary has no equivalent counter.
 
 ## Cells with colours (2026-12-12)
 
@@ -127,7 +127,20 @@ Two notes on the run. Both backends show one long frame at start (`max` 695 ms o
 
 ## Consequence for the budgets
 
-`input-to-photon p95 <= 16 ms` is one refresh at 60 Hz, so it was never reachable on that mode. At 180 Hz one refresh is 5.56 ms and the budget is reachable in principle. The budget still needs the owner's decision, and it must name the display mode it is measured on.
+The old absolute `p95 <= 16 ms` figure was one refresh at 60 Hz, so it was never reachable on that mode. The budget adopted on 2026-12-12 is display-relative, and it names the mode it is measured on (below).
+
+## Budget change, 2026-12-12
+
+The owner adopted the input-latency budget proposed at the end of the renderer spike, replacing the phase 1 figure in `docs/charter.md` row 6. It has two limits, and both must hold:
+
+1. **At most 1.00 of upstream, at the same display rate.** Upstream and TryBit are timed on the same display mode in the same session, with the same injector. This is the parity limit: it says we did not make input slower than the terminal we came from.
+2. **At most 2 frames.** One frame is one refresh of the mode in use, so the limit follows the display, not a millisecond figure that is wrong on every other display.
+
+Display mode this budget is measured on: `2560x1440@180.00` on `DP-1`, VRR `Never`, HDR enabled (`kscreen-doctor -o`, 2026-12-12). One refresh there is 5.56 ms, so the 2-frame limit is 11.11 ms, and at `2560x1440@59.95` the same rule gives 33.36 ms. The mode is named because the frame period sets the limit: a run at another mode reports its own period, and the 2-frame limit is computed from it, not from 11.11 ms.
+
+Why these two and not one: the ratio catches a regression against upstream, and the frame limit catches a design where the wait for the display is most of the time. A budget with only the ratio would pass a renderer that is slow in step with a slow upstream, and a budget with only milliseconds would be unreachable on some displays and loose on others.
+
+The measurement is unchanged: a key press to the frame that shows its echo, p50 and p95 of at least 200 presses, the same injector for both binaries. It is still not measured here, for the reason in the baseline table.
 
 ## Comparison rule
 
@@ -137,7 +150,7 @@ Two notes on the run. Both backends show one long frame at start (`max` 695 ms o
 - A metric we could not measure is written as "not measured" with the reason. It is not estimated.
 
 ## v1 budgets
-Frozen on 2026-12-11 against the baseline above. A change to a budget needs the owner's approval.
+Frozen on 2026-12-11 against the baseline above. A change to a budget needs the owner's approval. One change has been made: the input-latency budget, by the owner on 2026-12-12 ("Budget change" above).
 
 Targets, all relative to the phase 1 baseline. They are targets until phase 8 measures them.
 
@@ -147,7 +160,7 @@ Targets, all relative to the phase 1 baseline. They are targets until phase 8 me
 | Idle RSS | at most 0.70 of upstream |
 | Full-scrollback RSS | at most 0.70 of upstream |
 | Cold start | at most 1.00 of upstream |
-| Input-to-photon p95 | at most 16 ms and at most 1.00 of upstream |
+| Input-to-photon p95 | at most 1.00 of upstream at the same display rate, and at most 2 frames; measured on `2560x1440@180.00`, where 2 frames are 11.11 ms |
 | Throughput | at least 1.00 of upstream |
 
 Rationale for the ratios: we remove the GUI layer and Lua, and keep the emulator, so memory and binary size should fall by construction, while input latency and throughput are set by the emulator and must not regress. A ratio we cannot meet is evidence that the UI replacement is heavier than the UI we removed, which is a design problem and not a marketing one.
