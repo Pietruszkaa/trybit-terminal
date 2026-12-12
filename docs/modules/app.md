@@ -41,6 +41,18 @@ the ptys are resized to the new layout, and the frame is redrawn. The focus move
 when the closed pane had it. If it was the last pane of the last tab, the window closes
 and the process exits 0.
 
+## The latency probe
+
+`latency.rs` records three instants per key press: the key from the window system, the
+child's answer reaching the emulator, and the frame being handed to the compositor.
+`TRYBIT_TERMINAL_LATENCY_LOG=<path>` turns it on and it appends one line per press to
+that file. Without the variable it is three branches per key. It is a measurement, not
+a feature, so it has no config key.
+
+The number it gives stops at the handover: our `present()` does not wait for the
+compositor, so the time until the display shows the frame is not in it. Both halves of
+the input-latency budget are read against that: see `docs/perf/input-latency-method.md`.
+
 ## Invariants
 
 - The grid is `window pixels / cell size`, and every pane's pty is resized to its own

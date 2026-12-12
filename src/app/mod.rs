@@ -5,6 +5,7 @@
 //! the panes, so the renderer needs to know nothing about tabs, splits or ptys.
 
 pub mod compose;
+pub mod latency;
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -21,6 +22,7 @@ use crate::pty::CellSize;
 use crate::render::Renderer;
 use crate::session::Session;
 use compose::{compose, pane_area, PaneView};
+use latency::Latency;
 
 /// Starts the window and runs until it closes.
 pub fn run() -> Result<(), String> {
@@ -46,6 +48,7 @@ struct App {
     background: Colour,
     foreground: Colour,
     shell: String,
+    latency: Latency,
 }
 
 impl App {
@@ -69,6 +72,7 @@ impl App {
                 b: 255,
             },
             shell: std::env::var("SHELL").unwrap_or_else(|_| "sh".to_string()),
+            latency: Latency::from_env(),
         }
     }
 
@@ -234,10 +238,15 @@ impl App {
         let mods = Mods { ctrl, alt, shift };
         let focus = self.mux.as_ref().map(Mux::focused);
         if let Some(pane) = focus {
+            let mut sent = false;
             if let Some(session) = self.sessions.get_mut(&pane) {
-                if let Err(message) = session.key(key, mods) {
-                    eprintln!("pane {pane}: {message}");
+                match session.key(key, mods) {
+                    Ok(()) => sent = true,
+                    Err(message) => eprintln!("pane {pane}: {message}"),
                 }
+            }
+            if sent {
+                self.latency.on_key();
             }
         }
     }
@@ -277,8 +286,9 @@ impl App {
             return;
         };
         let screen = self.compose();
-        if let Err(message) = renderer.render(&screen) {
-            eprintln!("{message}");
+        match renderer.render(&screen) {
+            Ok(_) => self.latency.on_present(),
+            Err(message) => eprintln!("{message}"),
         }
         self.renderer = Some(renderer);
     }
@@ -371,6 +381,7 @@ impl ApplicationHandler<()> for App {
             changed = true;
         }
         if changed {
+            self.latency.on_echo();
             self.redraw();
         }
     }

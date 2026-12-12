@@ -95,8 +95,11 @@ cmd_start() {
 }
 
 cmd_latency() {
-  need_window latency
-  printf 'latency: not measured, a photon timestamp needs a frame source we do not have (wtype types into the focused window, which would disturb the owner)\n'
+  local log
+  log="${TMPDIR:-/tmp}/trybit-latency.log"
+  TRYBIT_TERMINAL_LATENCY_LOG="$log" SHELL=/bin/sh \
+    ./scripts/latency.sh "$log" ./target/release/trybit-terminal || die "the latency harness failed"
+  python3 scripts/latency_stats.py "$log"
 }
 
 cmd_throughput() {

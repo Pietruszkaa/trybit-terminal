@@ -3259,6 +3259,8 @@ dependencies = [
  "pollster",
  "portable-pty",
  "swash",
+ "wayland-client",
+ "wayland-protocols-plasma",
  "wezterm-term",
  "wgpu",
  "winit",

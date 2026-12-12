@@ -1,4 +1,4 @@
-Summary: how the input-latency budget will be measured: what a measurement needs, three rigs with their costs, and the answers to the three questions that decided between them. Nothing here is built.
+Summary: how the input-latency budget is measured: the harness that is built, what it does and does not cover, and the numbers from 2026-12-12 with their resolution. The capture path that would reach the display is still not built.
 
 # Measuring input latency
 
@@ -83,6 +83,48 @@ Two practical notes: the private session needs its own bus (`dbus-daemon --sessi
 ### 3. Upstream WezTerm starts on it
 
 Yes. With `WAYLAND_DISPLAY=wayland-probe` and `DISPLAY` unset, `wezterm start --always-new-process -- sh -c ...` exits 0, its shell runs, and it receives the injected key. With `DISPLAY` left set it tries X11 first and fails on the private session (`XOpenDisplay failed to open a display`), so the harness must unset `DISPLAY`.
+
+## Built on 2026-12-12
+
+| Part | Where | What it does |
+|---|---|---|
+| Injector | `examples/type_keys.rs` | Binds `org_kde_kwin_fake_input`, authenticates, then sends `count` keys with a gap, `KEY_A` and an `KEY_ENTER` every 40. `cargo run --example type_keys -- 200 200` |
+| Probe | `src/app/latency.rs` | Off unless `TRYBIT_TERMINAL_LATENCY_LOG` names a file. Records the key, the child's answer and the end of the frame that carries it, in microseconds of one clock |
+| Driver | `scripts/latency.sh` | Starts a private `kwin_wayland --virtual` session with its own config directory, runs the binary on it, sends the keys, collects the log and names the output and its mode |
+| Summary | `scripts/latency_stats.py` | p50, p95 and max in milliseconds and in frames, for our log and for upstream's |
+
+Upstream is measured on the same rig with the same injector: `WEZTERM_LOG=wezterm_gui::termwindow=debug` and `--config debug_key_events=true` make it print the key and each `paint_impl`, and the summary pairs a key with the first paint that starts after it.
+
+What it measures: **the app has the key to the app has handed the frame to the compositor**. Our probe starts in `window_event` and ends when `present()` returns, so it holds the window-system path, the emulator, the pty round trip and the draw. What it leaves out:
+
+- the compositor's own input path before our window, because the injector writes to the focused surface;
+- the time until the display shows the frame, because our `present()` returns at once when nothing else is queued. That part is up to one refresh, and the method note's capture client would measure it. It is not built.
+
+So the number is a lower bound on the whole path and compares two apps on the same terms. Both are far under one refresh, which is where the budget lives.
+
+### Results, 2026-12-12
+
+Machine, toolchain and rev as in `README.md`. Rig: `kwin_wayland --virtual`, one output `Virtual-0` at 2560x1440@60, 200 presses with a 200 ms gap, `SHELL=/bin/sh`.
+
+| Series | app | n | p50 | p95 | max |
+|---|---|---|---|---|---|
+| 1 | TryBit | 200 | 0.46 ms | 0.57 ms | 0.75 ms |
+| 2 | TryBit | 200 | 0.45 ms | 0.58 ms | 0.69 ms |
+| 3 | TryBit | 200 | 0.45 ms | 0.58 ms | 0.75 ms |
+| 1 | upstream | 206 | 0.00 ms | 1.00 ms | 1.00 ms |
+
+Against the two limits, both read at the budget's 180 Hz frame of 5.557 ms, which is the stricter of the two rates since this rig ran at 60 Hz:
+
+| Limit | TryBit p95 | Verdict |
+|---|---|---|
+| At most 2 frames (11.11 ms) | 0.58 ms, 0.10 of a frame | pass, with a factor of 19 in hand |
+| At most 1.00 of upstream | 0.58 ms against upstream's 1.00 ms at most | pass to the resolution of the instrument; a difference below 1 ms cannot be seen |
+
+Why upstream's row is a bound: WezTerm's log stamps whole milliseconds. Every one of the 206 keys produced a paint that started after the key and finished in the same or the next millisecond, so its true value is somewhere in 0 to 1 ms and cannot be stated closer. Our own row is exact to the microsecond. The two rows also differ in where they stop: ours ends after `present()` returns, upstream's after `paint_impl` has drawn and before the surface is committed, which flatters upstream by the cost of its own submit.
+
+What the numbers say about the app: the pty echo comes back in about 130 µs, so nearly all of the 0.45 ms is our own path, and the frame cost is not the limit. What they do not say: how long after the handover the display changes. For that, the capture client and the offset client in the plan above are still the work.
+
+Two traps found while building the rig, both recorded in `findings.md`: `kwin_wayland --virtual` is a compositor in a window whose DBus output configuration is the host's, so `kscreen-doctor` from inside it edits the owner's displays; and a private session without its own `XDG_CONFIG_HOME` writes the owner's `kwinoutputconfig.json`.
 
 ## What stays unmeasured
 
