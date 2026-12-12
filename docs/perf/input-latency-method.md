@@ -1,8 +1,8 @@
-Summary: how the input-latency budget will be measured: what a measurement needs, three rigs to host it with their costs, and the open questions. Nothing here is built.
+Summary: how the input-latency budget will be measured: what a measurement needs, three rigs with their costs, and the answers to the three questions that decided between them. Nothing here is built.
 
 # Measuring input latency
 
-The budget is in `README.md`: at most 1.00 of upstream at the same display rate, and at most 2 frames, measured on `2560x1440@180.00`. This note works out how to take that measurement without typing into whatever window happens to have focus. It is a plan; no code exists for it.
+The budget is in `README.md`: at most 1.00 of upstream at the same display rate, and at most 2 frames, measured on `2560x1440@180.00`. This note works out how to take that measurement without typing into whatever window happens to have focus. It is a plan; no harness exists. The three questions that decided the rig were answered by measurement on 2026-12-12, and the answers are at the end.
 
 ## What the budget needs
 
@@ -15,17 +15,19 @@ A measurement has three parts: a key delivered to a client the harness chooses, 
 - The synthetic feed in `grid-spike` starts after the input path, so it is a lower bound that skips both the window system and the compositor.
 - `wgpu` gives no present timestamp. `Surface::get_current_texture` and `present()` say when the submit ended, not when the frame reached the display, and wgpu 25 does not read `wp_presentation` feedback.
 
-What the session does offer, checked with `wayland-info` and `kwin_wayland --help-all` on 2026-12-12: `wp_presentation` v2 (clock `CLOCK_MONOTONIC`), `org_kde_kwin_fake_input` v6, `zkde_screencast_unstable_v1`, `wp_fifo_manager_v1`, PipeWire running, and `kwin_wayland --virtual --width --height --output-count --no-lockscreen`.
+## What the compositor offers
+
+Checked with `wayland-info` and `kwin_wayland --help-all` on 2026-12-12, in the owner's session and in a private `kwin_wayland --virtual` session. Both offer `wp_presentation` v2 (clock `CLOCK_MONOTONIC`), `org_kde_kwin_fake_input` v6, `zkde_screencast_unstable_v1` v6 and `wp_fifo_manager_v1`. PipeWire is running. The private session is started with `--virtual --socket wayland-probe --width --height --no-lockscreen --no-global-shortcuts`.
 
 ## Three rigs that could host it
 
 | Rig | What it gives | What it costs | What it cannot do |
 |---|---|---|---|
-| **A. Private KWin session** (`kwin_wayland --virtual --socket wayland-trybit`) | Focus belongs to the harness, so a key cannot land in the owner's windows. The owner's session is untouched. Same compositor family as the owner's desktop. | A second KWin instance to start and stop, plus a client and a capture stream inside it. | The virtual output's refresh is not a command-line option (only width, height and output count), so the rate is the backend's own and probably not 180 Hz. No real photons. |
+| **A. Private KWin session** (`kwin_wayland --virtual --socket wayland-probe`) | Focus belongs to the harness, so a key cannot land in the owner's windows. The owner's session is untouched. It runs at 180 Hz once a custom mode is set (answer 2 below). | A second KWin instance, its own DBus session, and a custom mode set with `kscreen-doctor` before each run. The mode is 179.94 Hz, not 180.00. | No real photons. The compositor is the same family as the owner's, but not the same instance. |
 | **B. The real session on its own virtual desktop** | The real 180 Hz mode, real presentation feedback, real pixels, and the mode the budget names. | Takes the owner's screen for the run: a desktop switch, a focused window that is ours, and a check that the window really has focus before each press. Two minutes per binary per series. | It is the owner's live session, so a stray key can reach the wrong window. It needs the owner's consent per run or a fixed measurement time. |
 | **C. Our own compositor** (smithay or wlroots) with an output set to 180 Hz | Total control: focus, frame clock and present timestamps all inside our code. No KDE-only protocol, no portal. Works headless. | A compositor is a project, not a script, and it becomes a test tool that we keep. It also leaves the shipped app untested on the compositor that users have. | It measures our compositor's frame, not the owner's. |
 
-Recommended split: **B for the number, A for a cheap regression run.** B is the only rig that measures the mode the budget names. A is worth having because it is non-intrusive, but its rate must be checked first; if it is 60 Hz, its 2-frame limit is 33.36 ms and it cannot score the budget.
+Recommended split: **A for the number, B as a cross-check once per release.** A is non-intrusive, its focus is ours, and answer 2 below shows it can run at the rate the budget names. B is the only rig that measures the owner's real display, so it is worth one run per release to show that A did not flatter us. C stays unbuilt.
 
 ## The observer both binaries share
 
@@ -43,21 +45,44 @@ If the offset varies by more than half a frame between runs, the absolute half o
 
 | Part | Depends on | Note |
 |---|---|---|
-| Injector | `org_kde_kwin_fake_input`, or `ydotool` plus the `/dev/uinput` ACL | Must confirm focus before each press and record the press instant on the same clock |
+| Injector | `org_kde_kwin_fake_input` | Proven to work (answer 1). Must authenticate before any request, and must confirm focus before each press |
 | Capture client | `zkde_screencast_unstable_v1` and PipeWire | KWin's own protocol is not a standard one; a portal path would add a consent dialog |
 | Offset client | a Wayland surface of ours, `wp_presentation` | Also the only place a real present timestamp is read |
 | Harness | all three | 200 presses, p50 and p95, in frames and in milliseconds, with the mode named |
 | Per-run cost | a focused window and 200 presses | About two minutes per binary; the series must be long enough for p95 to mean something |
 
-Known risks: the fake-input protocol may refuse a client that is not the portal; `zkde_screencast` is KDE-only, so the rig is not portable to X11 or GNOME; upstream WezTerm may not start on a virtual output without a DRM device; and a compositor that drops frames under the capture load would bias both numbers.
+Known risks: `zkde_screencast` is KDE-only, so the rig is not portable to X11 or GNOME; a compositor that drops frames under the capture load would bias both numbers; and the private session's 179.94 Hz mode is 0.03% off the named 180.00.
 
-## Open questions, for one short probe
+## Answers, measured 2026-12-12
 
-Each is minutes, and each changes the plan:
+### 1. Fake input accepts our client
 
-1. Does `org_kde_kwin_fake_input` accept our client, or only the portal? Try a client that authenticates and sends one key.
-2. What refresh does `kwin_wayland --virtual` give its output, and can `kscreen-doctor` inside that session change it?
-3. Does upstream WezTerm at the pinned rev start and render on that virtual output?
+Yes. A 60-line probe client (Rust, `wayland-client` 0.31 and `wayland-protocols-plasma` 0.3) connected to the private session, bound `org_kde_kwin_fake_input` at version 5, sent `authenticate`, then `keyboard_key(30, pressed)` and `keyboard_key(30, released)`. WezTerm, running in the same session with `debug_key_events`, logged:
+
+```
+key_event RawKeyEvent { key: Physical(A), phys_code: Some(A), raw_code: 38, key_is_down: true, ... }
+send to pane DOWN key=Char('a')
+```
+
+So the key reached the focused client. Two facts behind it: KWin 6.8.3 withholds this global only from sandboxed clients (`src/wayland_server.cpp`, `allowInterface`), and its `authenticate` sets the flag with no check at all (`src/backends/fakeinput/fakeinputbackend.cpp`, with the comment "TODO: make secure"). The keycode is the Linux input code: KWin adds 8, so 30 (`KEY_A`) arrives as 38.
+
+The global is advertised to plain clients in the owner's session too, so the same client would be accepted there. No key was sent in that session, because it would land in the focused window.
+
+### 2. The virtual output runs at 60 Hz, and can be moved to 180
+
+By default the private session has one mode: `1280x720@60.00` at the size given by `--width` and `--height`, with no custom modes. Inside that session, with its own DBus session, `kscreen-doctor output.Virtual-0.addCustomMode.2560.1440.180000.full` adds a mode and `kscreen-doctor output.Virtual-0.mode.2` selects it:
+
+```
+Modes:  1:1280x720@60.00!  2:2560x1440@179.94*  3:2560x1440@179.94
+```
+
+`grid-spike --frames 200` in that session then gives a 5.56 ms frame interval p50, one refresh at 180 Hz. The mode is 179.94 Hz, so one refresh is 5.557 ms and 2 frames are 11.11 ms, the same to two decimals as the named mode.
+
+Two practical notes: the private session needs its own bus (`dbus-daemon --session`), or `kscreen-doctor` answers "No session bus"; and the custom mode is added per session, so a run script must set it each time.
+
+### 3. Upstream WezTerm starts on it
+
+Yes. With `WAYLAND_DISPLAY=wayland-probe` and `DISPLAY` unset, `wezterm start --always-new-process -- sh -c ...` exits 0, its shell runs, and it receives the injected key. With `DISPLAY` left set it tries X11 first and fails on the private session (`XOpenDisplay failed to open a display`), so the harness must unset `DISPLAY`.
 
 ## What stays unmeasured
 
