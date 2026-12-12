@@ -286,8 +286,11 @@ impl App {
             return;
         };
         let screen = self.compose();
-        match renderer.render(&screen) {
-            Ok(_) => self.latency.on_present(),
+        let latency = &mut self.latency;
+        let mut drawn = || latency.on_drawn();
+        let rendered = renderer.render_marked(&screen, &mut drawn);
+        match rendered {
+            Ok(_) => latency.on_present(),
             Err(message) => eprintln!("{message}"),
         }
         self.renderer = Some(renderer);

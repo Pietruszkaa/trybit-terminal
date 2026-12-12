@@ -1,9 +1,10 @@
 //! The input-latency probe, off unless `TRYBIT_TERMINAL_LATENCY_LOG` names a file.
 //!
-//! It records three instants for one key press: when the window system handed us the
-//! key, when the child's answer reached the emulator, and when the frame that shows it
-//! was handed to the compositor. The difference from the first to the last is the
-//! number the perf contract asks for, measured inside the app with its own clock.
+//! It records four instants for one key press: when the window system handed us the key,
+//! when the child's answer reached the emulator, when our own drawing of the frame that
+//! shows it was done, and when that frame was handed to the compositor. The last of
+//! those is the number the perf contract asks for; the third is the one upstream's log
+//! can also give, so the two apps can be compared on the same point.
 //!
 //! It is a measurement, not a feature: with no variable set it costs one branch.
 
@@ -17,6 +18,7 @@ pub struct Latency {
     start: Instant,
     key: Option<Instant>,
     echo: Option<Instant>,
+    drawn: Option<Instant>,
 }
 
 impl Latency {
@@ -40,6 +42,7 @@ impl Latency {
             start: Instant::now(),
             key: None,
             echo: None,
+            drawn: None,
         }
     }
 
@@ -52,6 +55,7 @@ impl Latency {
         if self.out.is_some() {
             self.key = Some(Instant::now());
             self.echo = None;
+            self.drawn = None;
         }
     }
 
@@ -62,12 +66,20 @@ impl Latency {
         }
     }
 
+    /// Our own drawing of the frame is done.
+    pub fn on_drawn(&mut self) {
+        if self.out.is_some() && self.key.is_some() && self.echo.is_some() && self.drawn.is_none() {
+            self.drawn = Some(Instant::now());
+        }
+    }
+
     /// A frame was handed to the compositor. Writes the line when it belongs to a
     /// press that had already come back.
     pub fn on_present(&mut self) {
         let (Some(key), Some(echo)) = (self.key, self.echo) else {
             return;
         };
+        let drawn = self.drawn.unwrap_or(echo);
         let Some(out) = self.out.as_mut() else {
             return;
         };
@@ -75,13 +87,15 @@ impl Latency {
         let micros = |at: Instant| at.duration_since(self.start).as_micros();
         let _ = writeln!(
             out,
-            "key_us={} echo_us={} present_us={}",
+            "key_us={} echo_us={} drawn_us={} present_us={}",
             micros(key),
             micros(echo),
+            micros(drawn),
             micros(now)
         );
         let _ = out.flush();
         self.key = None;
         self.echo = None;
+        self.drawn = None;
     }
 }

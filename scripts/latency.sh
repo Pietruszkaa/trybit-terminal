@@ -7,11 +7,16 @@
 # The keys come from examples/type_keys through KWin's fake-input protocol, so they
 # reach only the private session and never the owner's windows.
 #
-# The private session is `kwin_wayland --virtual`, which is a compositor in a window:
-# its clients see one output named Virtual-0, and its output configuration is the
-# host's. So this script never calls kscreen-doctor. An earlier version did, and the
-# custom mode it added landed in the owner's kwinoutputconfig.json; the private
-# session now gets its own XDG_CONFIG_HOME so it cannot write that file either.
+# The guard: the compositor runs inside a bubblewrap sandbox whose `~/.config`,
+# `~/.local/share`, `~/.local/state` and `~/.cache` are empty private directories, so
+# it cannot read or write the owner's output configuration. The session also gets its
+# own bus and its own runtime directory. Before the run the script proves the sandbox
+# hides the owner's config, and after the run it compares a fingerprint of the owner's
+# output configuration and display state. Any of those failing stops it loudly.
+#
+# Why this exists: the first version of this script ran the compositor on the owner's
+# shared config and called kscreen-doctor inside the session. Two custom modes landed
+# in the owner's kwinoutputconfig.json on HDMI-A-3 and were removed by hand.
 set -u
 cd "$(dirname "$0")/.." || exit 1
 
@@ -22,43 +27,115 @@ shift
 keys=${LATENCY_KEYS:-200}
 gap=${LATENCY_GAP_MS:-200}
 socket="wayland-latency-$$"
-config=$(mktemp -d /tmp/trybit-latency-config.XXXXXX)
-mode=/tmp/trybit-latency-mode.log
+work=$(mktemp -d /tmp/trybit-latency.XXXXXX)
+mode="$work/output.txt"
+owner_config="${XDG_CONFIG_HOME:-$HOME/.config}/kwinoutputconfig.json"
 
-rm -f "$log" "$log.app" "$mode" /tmp/trybit-latency-kwin.log
-XDG_CONFIG_HOME="$config" setsid dbus-run-session -- bash -c "
-    kwin_wayland --virtual --socket $socket --width 2560 --height 1440 \
-        --no-lockscreen --no-global-shortcuts
-" > /tmp/trybit-latency-kwin.log 2>&1 &
+fail() {
+    printf 'latency: %s\n' "$1" >&2
+    exit "${2:-1}"
+}
+
+for dir in config data state cache run; do
+    mkdir -p "$work/$dir"
+done
+chmod 700 "$work/run"
+
+# The one tool that can change a display is kscreen-doctor, so it is not used at all.
+# What the private output is gets read from the client side instead (wayland-info).
+
+fingerprint() {
+    {
+        if [ -f "$owner_config" ]; then
+            sha256sum "$owner_config"
+        else
+            echo "no output config file"
+        fi
+        # Read-only: the owner's mode list, geometry and custom modes.
+        kscreen-doctor -o 2>/dev/null | grep -E '^Output|^	(Geometry|Modes|Custom modes|enabled|replication)'
+    } | sha256sum | cut -d' ' -f1
+}
+
+sandbox=(
+    bwrap --ro-bind / / \
+        --bind /tmp /tmp \
+        --bind "$work/config" "$HOME/.config" \
+        --bind "$work/data" "$HOME/.local/share" \
+        --bind "$work/state" "$HOME/.local/state" \
+        --bind "$work/cache" "$HOME/.cache" \
+        --dev-bind /dev /dev \
+        --proc /proc \
+        --unshare-pid \
+        --die-with-parent \
+        --setenv HOME "$HOME" \
+        --setenv XDG_CONFIG_HOME "$work/config" \
+        --setenv XDG_DATA_HOME "$work/data" \
+        --setenv XDG_STATE_HOME "$work/state" \
+        --setenv XDG_CACHE_HOME "$work/cache" \
+        --setenv XDG_RUNTIME_DIR "$work/run" \
+        --setenv WAYLAND_DISPLAY "" \
+        --setenv DISPLAY ""
+)
+
+# The guard has to be able to prove itself before anything starts.
+command -v bwrap >/dev/null || fail "bwrap is not installed, so the private session cannot be kept out of the owner's files. Not running." 2
+if ! "${sandbox[@]}" sh -c 'test -w "$HOME/.config" && test ! -e "$HOME/.config/kwinoutputconfig.json"'; then
+    fail "isolation is missing: the sandboxed session can see the owner's config. Not running." 2
+fi
+if [ "$("${sandbox[@]}" stat -c %i "$HOME/.config")" = "$(stat -c %i "${XDG_CONFIG_HOME:-$HOME/.config}")" ]; then
+    fail "isolation is missing: the sandboxed ~/.config is the owner's directory. Not running." 2
+fi
+
+before=$(fingerprint)
+rm -f "$log" "$log.app" /tmp/trybit-latency-kwin.log
+
+# `setsid` gives the compositor its own process group, so stopping it cannot take this
+# script with it.
+setsid "${sandbox[@]}" dbus-run-session -- kwin_wayland --virtual \
+    --socket "$socket" --width 2560 --height 1440 \
+    --no-lockscreen --no-global-shortcuts \
+    > /tmp/trybit-latency-kwin.log 2>&1 &
 compositor=$!
 sleep 6
 
-# The output the client sees, with its mode, so a run always names what it ran on.
-WAYLAND_DISPLAY="$socket" timeout 5 wayland-info 2>/dev/null |
-    grep -A12 "name: Virtual-0" | grep -E "name:|width:|height:|refresh:" |
-    sed 's/^[[:space:]]*//' > "$mode"
-if [ ! -s "$mode" ]; then
-    echo "the private session has no output:" >&2
+kill -0 "$compositor" 2>/dev/null || {
     tail -5 /tmp/trybit-latency-kwin.log >&2
-    kill -- -"$compositor" 2>/dev/null
-    exit 1
-fi
+    fail "the private compositor did not start"
+}
+[ -S "$work/run/$socket" ] || fail "the private compositor made no socket in its own runtime directory"
 
-env -u DISPLAY WAYLAND_DISPLAY="$socket" "$binary" "$@" >> "$log.app" 2>&1 &
+stop_compositor() {
+    kill -- -"$compositor" 2>/dev/null
+    wait "$compositor" 2>/dev/null
+}
+trap 'stop_compositor; rm -rf "$work"' EXIT
+
+XDG_RUNTIME_DIR="$work/run" WAYLAND_DISPLAY="$socket" timeout 5 wayland-info 2>/dev/null |
+    grep -A12 "name: Virtual-" | grep -E "name:|width:|height:|refresh:" |
+    sed 's/^[[:space:]]*//' > "$mode"
+[ -s "$mode" ] || fail "the private session has no output to report"
+
+env -u DISPLAY XDG_RUNTIME_DIR="$work/run" WAYLAND_DISPLAY="$socket" "$binary" "$@" \
+    >> "$log.app" 2>&1 &
 app=$!
 sleep 6
 if ! kill -0 "$app" 2>/dev/null; then
-    echo "the terminal did not start; its output:" >&2
     tail -5 "$log.app" >&2
-    kill -- -"$compositor" 2>/dev/null
-    exit 1
+    fail "the terminal did not start"
 fi
 
-WAYLAND_DISPLAY="$socket" cargo run -q --example type_keys -- "$keys" "$gap"
+XDG_RUNTIME_DIR="$work/run" WAYLAND_DISPLAY="$socket" \
+    cargo run -q --example type_keys -- "$keys" "$gap"
 sleep 2
 kill "$app" 2>/dev/null
 wait "$app" 2>/dev/null
-kill -- -"$compositor" 2>/dev/null
-rm -rf "$config"
+stop_compositor
+
+after=$(fingerprint)
+if [ "$before" != "$after" ]; then
+    fail "THE OWNER'S DISPLAY CONFIGURATION CHANGED DURING THE RUN. Before: $before After: $after" 3
+fi
+
 echo "output: $(tr '\n' ' ' < "$mode")"
+printf 'owner config unchanged: %s\n' "$after"
 echo "log: $log ($(wc -l < "$log" 2>/dev/null || echo 0) line(s)), app output: $log.app"

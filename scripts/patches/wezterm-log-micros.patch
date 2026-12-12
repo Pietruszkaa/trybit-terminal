@@ -1,0 +1,11 @@
+--- /dev/fd/63	2026-12-12 18:46:31.622891926 +0100
++++ env-bootstrap/src/ringlog.rs	2026-12-12 18:46:31.621174763 +0100
+@@ -160,7 +160,7 @@
+     fn log(&self, record: &Record) {
+         if self.filter.matches(record) {
+             RINGS.lock().unwrap().log(record);
+-            let ts = Local::now().format("%H:%M:%S%.3f").to_string();
++            let ts = Local::now().format("%H:%M:%S%.6f").to_string();
+             let level = record.level().as_str();
+             let target = record.target().to_string();
+             let msg = record.args().to_string();

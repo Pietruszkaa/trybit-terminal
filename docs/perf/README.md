@@ -30,7 +30,7 @@ Command: `cargo build --release -j 6` in `~/.cache/trybit/terminal/baseline/wezt
 | Idle RSS | 100,840 kB (98.5 MiB), median of 3 (100,816 / 101,288 / 100,840) | `./scripts/bench.sh rss-idle`: window with `sh`, read after 60 s |
 | Full-scrollback RSS | 109,388 kB (106.8 MiB) | `./scripts/bench.sh rss-full`: `seq 1 2000000` then read after 12 s, default scrollback of 3,500 lines |
 | Throughput | 8,412 ms for 200 MB, 23 MB/s, median of 3 (8,412 / 8,426 / 8,383) | `./scripts/bench.sh throughput`: `cat` of a 200 MB file until it returns |
-| Input-to-photon latency | not measured to the display; the app's own path is measured in "Input latency, measured" below | needs a photon timestamp or a capture client; `wtype` and `ydotool` exist, but they type into the focused window and there is no frame source to time against |
+| Input-to-photon latency | parity measured, display not measured: see "Input latency, measured" below | the app's own path is timed to the handover; the last part needs a capture client, and `wgpu` reads no presentation feedback |
 
 Two honest notes on the numbers above. The start figure is **process start to a usable shell**, not to the first frame: upstream has no frame timestamp we can read, so it is a lower bound. The first idle run measured 111,280 kB with a cold font cache; the three runs above came after it. A ratio against these numbers is only valid when both binaries are measured the same way.
 
@@ -160,25 +160,27 @@ Not measured in this phase: the app's own frame cost, because `compose` copies e
 
 `./scripts/latency.sh <log> <binary>`: a private `kwin_wayland --virtual` session, one output `Virtual-0` at 2560x1440@60, keys from `examples/type_keys.rs` through `org_kde_kwin_fake_input`, 200 presses with a 200 ms gap, `SHELL=/bin/sh`. The interval is the app has the key to the app has handed the frame to the compositor; the plan for it is `input-latency-method.md`.
 
-| Series | app | n | p50 | p95 | max |
-|---|---|---|---|---|---|
-| 1 | TryBit | 200 | 0.46 ms | 0.57 ms | 0.75 ms |
-| 2 | TryBit | 200 | 0.45 ms | 0.58 ms | 0.69 ms |
-| 3 | TryBit | 200 | 0.45 ms | 0.58 ms | 0.75 ms |
-| 1 | upstream `0182152` | 206 | 0.00 ms | 1.00 ms | 1.00 ms |
+Both binaries in microseconds, 200 presses each, the same injector, in the private session:
 
-Budget, read at the 180 Hz frame of 5.557 ms, which is stricter than this rig's 60 Hz:
-
-| Limit | TryBit p95 | Verdict |
+| App | the app has the key to the echo's frame is drawn | key to the handover |
 |---|---|---|
-| At most 2 frames (11.11 ms) | 0.58 ms, 0.10 of a frame | pass |
-| At most 1.00 of upstream | 0.58 ms against upstream's 1.00 ms at most | pass, at the 1 ms resolution upstream's log allows |
+| TryBit | p50 0.345 ms, p95 0.444 ms, max 0.589 ms | p50 0.444 ms, p95 0.575 ms, max 0.707 ms |
+| upstream `0182152` + log patch | p50 0.363 ms, p95 0.530 ms, max 0.856 ms | not reported |
+
+Upstream's own log stamps whole milliseconds, so the latency run uses a build with one patch to the log format, kept in `scripts/patches/wezterm-log-micros.patch`. The code under test is untouched and the baseline build for the other metrics stays unpatched.
+
+| Limit | Reading | Verdict |
+|---|---|---|
+| At most 1.00 of upstream | 0.345/0.363 = 0.95 at p50, 0.444/0.530 = 0.84 at p95 | met |
+| At most 2 frames (11.11 ms at 180 Hz) | 0.575 ms to the handover, and the display is not observed | not scored |
 
 Three limits on these numbers, all of them written down rather than smoothed over:
 
-- Upstream's log stamps whole milliseconds, so every figure on its row is a bound. A difference smaller than 1 ms between the two binaries cannot be resolved by this rig.
-- The interval ends at the handover. The time from there to the display is up to one refresh and is not measured; the capture client in `input-latency-method.md` is not built.
+- The interval ends at the handover. The time from there to the display is up to one refresh and is not measured; the capture client in `input-latency-method.md` is not built, because our surface is `wgpu`'s and it reads no `wp_presentation` feedback, and because the compositor's buffers arrive as DMA-BUF and reading them needs a GPU import path.
 - The rig's output is 60 Hz, not the named 180 Hz, because a private session takes its output configuration from the host. The interval holds no wait for the display, so the 180 Hz frame is the right one to score it against, and it is the tighter limit.
+- Both binaries are compared at the point their own logs can report: ours before the submit, upstream at the end of `paint_impl` and before its commit.
+
+The driver sandboxes the private compositor with `bwrap` so it cannot read or write the owner's output configuration, proves that before it runs, and compares a fingerprint of the owner's display state afterwards. `kscreen-doctor` is never called from inside the session.
 
 ## Comparison rule
 

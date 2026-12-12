@@ -1,4 +1,4 @@
-Summary: how the input-latency budget is measured: the harness that is built, what it does and does not cover, and the numbers from 2026-12-12 with their resolution. The capture path that would reach the display is still not built.
+Summary: how the input-latency budget is measured: the harness that is built, the guard that keeps it out of the owner's session, the numbers from 2026-12-12 down to the microsecond, and the one part that is still not measured, which is the frame reaching the display.
 
 # Measuring input latency
 
@@ -84,6 +84,15 @@ Two practical notes: the private session needs its own bus (`dbus-daemon --sessi
 
 Yes. With `WAYLAND_DISPLAY=wayland-probe` and `DISPLAY` unset, `wezterm start --always-new-process -- sh -c ...` exits 0, its shell runs, and it receives the injected key. With `DISPLAY` left set it tries X11 first and fails on the private session (`XOpenDisplay failed to open a display`), so the harness must unset `DISPLAY`.
 
+## The guard
+
+`scripts/latency.sh` must not be able to change the owner's displays or their config. It enforces that four ways, and stops before running if any of them cannot be shown:
+
+1. The compositor runs inside `bwrap` (`--ro-bind / /`) with `~/.config`, `~/.local/share`, `~/.local/state` and `~/.cache` bound to empty private directories, and its own bus, runtime directory and `XDG_*` variables. Two `setsid` levels keep the stop from reaching the script.
+2. Before the run it proves the sandbox hides the owner's config: `.config` must be writable and `kwinoutputconfig.json` must not exist inside, and the directory's inode must differ from the owner's. If not: `latency: isolation is missing`, exit 2. Checked by replacing `bwrap` with a wrapper that drops the config bind, which produces exactly that message.
+3. `kscreen-doctor` is never called. The output and its mode are read from the client side with `wayland-info`.
+4. After the run it compares a fingerprint of the owner's output config file and display state with the one taken before. A difference stops it with `THE OWNER'S DISPLAY CONFIGURATION CHANGED DURING THE RUN`, exit 3. Every run prints `owner config unchanged: <hash>`.
+
 ## Built on 2026-12-12
 
 | Part | Where | What it does |
@@ -94,6 +103,10 @@ Yes. With `WAYLAND_DISPLAY=wayland-probe` and `DISPLAY` unset, `wezterm start --
 | Summary | `scripts/latency_stats.py` | p50, p95 and max in milliseconds and in frames, for our log and for upstream's |
 
 Upstream is measured on the same rig with the same injector: `WEZTERM_LOG=wezterm_gui::termwindow=debug` and `--config debug_key_events=true` make it print the key and each `paint_impl`, and the summary pairs a key with the first paint that starts after it.
+
+Upstream's log stamps whole milliseconds by default, which cannot resolve a comparison at this scale. The latency build therefore applies one patch, kept in `scripts/patches/wezterm-log-micros.patch`: `%H:%M:%S%.3f` becomes `%.6f` in `env-bootstrap/src/ringlog.rs`, the function that formats every log line. It changes the timestamp the logger prints and nothing else, so the code under test is untouched; the baseline build used for size, memory and throughput stays unpatched. Cargo needed `cargo clean -p env-bootstrap` before it took the change; without it the build reported "Fresh" and the old binary ran.
+
+Two facts about upstream's frames, both measured rather than assumed. It paints twice per key: at about 0.3 ms and about 1.2 ms. And a child that answers 50 ms after the key gets its answer painted only in the third and fourth paints, at about 55 ms, so the paints at 0.3 and 1.2 ms carry no answer and the answer's own paint follows the child. With a real shell the echo comes back in about 0.15 ms, before the first paint starts, so that first paint is the frame that shows it.
 
 What it measures: **the app has the key to the app has handed the frame to the compositor**. Our probe starts in `window_event` and ends when `present()` returns, so it holds the window-system path, the emulator, the pty round trip and the draw. What it leaves out:
 
@@ -106,23 +119,30 @@ So the number is a lower bound on the whole path and compares two apps on the sa
 
 Machine, toolchain and rev as in `README.md`. Rig: `kwin_wayland --virtual`, one output `Virtual-0` at 2560x1440@60, 200 presses with a 200 ms gap, `SHELL=/bin/sh`.
 
-| Series | app | n | p50 | p95 | max |
-|---|---|---|---|---|---|
-| 1 | TryBit | 200 | 0.46 ms | 0.57 ms | 0.75 ms |
-| 2 | TryBit | 200 | 0.45 ms | 0.58 ms | 0.69 ms |
-| 3 | TryBit | 200 | 0.45 ms | 0.58 ms | 0.75 ms |
-| 1 | upstream | 206 | 0.00 ms | 1.00 ms | 1.00 ms |
+Both binaries, one run each of 200 presses, in microseconds, on the same rig:
 
-Against the two limits, both read at the budget's 180 Hz frame of 5.557 ms, which is the stricter of the two rates since this rig ran at 60 Hz:
-
-| Limit | TryBit p95 | Verdict |
+| App | the app has the key to the echo's frame is drawn | key to the frame is handed over |
 |---|---|---|
-| At most 2 frames (11.11 ms) | 0.58 ms, 0.10 of a frame | pass, with a factor of 19 in hand |
-| At most 1.00 of upstream | 0.58 ms against upstream's 1.00 ms at most | pass to the resolution of the instrument; a difference below 1 ms cannot be seen |
+| TryBit | p50 0.345 ms, p95 0.444 ms, max 0.589 ms | p50 0.444 ms, p95 0.575 ms, max 0.707 ms |
+| upstream `0182152` + log patch | p50 0.363 ms, p95 0.530 ms, max 0.856 ms | not reported |
 
-Why upstream's row is a bound: WezTerm's log stamps whole milliseconds. Every one of the 206 keys produced a paint that started after the key and finished in the same or the next millisecond, so its true value is somewhere in 0 to 1 ms and cannot be stated closer. Our own row is exact to the microsecond. The two rows also differ in where they stop: ours ends after `present()` returns, upstream's after `paint_impl` has drawn and before the surface is committed, which flatters upstream by the cost of its own submit.
+The first column is the like-for-like pair, because both apps can report it: ours after the painter has recorded the frame and before the submit, upstream at the end of `paint_impl` and before its commit. The second column is our own full path and has no upstream counterpart in its log.
 
-What the numbers say about the app: the pty echo comes back in about 130 µs, so nearly all of the 0.45 ms is our own path, and the frame cost is not the limit. What they do not say: how long after the handover the display changes. For that, the capture client and the offset client in the plan above are still the work.
+Against the two limits:
+
+| Limit | Reading | Verdict |
+|---|---|---|
+| At most 1.00 of upstream | 0.345/0.363 = **0.95** at p50, 0.444/0.530 = **0.84** at p95 | **met** |
+| At most 2 frames (11.11 ms at 180 Hz) | our p95 to the handover is 0.575 ms, 0.10 of a frame, but the last part of the path, the frame reaching the display, is not measured | **not scored** |
+
+So the parity limit is scored and met. The 2-frame limit is not scored, because nothing in this harness observes the display. The plan for that is the two clients in "Parts to write" above, and they are not built:
+
+- `wgpu` reads no `wp_presentation` feedback, so our own app cannot report when its frame was presented. Only the surface's owner receives that feedback, and `wgpu` owns our surface.
+- The capture client needs `zkde_screencast_unstable_v1` plus a PipeWire consumer for the compositor's buffers, which arrive as DMA-BUF; reading them needs a GPU import path. That is a project of its own, not a script.
+
+The numbers do say how much room there is: at 0.575 ms to the handover, one refresh of the named mode would still leave the whole path at 6.13 ms, 1.10 frames. That is an estimate from the handover, and an estimate is not a measurement.
+
+What the numbers say about the app: the pty echo comes back in about 130 µs, so most of the 0.345 ms is our own path, and the drawing is not the limit. The earlier 0.46 ms reading included the submit; the marker now stops before it, which is where upstream's stops.
 
 Two traps found while building the rig, both recorded in `findings.md`: `kwin_wayland --virtual` is a compositor in a window whose DBus output configuration is the host's, so `kscreen-doctor` from inside it edits the owner's displays; and a private session without its own `XDG_CONFIG_HOME` writes the owner's `kwinoutputconfig.json`.
 

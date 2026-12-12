@@ -135,6 +135,17 @@ impl Renderer {
     }
 
     pub fn render(&mut self, screen: &[Vec<crate::emulator::Cell>]) -> Result<Timing, String> {
+        self.render_marked(screen, &mut || {})
+    }
+
+    /// `render`, but calls `drawn` when our own drawing is done and before the frame is
+    /// handed over. The latency probe uses it to mark the end of the app's work, which is
+    /// the point upstream's own log reports.
+    pub fn render_marked(
+        &mut self,
+        screen: &[Vec<crate::emulator::Cell>],
+        drawn: &mut dyn FnMut(),
+    ) -> Result<Timing, String> {
         let build_start = std::time::Instant::now();
         self.painter.prepare(
             &self.device,
@@ -171,6 +182,9 @@ impl Renderer {
             });
             self.painter.record(&mut pass);
         }
+        // The marker goes before the submit so it names the same point as upstream's
+        // `paint_impl`: our drawing is recorded and handed to the queue, nothing more.
+        drawn();
         self.queue.submit(Some(encoder.finish()));
 
         let cpu_ms = build_start.elapsed().as_secs_f64() * 1000.0;
