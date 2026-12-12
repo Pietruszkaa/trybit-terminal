@@ -47,6 +47,14 @@ const SCAN_PER_CALL: usize = 128;
 /// How long one scan step may take. A face can be a large file, and a scan that only
 /// counted faces would still overrun a frame on a machine with big fonts installed.
 const SCAN_TIME: Duration = Duration::from_micros(1_500);
+/// Font data kept in memory for the faces in use. Reading a 26 MB CJK collection again
+/// for every new character is most of the time a screen of new text takes, so the data of
+/// the faces that answered is kept. The limit is the memory the cache may hold in total,
+/// the number of faces it keeps, and the size of one face: a face bigger than that is
+/// used but not kept, so one huge collection cannot use the whole allowance.
+pub const CACHE_BYTES: usize = 64 << 20;
+pub const CACHE_FACES: usize = 4;
+pub const CACHE_FACE_BYTES: usize = 32 << 20;
 /// The most boxes the atlas may hold: 16 columns by 4,096 rows.
 const MAX_GLYPHS: u32 = COLUMNS * 4096;
 
@@ -110,6 +118,23 @@ impl Atlas {
     /// Which face in the chain has `ch`: 0 is the primary, above 0 is a fallback.
     pub fn resolved_face(&mut self, ch: char) -> Option<usize> {
         self.faces.first_with(ch)
+    }
+
+    /// The bytes of font data the cache holds. Reading a face again for every character
+    /// is the slow part, so the faces in use are kept up to a limit.
+    pub fn cached_bytes(&self) -> usize {
+        self.faces.cached_bytes()
+    }
+
+    /// How many faces the cache holds.
+    pub fn cached_faces(&self) -> usize {
+        self.faces.cached_faces()
+    }
+
+    /// How many times a face was read from the system. The faces in use are kept, so this
+    /// stays low however many characters are drawn.
+    pub fn face_reads(&self) -> u64 {
+        self.faces.reads()
     }
 
     /// True when the last `ensure` left characters for the next frame. The caller draws
@@ -244,10 +269,10 @@ impl Atlas {
             match self.faces.first_between(ch, start, end, deadline) {
                 Ok(Some(index)) => {
                     let id = self.faces.candidates[index];
-                    if let Some(glyph) =
-                        self.faces
-                            .render(id, ch, self.font_size, italic, self.box_w)
-                    {
+                    let glyph = self
+                        .faces
+                        .render(id, ch, self.font_size, italic, self.box_w);
+                    if let Some(glyph) = glyph {
                         self.place(ch, italic, index, glyph);
                         return Step::Drawn;
                     }
@@ -346,6 +371,24 @@ struct Chain {
     candidates: Vec<fontdb::ID>,
     /// The faces that most recently had an answer, tried before the rest.
     recent: Vec<usize>,
+    /// The data of the faces in use, so a character is not read from disk again.
+    cache: Vec<Cached>,
+    /// The bytes the cache holds now, kept with the cache so the limit is never guessed.
+    cached_bytes: usize,
+    /// Moves on every lookup, to say which face was used least recently.
+    clock: u64,
+    /// How many times a face had to be read from the system, which is the slow part.
+    reads: u64,
+}
+
+/// The data of one face, kept for the characters that will come next.
+struct Cached {
+    id: fontdb::ID,
+    data: Vec<u8>,
+    /// Which face inside the file, for a collection that holds several.
+    index: u32,
+    /// The lookup number that last used this face.
+    used: u64,
 }
 
 impl Chain {
@@ -388,6 +431,10 @@ impl Chain {
                 db,
                 candidates,
                 recent: Vec::new(),
+                cache: Vec::new(),
+                cached_bytes: 0,
+                clock: 0,
+                reads: 0,
             },
             name,
         ))
@@ -440,69 +487,148 @@ impl Chain {
     }
 
     /// Whether the face at `index` has a glyph for `ch`.
-    fn has(&self, ch: char, index: usize) -> bool {
+    fn has(&mut self, ch: char, index: usize) -> bool {
         let id = self.candidates[index];
-        self.db
-            .with_face_data(id, |data, face_index| {
-                FontRef::from_index(data, face_index as usize)
-                    .map(|font| font.charmap().map(ch) != 0)
-                    .unwrap_or(false)
-            })
-            .unwrap_or(false)
+        self.with_face(id, |data, face_index| {
+            FontRef::from_index(data, face_index as usize)
+                .map(|font| font.charmap().map(ch) != 0)
+                .unwrap_or(false)
+        })
+        .unwrap_or(false)
     }
 
-    /// Puts a face at the front of the recent list.
+    /// Calls `use_it` with the data of face `id`: from the cache when the face is there,
+    /// from the system otherwise.
+    fn with_face<T>(&mut self, id: fontdb::ID, use_it: impl FnOnce(&[u8], u32) -> T) -> Option<T> {
+        self.clock += 1;
+        let clock = self.clock;
+        if let Some(pos) = self.cache.iter().position(|entry| entry.id == id) {
+            self.cache[pos].used = clock;
+            let entry = &self.cache[pos];
+            return Some(use_it(&entry.data, entry.index));
+        }
+        // A miss is not copied here: a scan asks thousands of faces, and copying each
+        // one would cost more than reading the file again. Only a face that answers is
+        // kept, by `keep_face`.
+        self.reads += 1;
+        self.db
+            .with_face_data(id, |data, index| use_it(data, index))
+    }
+
+    /// Keeps `data` for the characters that come next. When the limit is reached the face
+    /// used longest ago goes first. A face bigger than the limit for one face is used but
+    /// not kept.
+    fn keep(&mut self, id: fontdb::ID, data: Vec<u8>, index: u32, clock: u64) {
+        if data.len() > CACHE_FACE_BYTES {
+            return;
+        }
+        while !self.cache.is_empty()
+            && (self.cache.len() >= CACHE_FACES || self.cached_bytes + data.len() > CACHE_BYTES)
+        {
+            let (pos, _) = self
+                .cache
+                .iter()
+                .enumerate()
+                .min_by_key(|(_, entry)| entry.used)
+                .expect("the cache is not empty");
+            self.cached_bytes -= self.cache[pos].data.len();
+            self.cache.remove(pos);
+        }
+        self.cached_bytes += data.len();
+        self.cache.push(Cached {
+            id,
+            data,
+            index,
+            used: clock,
+        });
+    }
+
+    /// The bytes the cache holds, so a test can see the limit works.
+    fn cached_bytes(&self) -> usize {
+        self.cached_bytes
+    }
+
+    /// How many faces the cache holds.
+    fn cached_faces(&self) -> usize {
+        self.cache.len()
+    }
+
+    /// How many times a face was read from the system.
+    fn reads(&self) -> u64 {
+        self.reads
+    }
+
+    /// Puts a face at the front of the recent list and keeps its data for the characters
+    /// that come next.
     fn remember(&mut self, index: usize) {
         self.recent.retain(|other| *other != index);
         self.recent.insert(0, index);
         self.recent.truncate(RECENT_FACES);
+        self.keep_face(index);
+    }
+
+    /// Reads the face at `index` once and keeps it, when the limits allow. A face inside a
+    /// collection is read from the file of the collection, so the whole file is kept and
+    /// the face index says which one inside it to use.
+    fn keep_face(&mut self, index: usize) {
+        let id = self.candidates[index];
+        if self.cache.iter().any(|entry| entry.id == id) {
+            return;
+        }
+        let clock = self.clock;
+        self.reads += 1;
+        let loaded = self
+            .db
+            .with_face_data(id, |data, face_index| (data.to_vec(), face_index));
+        if let Some((data, face_index)) = loaded {
+            self.keep(id, data, face_index, clock);
+        }
     }
 
     /// Rasterises `ch` from the face. A glyph wider than the cell is drawn smaller, so
     /// a wide fallback stays inside its box instead of being cropped.
     fn render(
-        &self,
+        &mut self,
         id: fontdb::ID,
         ch: char,
         size: f32,
         italic: bool,
         box_w: u32,
     ) -> Option<Glyph> {
-        self.db
-            .with_face_data(id, |data, index| {
-                let font = FontRef::from_index(data, index as usize)?;
-                let glyph = font.charmap().map(ch);
-                if glyph == 0 {
-                    return None;
+        self.with_face(id, |data, index| {
+            let font = FontRef::from_index(data, index as usize)?;
+            let glyph = font.charmap().map(ch);
+            if glyph == 0 {
+                return None;
+            }
+            let mut render = Render::new(&[Source::Outline]);
+            if italic {
+                render.transform(Some(Transform::skew(
+                    Angle::ZERO,
+                    Angle::from_degrees(ITALIC_DEGREES),
+                )));
+            }
+            let fit = box_w.saturating_sub(2 * PAD) as f32;
+            let mut scale = size;
+            let mut ctx = ScaleContext::new();
+            for _ in 0..3 {
+                let mut scaler = ctx.builder(font).size(scale).hint(true).build();
+                let image = render.render(&mut scaler, glyph)?;
+                let width = image.placement.width;
+                if width as f32 <= fit || scale <= 1.0 {
+                    return Some(Glyph {
+                        left: image.placement.left,
+                        top: image.placement.top,
+                        width,
+                        height: image.placement.height,
+                        data: image.data.to_vec(),
+                    });
                 }
-                let mut render = Render::new(&[Source::Outline]);
-                if italic {
-                    render.transform(Some(Transform::skew(
-                        Angle::ZERO,
-                        Angle::from_degrees(ITALIC_DEGREES),
-                    )));
-                }
-                let fit = box_w.saturating_sub(2 * PAD) as f32;
-                let mut scale = size;
-                let mut ctx = ScaleContext::new();
-                for _ in 0..3 {
-                    let mut scaler = ctx.builder(font).size(scale).hint(true).build();
-                    let image = render.render(&mut scaler, glyph)?;
-                    let width = image.placement.width;
-                    if width as f32 <= fit || scale <= 1.0 {
-                        return Some(Glyph {
-                            left: image.placement.left,
-                            top: image.placement.top,
-                            width,
-                            height: image.placement.height,
-                            data: image.data.to_vec(),
-                        });
-                    }
-                    scale *= fit / width as f32;
-                }
-                None
-            })
-            .flatten()
+                scale *= fit / width as f32;
+            }
+            None
+        })
+        .flatten()
     }
 }
 

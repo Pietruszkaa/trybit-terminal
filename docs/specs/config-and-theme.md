@@ -64,8 +64,14 @@ time it appears, and the atlas grows by rows when it fills. The work is metered 
 frame stalls: one frame spends at most 3 ms and adds at most 16 glyphs, and one step of
 a face scan spends at most 1.5 ms and resumes on the next frame. When the budget runs
 out the frame is drawn with what is ready and `Renderer::pending` asks for another
-frame. A full 80x24 screen of new Chinese text fills in about 1.9 s of wall time, with
-every frame inside 5.1 ms on the measuring machine. A character the configured
+frame.
+
+The data of the faces in use is kept in memory: a collection like the 18 MB Noto CJK is
+read once, not once per character. The cache holds at most 4 faces, at most 64 MB in
+total, and it does not keep a face bigger than 32 MB. Faces that only the scan asks for
+are not kept: only a face that answered is. A full 80x24 screen of new Chinese text
+fills in about 1.6 s of wall time, most of it rasterising hinted glyphs, and the face is
+read 2,253 times in total for the first such screen and not at all for the next one. A character the configured
 face lacks is looked for in the system's other faces, monospaced first, and drawn from
 whichever has it: that is how CJK, Hebrew, Cyrillic, box drawing and symbols appear. A
 glyph wider than a cell is drawn smaller to stay inside its box. Colour fonts are not

@@ -1,7 +1,7 @@
 //! The glyph atlas rasterises on demand and asks the fallback chain for characters the
 //! first face does not have. No GPU is needed: the atlas is pixels in memory.
 
-use trybit_terminal::render::atlas::Atlas;
+use trybit_terminal::render::atlas::{Atlas, CACHE_BYTES, CACHE_FACES, CACHE_FACE_BYTES};
 
 fn atlas() -> Atlas {
     Atlas::build(15.0, "").expect("a system monospace face")
@@ -125,5 +125,55 @@ fn a_screen_of_new_characters_is_drawn_over_several_frames() {
     assert!(
         atlas.uv(chars[0], false).is_some(),
         "the first character is in"
+    );
+}
+
+/// The data of a face is read once and kept, so a screen of new Chinese text does not read
+/// the 18 MB collection again for every character.
+#[test]
+fn a_face_is_read_once_however_many_characters_arrive() {
+    let mut atlas = atlas();
+    let chars: Vec<char> = (0x4E00u32..0x4E00 + 600)
+        .filter_map(char::from_u32)
+        .collect();
+    let screen = || chars.iter().map(|ch| (*ch, false));
+
+    // The first characters pay for the scan that finds the face.
+    let mut drawn = 0;
+    while drawn < 40 {
+        let before = atlas.glyphs();
+        atlas.ensure(screen());
+        drawn += atlas.glyphs() - before;
+    }
+    let reads = atlas.face_reads();
+    assert!(reads > 0, "the scan reads the faces it asks");
+    assert!(atlas.cached_faces() >= 1, "the face that answered is kept");
+    assert!(
+        atlas.cached_bytes() <= CACHE_BYTES,
+        "the cache stays inside its memory limit: {} bytes",
+        atlas.cached_bytes()
+    );
+    assert!(
+        atlas.cached_bytes() <= CACHE_FACES * CACHE_FACE_BYTES,
+        "the cache keeps at most {} faces of at most {} bytes",
+        CACHE_FACES,
+        CACHE_FACE_BYTES
+    );
+
+    let mut frames = 0;
+    while atlas.pending() {
+        atlas.ensure(screen());
+        frames += 1;
+        assert!(frames < 2000, "the atlas stops making progress");
+    }
+    assert!(
+        atlas.glyphs() > 500,
+        "the screen is drawn: {} glyphs",
+        atlas.glyphs()
+    );
+    assert_eq!(
+        atlas.face_reads(),
+        reads,
+        "the kept face is used again instead of being read for each character"
     );
 }
