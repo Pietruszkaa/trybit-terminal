@@ -24,7 +24,9 @@ Invariants:
   parses to `Config::default()`;
 - an unknown key is refused (`deny_unknown_fields`), not ignored;
 - a broken file never stops the app and never replaces the last good settings;
-- `font_family` and `font_size` are read at start only.
+- `font_family` and `font_size` reload like the colours: `App::apply_font` asks the
+  renderer for a new atlas, takes the new cell size, and recomputes the grid; a font
+  that does not build leaves the old one in place.
 
 ## Theme (`src/theme/`)
 
@@ -47,5 +49,6 @@ Rules:
 `Colour` (`src/colour.rs`) is the program's only colour type: hex parse and format,
 `rgba` for the renderer, `mix` and `blend` for chrome and overlays.
 
-Pitfall: the theme values for the interface tokens are provisional until the owner
-approves a palette; see `docs/specs/config-and-theme.md`.
+The interface palette was approved on 2026-12-12: logo tokens from the style guide, a
+neutral ramp around them for the rest, with `tests/theme.rs` checking the contrast. See
+`docs/specs/config-and-theme.md`.

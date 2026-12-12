@@ -41,7 +41,8 @@ restart, and "no hex outside the tokens file". The stack card already names `ser
 
 - Two dependencies (the v1 budget is 20 direct crates; this makes 14).
 - A 500 ms delay before a change appears.
-- `font_size` and `font_family` are read at start only. Rebuilding the atlas live is a
-  separate change; today a font change needs a restart, and the docs say so.
+- `font_size` and `font_family` reload with the rest of the file: the atlas is
+  rasterised again in place and the shell sees the new size. The cost is that a font
+  change re-rasterises every glyph and re-uploads one texture, which is rare enough.
 - The interface token values were not on file. `trybit-dark.toml` uses a neutral ramp
-  around the logo colours and marks them provisional pending the owner's palette.
+  around the logo colours. The owner approved the palette on 2026-12-12.

@@ -73,3 +73,64 @@ fn no_colour_literal_lives_outside_the_colour_type() {
         found.join("\n")
     );
 }
+
+/// WCAG relative luminance of a colour, for the contrast check below.
+fn luminance(colour: trybit_terminal::emulator::Colour) -> f64 {
+    let [r, g, b, _] = colour.rgba_f64();
+    let channel = |value: f64| {
+        if value <= 0.03928 {
+            value / 12.92
+        } else {
+            ((value + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b)
+}
+
+fn contrast(a: trybit_terminal::emulator::Colour, b: trybit_terminal::emulator::Colour) -> f64 {
+    let (light, dark) = {
+        let (a, b) = (luminance(a), luminance(b));
+        if a >= b {
+            (a, b)
+        } else {
+            (b, a)
+        }
+    };
+    (light + 0.05) / (dark + 0.05)
+}
+
+/// The approved palette is readable: text on both surfaces is well above the 4.5:1
+/// minimum, the accent carries its own contrasting text, and the border shows against
+/// the background without competing with the text.
+#[test]
+fn the_palette_keeps_its_contrast() {
+    for (name, text) in BUILTINS {
+        let theme = Theme::parse(text).unwrap();
+        let ui = &theme.ui;
+        assert!(
+            contrast(ui.text, ui.bg) >= 7.0,
+            "{name}: text on bg is {:.1}:1",
+            contrast(ui.text, ui.bg)
+        );
+        assert!(
+            contrast(ui.text, ui.surface) >= 7.0,
+            "{name}: text on surface is {:.1}:1",
+            contrast(ui.text, ui.surface)
+        );
+        assert!(
+            contrast(ui.text_muted, ui.surface) >= 4.5,
+            "{name}: muted text on surface is {:.1}:1",
+            contrast(ui.text_muted, ui.surface)
+        );
+        assert!(
+            contrast(ui.accent_contrast, ui.accent) >= 4.5,
+            "{name}: label on the accent is {:.1}:1",
+            contrast(ui.accent_contrast, ui.accent)
+        );
+        assert!(
+            contrast(ui.border, ui.bg) >= 1.3,
+            "{name}: the border separates at {:.2}:1",
+            contrast(ui.border, ui.bg)
+        );
+    }
+}

@@ -21,6 +21,8 @@ pub struct Offscreen {
     readback: wgpu::Buffer,
     padded_bytes_per_row: u32,
     painter: Painter,
+    cols: u32,
+    rows: u32,
     width: u32,
     height: u32,
 }
@@ -87,6 +89,8 @@ impl Offscreen {
             readback,
             padded_bytes_per_row,
             painter,
+            cols,
+            rows,
             width,
             height,
         })
@@ -98,6 +102,46 @@ impl Offscreen {
 
     pub fn cell_size(&self) -> (u32, u32) {
         self.painter.cell_size()
+    }
+
+    /// The same font change the window takes, on a target that is rebuilt for the new
+    /// cell size so the picture stays `cols` x `rows` cells.
+    pub fn set_font(&mut self, font_size: f32, font_family: &str) -> Result<(u32, u32), String> {
+        let cell = self
+            .painter
+            .set_font(&self.device, &self.queue, font_size, font_family)?;
+        self.width = self.cols * cell.0;
+        self.height = self.rows * cell.1;
+        let (texture, view) = self.make_target();
+        self.texture = texture;
+        self.view = view;
+        self.padded_bytes_per_row = (self.width * 4).div_ceil(COPY_ALIGNMENT) * COPY_ALIGNMENT;
+        self.readback = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("offscreen-readback"),
+            size: u64::from(self.padded_bytes_per_row) * u64::from(self.height),
+            usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        Ok(cell)
+    }
+
+    fn make_target(&self) -> (wgpu::Texture, wgpu::TextureView) {
+        let texture = self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("offscreen-target"),
+            size: wgpu::Extent3d {
+                width: self.width,
+                height: self.height,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8UnormSrgb,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+        });
+        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+        (texture, view)
     }
 
     pub fn font_name(&self) -> &str {

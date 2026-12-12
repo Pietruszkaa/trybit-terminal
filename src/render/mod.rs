@@ -118,6 +118,14 @@ impl Renderer {
         self.painter.font_name()
     }
 
+    /// Rasterises another font and swaps the atlas in place. No surface, device or
+    /// window is touched, so the change shows on the next frame. Returns the new
+    /// cell size, which decides the grid.
+    pub fn set_font(&mut self, font_size: f32, font_family: &str) -> Result<(u32, u32), String> {
+        self.painter
+            .set_font(&self.device, &self.queue, font_size, font_family)
+    }
+
     pub fn cell_size(&self) -> (u32, u32) {
         self.painter.cell_size()
     }

@@ -48,7 +48,13 @@ files again and applies:
 - the window clear colour and the chrome (`Renderer::set_background`, `compose`);
 - the tab bar on or off, then the layout is recomputed.
 
-`font_family` and `font_size` are read at start only: the glyph atlas is built once, and
+`font_family` and `font_size` reload like everything else: the glyph atlas is rasterised
+again in place, the cell size and the grid follow it, and the shell sees the new size in
+its next window-size report. The window, the device and the surface are not rebuilt. A
+family the system does not have falls back to the monospace face, the same as at start.
+
+The old rule, replaced: `font_family` and `font_size` were read at start only, because the
+glyph atlas was built once, and
 rebuilding it live is its own change. A reload reports that in `findings.md` and the
 docs; it is not silent.
 
@@ -67,8 +73,9 @@ The terminal's 16 ANSI colours are the theme's own table, separate from the inte
 tokens, as `project-style` requires.
 
 The interface tokens that the style guide's CSS has values for (`chev`, `led1`, `led2`,
-`led3`) are taken from `docs/logo/trybit-theme.css`. The rest of the interface tokens
-(`bg`, `surface`, `text`, `border`, `accent`, …) had no value on file, so
-`trybit-dark.toml` uses a neutral ramp around the logo colours and says so in its header.
-That is the one open question of this phase: the values are provisional until the owner
-supplies or approves the palette.
+`led3`) are taken from `docs/logo/trybit-theme.css`. The owner approved the rest on
+2026-12-12: `bg`, `surface`, `text`, `border` and `accent` (with the tokens built on
+them) are a neutral ramp around the logo colours. The palette is no longer provisional.
+`tests/theme.rs` keeps it readable: text on `bg` and on `surface` stays above 7:1, muted
+text and the label on the accent stay above 4.5:1, and the border stays visible against
+the background.

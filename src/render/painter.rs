@@ -63,6 +63,8 @@ pub struct Painter {
     capacity: usize,
     uniform: wgpu::Buffer,
     atlas: Atlas,
+    /// Kept so a font change can make a new bind group for the new atlas texture.
+    layout: wgpu::BindGroupLayout,
     background: Colour,
     quads: u32,
 }
@@ -79,45 +81,7 @@ impl Painter {
         font_family: &str,
     ) -> Result<Self, String> {
         let atlas = Atlas::build(font_size, font_family)?;
-        let texture = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("glyph-atlas"),
-            size: wgpu::Extent3d {
-                width: atlas.width,
-                height: atlas.height,
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Rgba8UnormSrgb,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-            view_formats: &[],
-        });
-        queue.write_texture(
-            wgpu::TexelCopyTextureInfo {
-                texture: &texture,
-                mip_level: 0,
-                origin: wgpu::Origin3d::ZERO,
-                aspect: wgpu::TextureAspect::All,
-            },
-            &atlas.data,
-            wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(4 * atlas.width),
-                rows_per_image: Some(atlas.height),
-            },
-            wgpu::Extent3d {
-                width: atlas.width,
-                height: atlas.height,
-                depth_or_array_layers: 1,
-            },
-        );
-        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-        let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
-            mag_filter: wgpu::FilterMode::Nearest,
-            min_filter: wgpu::FilterMode::Nearest,
-            ..Default::default()
-        });
+        let view = atlas_texture(device, queue, &atlas);
         let uniform = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("uniforms"),
             size: 16,
@@ -156,24 +120,7 @@ impl Painter {
                 },
             ],
         });
-        let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("painter"),
-            layout: &bind_group_layout,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: uniform.as_entire_binding(),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: wgpu::BindingResource::TextureView(&view),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 2,
-                    resource: wgpu::BindingResource::Sampler(&sampler),
-                },
-            ],
-        });
+        let bind_group = atlas_bind_group(device, &bind_group_layout, &uniform, &view);
 
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("painter"),
@@ -245,9 +192,29 @@ impl Painter {
             capacity,
             uniform,
             atlas,
+            layout: bind_group_layout,
             background,
             quads: 0,
         })
+    }
+
+    /// Rasterises the font again and swaps the atlas in place: the pipeline, the
+    /// surface and the window stay as they are. Returns the new cell size, which is
+    /// what decides the grid. A font the system does not have falls back to its
+    /// monospace face, exactly as at start.
+    pub fn set_font(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        font_size: f32,
+        font_family: &str,
+    ) -> Result<(u32, u32), String> {
+        let atlas = Atlas::build(font_size, font_family)?;
+        let view = atlas_texture(device, queue, &atlas);
+        let bind_group = atlas_bind_group(device, &self.layout, &self.uniform, &view);
+        self.bind_group = bind_group;
+        self.atlas = atlas;
+        Ok(self.cell_size())
     }
 
     pub fn cell_size(&self) -> (u32, u32) {
@@ -384,4 +351,74 @@ fn push_quad(out: &mut Vec<[f32; 12]>, rect: [f32; 4], uv: [f32; 4], color: [f32
         rect[0], rect[1], rect[2], rect[3], uv[0], uv[1], uv[2], uv[3], color[0], color[1],
         color[2], color[3],
     ]);
+}
+
+/// The atlas as a texture view: one RGBA image, written once per font.
+fn atlas_texture(device: &wgpu::Device, queue: &wgpu::Queue, atlas: &Atlas) -> wgpu::TextureView {
+    let texture = device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("glyph-atlas"),
+        size: wgpu::Extent3d {
+            width: atlas.width,
+            height: atlas.height,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rgba8UnormSrgb,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        view_formats: &[],
+    });
+    queue.write_texture(
+        wgpu::TexelCopyTextureInfo {
+            texture: &texture,
+            mip_level: 0,
+            origin: wgpu::Origin3d::ZERO,
+            aspect: wgpu::TextureAspect::All,
+        },
+        &atlas.data,
+        wgpu::TexelCopyBufferLayout {
+            offset: 0,
+            bytes_per_row: Some(4 * atlas.width),
+            rows_per_image: Some(atlas.height),
+        },
+        wgpu::Extent3d {
+            width: atlas.width,
+            height: atlas.height,
+            depth_or_array_layers: 1,
+        },
+    );
+    texture.create_view(&wgpu::TextureViewDescriptor::default())
+}
+
+/// The bind group that ties the uniform, the atlas view and its sampler together.
+fn atlas_bind_group(
+    device: &wgpu::Device,
+    layout: &wgpu::BindGroupLayout,
+    uniform: &wgpu::Buffer,
+    view: &wgpu::TextureView,
+) -> wgpu::BindGroup {
+    let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+        mag_filter: wgpu::FilterMode::Nearest,
+        min_filter: wgpu::FilterMode::Nearest,
+        ..Default::default()
+    });
+    device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("painter"),
+        layout,
+        entries: &[
+            wgpu::BindGroupEntry {
+                binding: 0,
+                resource: uniform.as_entire_binding(),
+            },
+            wgpu::BindGroupEntry {
+                binding: 1,
+                resource: wgpu::BindingResource::TextureView(view),
+            },
+            wgpu::BindGroupEntry {
+                binding: 2,
+                resource: wgpu::BindingResource::Sampler(&sampler),
+            },
+        ],
+    })
 }

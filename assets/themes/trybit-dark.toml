@@ -1,9 +1,11 @@
 # Tokens for the TryBit dark look. Every colour the window draws comes from a file
 # like this one; there is no colour literal in the code.
 #
-# The interface tokens follow docs/logo/trybit-theme.css where it has a value (chev,
-# led1, led2, led3) and a neutral ramp around them. The terminal part is the XTerm
-# palette the app already had, so this file reproduces the window as it is today.
+# The interface palette is approved by the owner (2026-12-12): the logo tokens keep
+# their values from docs/logo/trybit-theme.css (chev, led1, led2, led3), and bg,
+# surface, surface_2, text, text_muted, border and accent are a neutral ramp around
+# them. The terminal part is the XTerm palette the app already had, so this file
+# reproduces the window as it is today.
 
 name = "TryBit dark"
 

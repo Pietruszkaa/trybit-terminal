@@ -211,8 +211,13 @@ impl App {
         };
         match Config::load(&path) {
             Ok(config) => {
+                let font_changed = config.font_size != self.config.font_size
+                    || config.font_family != self.config.font_family;
                 eprintln!("config: reloaded {}", path.display());
                 self.config = config;
+                if font_changed {
+                    self.apply_font();
+                }
                 if let Some(renderer) = self.renderer.as_mut() {
                     renderer.set_background(self.config.theme.ui.bg);
                 }
@@ -226,6 +231,46 @@ impl App {
                 eprintln!("config: {message}; keeping the last good settings");
             }
         }
+    }
+
+    /// Rasterises the configured font again and takes the new cell size and grid.
+    /// The window, the device and the surface stay. A font that does not build
+    /// leaves the old one in place, exactly as at start.
+    fn apply_font(&mut self) {
+        let Some(renderer) = self.renderer.as_mut() else {
+            return;
+        };
+        let (width, height) =
+            match renderer.set_font(self.config.font_size, &self.config.font_family) {
+                Ok(cell) => cell,
+                Err(message) => {
+                    eprintln!("config: {message}; keeping the old font");
+                    return;
+                }
+            };
+        self.cell = CellSize {
+            width: width as u16,
+            height: height as u16,
+        };
+        if let Some(window) = &self.window {
+            let size = window.inner_size();
+            let cols = (size.width / u32::from(self.cell.width)).max(1) as u16;
+            let rows = (size.height / u32::from(self.cell.height)).max(1) as u16;
+            self.grid = (cols, rows);
+        }
+        eprintln!(
+            "config: font {} at {} gave a {}x{} cell, grid {}x{}",
+            if self.config.font_family.is_empty() {
+                "the default monospace"
+            } else {
+                &self.config.font_family
+            },
+            self.config.font_size,
+            self.cell.width,
+            self.cell.height,
+            self.grid.0,
+            self.grid.1
+        );
     }
 
     /// Builds the cell grid the window draws.
