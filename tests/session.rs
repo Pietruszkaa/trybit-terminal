@@ -4,7 +4,7 @@
 use std::thread;
 use std::time::{Duration, Instant};
 
-use trybit_terminal::emulator::{Geometry, Key, Mods};
+use trybit_terminal::emulator::{Geometry, Key, Mods, Policy};
 use trybit_terminal::pty::CellSize;
 use trybit_terminal::session::Session;
 
@@ -22,6 +22,7 @@ fn session(program: &str, args: &[&str], rows: usize, cols: usize) -> Session {
         &args,
         Geometry::with_cell(rows, cols, 9, 20),
         cell(),
+        Policy::default(),
         || {},
     )
     .expect("the session must start")
@@ -170,5 +171,42 @@ fn a_child_that_exits_without_output_is_seen() {
     panic!(
         "a silent exit must be visible, got {:?}",
         session.exit_code()
+    );
+}
+
+/// The config's scrollback reaches the emulator: the policy is no longer the default.
+#[test]
+fn the_configured_scrollback_reaches_the_emulator() {
+    use std::path::Path;
+    use trybit_terminal::config::Config;
+
+    let config = Config::parse("scrollback = 40\n", Path::new(".")).expect("config");
+    assert_eq!(config.scrollback, 40, "a non-default value in the file");
+
+    let args = vec!["-c".to_string(), "seq 1 600".to_string()];
+    let mut session = Session::spawn(
+        "/bin/sh",
+        &args,
+        Geometry::with_cell(24, 80, 9, 20),
+        cell(),
+        Policy {
+            scrollback: config.scrollback,
+        },
+        || {},
+    )
+    .expect("the session must start");
+
+    let start = Instant::now();
+    while start.elapsed() < Duration::from_secs(10) {
+        session.poll();
+        if session.scrollback_rows() >= 40 {
+            break;
+        }
+        thread::sleep(Duration::from_millis(50));
+    }
+    let kept = session.scrollback_rows();
+    assert!(
+        (1..=40).contains(&kept),
+        "600 lines must leave at most the 40 the config asked for, not {kept}"
     );
 }

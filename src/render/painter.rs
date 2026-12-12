@@ -63,6 +63,8 @@ pub struct Painter {
     capacity: usize,
     uniform: wgpu::Buffer,
     atlas: Atlas,
+    /// The atlas generation that is on the GPU; a new one means a new upload.
+    uploaded: u64,
     /// Kept so a font change can make a new bind group for the new atlas texture.
     layout: wgpu::BindGroupLayout,
     background: Colour,
@@ -185,6 +187,7 @@ impl Painter {
             mapped_at_creation: false,
         });
 
+        let uploaded = atlas.generation;
         Ok(Self {
             pipeline,
             bind_group,
@@ -192,6 +195,7 @@ impl Painter {
             capacity,
             uniform,
             atlas,
+            uploaded,
             layout: bind_group_layout,
             background,
             quads: 0,
@@ -213,6 +217,7 @@ impl Painter {
         let view = atlas_texture(device, queue, &atlas);
         let bind_group = atlas_bind_group(device, &self.layout, &self.uniform, &view);
         self.bind_group = bind_group;
+        self.uploaded = atlas.generation;
         self.atlas = atlas;
         Ok(self.cell_size())
     }
@@ -259,6 +264,18 @@ impl Painter {
             0,
             bytemuck::cast_slice(&[width as f32, height as f32]),
         );
+        // A character the atlas does not have yet is rasterised here, and the texture is
+        // uploaded again when the pixels moved: the atlas grows as the screen asks for it.
+        self.atlas.ensure(
+            screen
+                .iter()
+                .flat_map(|row| row.iter().map(|cell| (cell.ch, cell.italic))),
+        );
+        if self.uploaded != self.atlas.generation {
+            let view = atlas_texture(device, queue, &self.atlas);
+            self.bind_group = atlas_bind_group(device, &self.layout, &self.uniform, &view);
+            self.uploaded = self.atlas.generation;
+        }
         let list = self.build_instances(width, height, screen);
         self.quads = list.len() as u32;
         if list.len() > self.capacity {
@@ -286,7 +303,7 @@ impl Painter {
         let cell_w = self.atlas.cell_w as f32;
         let cell_h = self.atlas.cell_h as f32;
         let mut instances = Vec::with_capacity(screen.iter().map(Vec::len).sum::<usize>() * 3);
-        let solid = self.atlas.solid_uv;
+        let solid = self.atlas.solid_uv();
         let solid_rect = [solid[0], solid[1], solid[0], solid[1]];
         let pad = self.atlas.pad as f32;
         let box_w = self.atlas.box_w as f32;

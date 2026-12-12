@@ -59,3 +59,13 @@ fn a_font_the_system_does_not_have_falls_back_like_at_start() {
         .render(&screen("still draws"))
         .expect("the fallback font draws a frame");
 }
+
+/// The config's font size is logical: the atlas gets physical pixels, so text keeps its
+/// apparent size when a display reports a scale other than 1.
+#[test]
+fn the_font_size_follows_the_window_scale() {
+    use trybit_terminal::app::font_pixels;
+    assert_eq!(font_pixels(15.0, 1.0), 15.0);
+    assert_eq!(font_pixels(15.0, 2.0), 30.0);
+    assert_eq!(font_pixels(15.0, 1.5), 22.5);
+}

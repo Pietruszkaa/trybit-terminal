@@ -53,6 +53,26 @@ again in place, the cell size and the grid follow it, and the shell sees the new
 its next window-size report. The window, the device and the surface are not rebuilt. A
 family the system does not have falls back to the monospace face, the same as at start.
 
+`font_size` is in logical points, not pixels. The atlas is rasterised at
+`font_size * scale`, where `scale` is the window's scale factor, so the text keeps its
+apparent size on a display with scale 2. When the window moves to a display with another
+scale, `WindowEvent::ScaleFactorChanged` rasters the font again and recomputes the grid;
+nothing restarts.
+
+The atlas holds only the characters the screen uses. A character is rasterised the first
+time it appears, and the atlas grows by rows when it fills. A character the configured
+face lacks is looked for in the system's other faces, monospaced first, and drawn from
+whichever has it: that is how CJK, Hebrew, Cyrillic, box drawing and symbols appear. A
+glyph wider than a cell is drawn smaller to stay inside its box. Colour fonts are not
+drawn; only outline glyphs are used.
+
+The watcher follows the config: a reload that changes `theme` from a built-in name to a
+file drops the old watcher and starts one over the new files, so edits to the new theme
+file apply without a restart.
+
+`scrollback` reaches the emulator: each new session starts with the configured limit, so
+600 lines of output with `scrollback = 40` keep 40.
+
 The old rule, replaced: `font_family` and `font_size` were read at start only, because the
 glyph atlas was built once, and
 rebuilding it live is its own change. A reload reports that in `findings.md` and the

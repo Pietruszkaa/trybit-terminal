@@ -39,6 +39,7 @@ impl Session {
         args: &[String],
         geometry: Geometry,
         cell: CellSize,
+        policy: Policy,
         wake: impl Fn() + Send + 'static,
     ) -> Result<Self, String> {
         let (mut pty, writer) = Pty::spawn(
@@ -51,7 +52,7 @@ impl Session {
         // The emulator encodes keys into one handle; the session keeps another for
         // pasted text, which is written as it is.
         let input = writer.clone();
-        let emulator = Emulator::with_writer(geometry, Policy::default(), Box::new(writer));
+        let emulator = Emulator::with_writer(geometry, policy, Box::new(writer));
         let reader = pty
             .take_reader()
             .ok_or_else(|| "the pty gave no reader".to_string())?;
@@ -70,6 +71,11 @@ impl Session {
             cell,
             exit_code: None,
         })
+    }
+
+    /// Lines kept above the visible rows, capped by the emulator policy.
+    pub fn scrollback_rows(&self) -> usize {
+        self.emulator.scrollback_rows()
     }
 
     /// Feeds everything the child has written since the last call. Returns true when

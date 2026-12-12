@@ -126,3 +126,50 @@ fn the_watch_list_holds_the_config_and_a_theme_file() {
     assert_eq!(paths[1], dir.join("mine.toml"));
     std::fs::remove_dir_all(&dir).ok();
 }
+
+/// A reload that switches the theme to a file must start watching that file, or the
+/// edits to it would never be seen.
+#[test]
+fn a_theme_path_change_starts_a_new_watch() {
+    use std::sync::mpsc;
+    use std::time::Duration;
+    use trybit_terminal::config::{self, Config};
+    use trybit_terminal::theme::BUILTINS;
+
+    let dir = std::env::temp_dir().join(format!("trybit-follow-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("temp dir");
+    let path = dir.join("config.toml");
+    std::fs::write(&path, "theme = \"trybit-dark\"\n").expect("write config");
+
+    let builtin = Config::load(&path).expect("config with a built-in theme");
+    let first = config::watch_paths(&path, &builtin);
+    assert_eq!(first, vec![path.clone()], "only the config file so far");
+
+    let (tx, _rx) = mpsc::channel::<()>();
+    let running = config::watch::spawn(first, Duration::from_millis(100), move || {
+        let _ = tx.send(());
+    });
+
+    // The user now points the config at a theme file of their own.
+    std::fs::write(dir.join("mine.toml"), BUILTINS[0].1).expect("theme file");
+    std::fs::write(&path, "theme = \"mine.toml\"\n").expect("write config");
+    let custom = Config::load(&path).expect("config with a theme file");
+    let second = config::watch_paths(&path, &custom);
+    assert_eq!(second.len(), 2, "the config and the theme file");
+    assert!(
+        !running.covers(&second),
+        "the app must replace the watcher when the list grows"
+    );
+    drop(running);
+
+    // A watcher over the new list sees an edit of the theme file.
+    let (tx, rx) = mpsc::channel::<()>();
+    let _fresh = config::watch::spawn(second, Duration::from_millis(100), move || {
+        let _ = tx.send(());
+    });
+    while rx.try_recv().is_ok() {}
+    std::fs::write(dir.join("mine.toml"), "").expect("change the theme file");
+    rx.recv_timeout(Duration::from_secs(3))
+        .expect("an edit to the theme file wakes the app");
+    std::fs::remove_dir_all(&dir).ok();
+}

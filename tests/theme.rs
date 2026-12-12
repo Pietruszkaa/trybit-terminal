@@ -134,3 +134,30 @@ fn the_palette_keeps_its_contrast() {
         );
     }
 }
+
+/// The cells are readable too: the chrome check above says nothing about ANSI colours on
+/// the terminal background, and a theme could ship grey on grey.
+#[test]
+fn the_terminal_palette_stays_visible_on_its_background() {
+    for (name, text) in BUILTINS {
+        let theme = Theme::parse(text).unwrap();
+        let background = theme.terminal.background;
+        assert!(
+            contrast(theme.terminal.foreground, background) >= 4.5,
+            "{name}: the foreground is {:.1}:1 on the terminal background",
+            contrast(theme.terminal.foreground, background)
+        );
+        for (index, colour) in theme.ansi.iter().enumerate() {
+            // ANSI 0 is black: black text on a black background is invisible by design.
+            if index == 0 {
+                continue;
+            }
+            assert!(
+                contrast(*colour, background) >= 2.5,
+                "{name}: ANSI {index} {} is only {:.2}:1 on the terminal background",
+                colour.to_hex(),
+                contrast(*colour, background)
+            );
+        }
+    }
+}

@@ -6,7 +6,7 @@ use std::fs;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use trybit_terminal::emulator::{Geometry, Key, Mods};
+use trybit_terminal::emulator::{Geometry, Key, Mods, Policy};
 use trybit_terminal::pty::CellSize;
 use trybit_terminal::session::Session;
 
@@ -20,6 +20,7 @@ fn session(program: &str, args: &[&str]) -> Session {
             width: 9,
             height: 20,
         },
+        Policy::default(),
         || {},
     )
     .expect("the session must start")

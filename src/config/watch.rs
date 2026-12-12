@@ -27,25 +27,55 @@ pub fn fingerprint(paths: &[PathBuf]) -> Fingerprint {
         .collect()
 }
 
-/// Polls `paths` and calls `on_change` when the fingerprint moves. The thread stops
-/// when the returned flag is set or when the callback's receiver is gone.
+/// A watcher that is running: the files it polls and the flag that stops it.
+///
+/// The app replaces the watcher when the config starts naming other files, because a
+/// watch list is built from the config and a stale list would miss the theme it names.
+pub struct Running {
+    paths: Vec<PathBuf>,
+    stop: Arc<AtomicBool>,
+}
+
+impl Running {
+    /// True when this watcher already polls exactly these files.
+    pub fn covers(&self, paths: &[PathBuf]) -> bool {
+        self.paths == paths
+    }
+
+    /// The files polled, in the order the config named them.
+    pub fn paths(&self) -> &[PathBuf] {
+        &self.paths
+    }
+}
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+    }
+}
+
+/// Polls `paths` and calls `on_change` when the fingerprint moves. Dropping the
+/// returned value stops the thread within one poll.
 pub fn spawn(
     paths: Vec<PathBuf>,
     every: Duration,
     on_change: impl Fn() + Send + 'static,
-) -> Arc<AtomicBool> {
+) -> Running {
     let stop = Arc::new(AtomicBool::new(false));
     let flag = Arc::clone(&stop);
+    let polled = paths.clone();
+    // Taken before the thread starts, so a write that lands right after this call is
+    // seen rather than swallowed as the first state.
+    let mut seen = fingerprint(&polled);
     std::thread::Builder::new()
         .name("config-watch".to_string())
         .spawn(move || {
-            let mut seen = fingerprint(&paths);
             while !flag.load(Ordering::Relaxed) {
                 std::thread::sleep(every);
                 if flag.load(Ordering::Relaxed) {
                     break;
                 }
-                let now = fingerprint(&paths);
+                let now = fingerprint(&polled);
                 if now != seen {
                     seen = now;
                     on_change();
@@ -53,7 +83,7 @@ pub fn spawn(
             }
         })
         .expect("the watcher thread must start");
-    stop
+    Running { paths, stop }
 }
 
 #[cfg(test)]

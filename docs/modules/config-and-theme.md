@@ -26,7 +26,10 @@ Invariants:
 - a broken file never stops the app and never replaces the last good settings;
 - `font_family` and `font_size` reload like the colours: `App::apply_font` asks the
   renderer for a new atlas, takes the new cell size, and recomputes the grid; a font
-  that does not build leaves the old one in place.
+  that does not build leaves the old one in place. `font_size` is logical:
+  `font_pixels(size, scale)` gives the pixels the atlas is rasterised at.
+- the watch list is rebuilt on every reload (`App::retarget_watch`), because a config
+  that starts naming a theme file would otherwise leave that file unwatched.
 
 ## Theme (`src/theme/`)
 
@@ -48,6 +51,12 @@ Rules:
 
 `Colour` (`src/colour.rs`) is the program's only colour type: hex parse and format,
 `rgba` for the renderer, `mix` and `blend` for chrome and overlays.
+
+`Atlas` (`src/render/atlas.rs`) rasterises on demand: `ensure` takes the characters of
+the frame, adds the ones it does not have, and bumps `generation` so the painter uploads
+the texture again. `Chain` answers which system face has a character, trying the faces
+that answered recently first; without that, each new CJK character pays a scan of every
+face on the machine.
 
 The interface palette was approved on 2026-12-12: logo tokens from the style guide, a
 neutral ramp around them for the rest, with `tests/theme.rs` checking the contrast. See

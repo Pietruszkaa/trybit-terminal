@@ -10,7 +10,6 @@ pub mod present;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 
 use winit::application::ApplicationHandler;
@@ -20,7 +19,7 @@ use winit::keyboard::{Key as WinitKey, ModifiersState, NamedKey};
 use winit::window::{Window, WindowId};
 
 use crate::config::{self, Config};
-use crate::emulator::{Cell, Geometry, Key, Mods};
+use crate::emulator::{Cell, Geometry, Key, Mods, Policy};
 use crate::mux::{Axis, Close, Direction, Mux, PaneId, Rect};
 use crate::pty::CellSize;
 use crate::render::Renderer;
@@ -52,14 +51,18 @@ struct App {
     proxy: EventLoopProxy<Wake>,
     config: Config,
     config_path: Option<PathBuf>,
-    /// Kept alive for the life of the app; setting it stops the watcher.
-    _watch: Option<Arc<AtomicBool>>,
+    /// Kept alive for the life of the app; dropping it stops the watcher. It is
+    /// replaced when the config starts naming other files.
+    watch: Option<config::watch::Running>,
     window: Option<Arc<Window>>,
     renderer: Option<Renderer>,
     mux: Option<Mux>,
     sessions: HashMap<PaneId, Session>,
     cell: CellSize,
     grid: (u16, u16),
+    /// The window's scale factor: the config's font size is in logical points, and
+    /// the atlas is rasterised at `font_size * scale` physical pixels.
+    scale: f64,
     mods: ModifiersState,
     shell: String,
     latency: Latency,
@@ -80,18 +83,14 @@ impl App {
         if let Some(message) = message {
             eprintln!("config: {message}");
         }
-        let watch = config_path.as_ref().map(|path| {
-            let proxy = proxy.clone();
-            let paths = config::watch_paths(path, &config);
-            config::watch::spawn(paths, config::watch::POLL, move || {
-                let _ = proxy.send_event(Wake::Config);
-            })
-        });
+        let watch = config_path
+            .as_ref()
+            .map(|path| watch_files(config::watch_paths(path, &config), proxy.clone()));
         Self {
             proxy,
             config,
             config_path,
-            _watch: watch,
+            watch,
             window: None,
             renderer: None,
             mux: None,
@@ -101,6 +100,7 @@ impl App {
                 height: 20,
             },
             grid: (80, 24),
+            scale: 1.0,
             mods: ModifiersState::empty(),
             shell: std::env::var("SHELL").unwrap_or_else(|_| "sh".to_string()),
             latency: Latency::from_env(),
@@ -124,11 +124,15 @@ impl App {
     /// Starts a session for `pane` at `rect`.
     fn start_session(&mut self, pane: PaneId, rect: Rect) -> Result<(), String> {
         let proxy = self.proxy.clone();
+        let policy = Policy {
+            scrollback: self.config.scrollback,
+        };
         let mut session = Session::spawn(
             &self.shell,
             &[],
             self.geometry(rect),
             self.cell,
+            policy,
             move || {
                 let _ = proxy.send_event(Wake::Output);
             },
@@ -218,6 +222,7 @@ impl App {
                 if font_changed {
                     self.apply_font();
                 }
+                self.retarget_watch();
                 if let Some(renderer) = self.renderer.as_mut() {
                     renderer.set_background(self.config.theme.ui.bg);
                 }
@@ -233,6 +238,24 @@ impl App {
         }
     }
 
+    /// Keeps the watcher on the files the current config names. A reload that switches
+    /// the theme from a built-in name to a file must start watching that file, or the
+    /// edits to it would never be seen.
+    fn retarget_watch(&mut self) {
+        let Some(path) = self.config_path.clone() else {
+            return;
+        };
+        let paths = config::watch_paths(&path, &self.config);
+        if self
+            .watch
+            .as_ref()
+            .is_some_and(|watch| watch.covers(&paths))
+        {
+            return;
+        }
+        self.watch = Some(watch_files(paths, self.proxy.clone()));
+    }
+
     /// Rasterises the configured font again and takes the new cell size and grid.
     /// The window, the device and the surface stay. A font that does not build
     /// leaves the old one in place, exactly as at start.
@@ -240,14 +263,14 @@ impl App {
         let Some(renderer) = self.renderer.as_mut() else {
             return;
         };
-        let (width, height) =
-            match renderer.set_font(self.config.font_size, &self.config.font_family) {
-                Ok(cell) => cell,
-                Err(message) => {
-                    eprintln!("config: {message}; keeping the old font");
-                    return;
-                }
-            };
+        let size = font_pixels(self.config.font_size, self.scale);
+        let (width, height) = match renderer.set_font(size, &self.config.font_family) {
+            Ok(cell) => cell,
+            Err(message) => {
+                eprintln!("config: {message}; keeping the old font");
+                return;
+            }
+        };
         self.cell = CellSize {
             width: width as u16,
             height: height as u16,
@@ -265,7 +288,7 @@ impl App {
             } else {
                 &self.config.font_family
             },
-            self.config.font_size,
+            size,
             self.cell.width,
             self.cell.height,
             self.grid.0,
@@ -368,6 +391,23 @@ impl App {
         }
     }
 
+    /// Takes the new scale: the font is rasterised again at the new size and the grid
+    /// is recomputed, so text keeps its logical size when the window moves to a display
+    /// with another scale.
+    fn on_scale_changed(&mut self, scale: f64) {
+        if (scale - self.scale).abs() < f64::EPSILON {
+            return;
+        }
+        eprintln!("config: scale {scale} from {}", self.scale);
+        self.scale = scale;
+        self.apply_font();
+        if let Some(window) = &self.window {
+            let size = window.inner_size();
+            self.on_resized(size.width, size.height);
+        }
+        self.relayout();
+    }
+
     /// Recomputes the grid from the window size and resizes every pane.
     fn on_resized(&mut self, width: u32, height: u32) {
         if let Some(renderer) = &mut self.renderer {
@@ -444,11 +484,12 @@ impl ApplicationHandler<Wake> for App {
                 return;
             }
         };
+        self.scale = window.scale_factor();
         let renderer = match Renderer::new(
             window.clone(),
             wgpu::Backends::all(),
             self.config.theme.ui.bg,
-            self.config.font_size,
+            font_pixels(self.config.font_size, self.scale),
             &self.config.font_family,
         ) {
             Ok(renderer) => renderer,
@@ -467,6 +508,15 @@ impl ApplicationHandler<Wake> for App {
         self.grid = (
             (size.width / cell_w).max(1) as u16,
             (size.height / cell_h).max(1) as u16,
+        );
+        eprintln!(
+            "config: scale {}, font {} px ({} x {}) gave a {cell_w}x{cell_h} cell, grid {}x{}",
+            self.scale,
+            font_pixels(self.config.font_size, self.scale),
+            self.config.font_size,
+            self.config.font_family,
+            self.grid.0,
+            self.grid.1
         );
         self.renderer = Some(renderer);
         // The measurement needs the window's own surface, so it is set up here.
@@ -548,6 +598,9 @@ impl ApplicationHandler<Wake> for App {
             }
             WindowEvent::ModifiersChanged(modifiers) => self.mods = modifiers.state(),
             WindowEvent::Resized(size) => self.on_resized(size.width, size.height),
+            WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
+                self.on_scale_changed(scale_factor);
+            }
             WindowEvent::KeyboardInput { event, .. } => self.on_key(event_loop, &event),
             WindowEvent::RedrawRequested => self.draw(),
             _ => {}
@@ -591,4 +644,17 @@ fn translate(key: &WinitKey) -> Option<Key> {
         WinitKey::Character(text) => text.chars().next().map(Key::Char),
         _ => None,
     }
+}
+
+/// The font size in physical pixels: the config's size is in logical points, and a
+/// display with scale 2 needs twice the pixels for the same apparent size.
+pub fn font_pixels(font_size: f32, scale: f64) -> f32 {
+    (f64::from(font_size) * scale) as f32
+}
+
+/// Starts a watcher over `paths` that wakes the loop for a reload.
+fn watch_files(paths: Vec<PathBuf>, proxy: EventLoopProxy<Wake>) -> config::watch::Running {
+    config::watch::spawn(paths, config::watch::POLL, move || {
+        let _ = proxy.send_event(Wake::Config);
+    })
 }
