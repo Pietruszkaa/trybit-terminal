@@ -1,17 +1,26 @@
-//! Glyph atlas for the phase 3 spike: ASCII from the system monospace font,
-//! rasterised once with `swash` and uploaded as one RGBA texture.
+//! Glyph atlas: ASCII from the system monospace font, rasterised once with `swash`
+//! and uploaded as one RGBA texture.
 //!
 //! One box per character holds the glyph plus padding, so the renderer can draw
 //! a box per cell without asking the rasteriser for placements at frame time.
-//! The last box is solid white and is used for cell backgrounds.
+//! The atlas holds two shapes of every character, upright and slanted, because
+//! italic text needs its own rasterisation. Bold is not a separate shape: the
+//! painter draws the upright glyph twice, one pixel apart, which thickens it.
+//! The last box is solid white and is used for cell backgrounds, underlines and
+//! the cursor.
 
 use swash::scale::{Render, ScaleContext, Source};
+use swash::zeno::{Angle, Transform};
 use swash::FontRef;
 
 const FIRST_CHAR: u32 = 32;
 const LAST_CHAR: u32 = 126;
 const COLUMNS: u32 = 16;
+const GLYPHS: u32 = LAST_CHAR - FIRST_CHAR + 1;
+const STYLES: u32 = 2;
 const PAD: u32 = 4;
+/// How far the top of a slanted glyph leans from the bottom, in degrees.
+const ITALIC_DEGREES: f32 = 14.0;
 
 pub struct Atlas {
     pub width: u32,
@@ -22,7 +31,8 @@ pub struct Atlas {
     pub box_w: u32,
     pub box_h: u32,
     pub pad: u32,
-    /// Normalised texture rectangle for each character, indexed by `ch - 32`.
+    /// Normalised texture rectangle for each character and style, indexed by
+    /// `style * GLYPHS + (ch - 32)`, where style 0 is upright and style 1 is slanted.
     pub uv: Vec<[f32; 4]>,
     /// Normalised centre of the solid white box.
     pub solid_uv: [f32; 2],
@@ -30,6 +40,18 @@ pub struct Atlas {
 }
 
 impl Atlas {
+    /// The texture rectangle for `ch`, or `None` when the atlas has no glyph for it.
+    pub fn uv(&self, ch: char, italic: bool) -> Option<[f32; 4]> {
+        let code = ch as u32;
+        if !(FIRST_CHAR..=LAST_CHAR).contains(&code) {
+            return None;
+        }
+        let style = usize::from(italic);
+        self.uv
+            .get(style * GLYPHS as usize + (code - FIRST_CHAR) as usize)
+            .copied()
+    }
+
     pub fn build(font_size: f32) -> Result<Self, String> {
         let mut db = fontdb::Database::new();
         db.load_system_fonts();
@@ -70,47 +92,57 @@ impl Atlas {
         let cell_h = (font_size * 1.3).ceil().max(1.0) as u32;
         let box_w = cell_w + 2 * PAD;
         let box_h = cell_h + 2 * PAD;
-        let slots = LAST_CHAR - FIRST_CHAR + 2; // characters plus one solid box
-        let rows = slots.div_ceil(COLUMNS);
+        let block_rows = GLYPHS.div_ceil(COLUMNS);
+        let rows = block_rows * STYLES + 1; // one extra row for the solid box
         let width = COLUMNS * box_w;
         let height = rows * box_h;
         let mut data = vec![0u8; (width * height * 4) as usize];
 
+        let sources = [Source::Outline];
         let mut ctx = ScaleContext::new();
         let mut scaler = ctx.builder(font).size(font_size).hint(true).build();
-        let render = Render::new(&[Source::Outline]);
 
-        for ch in FIRST_CHAR..=LAST_CHAR {
-            let glyph_id = charmap.map(ch);
-            if glyph_id == 0 {
-                continue;
+        for style in 0..STYLES {
+            let italic = style == 1;
+            let mut render = Render::new(&sources);
+            if italic {
+                render.transform(Some(Transform::skew(
+                    Angle::ZERO,
+                    Angle::from_degrees(ITALIC_DEGREES),
+                )));
             }
-            let Some(image) = render.render(&mut scaler, glyph_id) else {
-                continue;
-            };
-            let slot = ch - FIRST_CHAR;
-            let ox = (slot % COLUMNS) * box_w;
-            let oy = (slot / COLUMNS) * box_h;
-            let px = PAD as i32 + image.placement.left;
-            let py = PAD as i32 + ascent.round() as i32 - image.placement.top;
-            blit(
-                &mut data,
-                width,
-                height,
-                ox,
-                oy,
-                box_w,
-                box_h,
-                px,
-                py,
-                image.placement.width,
-                image.placement.height,
-                &image.data,
-            );
+            for ch in FIRST_CHAR..=LAST_CHAR {
+                let glyph_id = charmap.map(ch);
+                if glyph_id == 0 {
+                    continue;
+                }
+                let Some(image) = render.render(&mut scaler, glyph_id) else {
+                    continue;
+                };
+                let slot = style * GLYPHS + (ch - FIRST_CHAR);
+                let ox = (slot % COLUMNS) * box_w;
+                let oy = (slot / COLUMNS) * box_h;
+                let px = PAD as i32 + image.placement.left;
+                let py = PAD as i32 + ascent.round() as i32 - image.placement.top;
+                blit(
+                    &mut data,
+                    width,
+                    height,
+                    ox,
+                    oy,
+                    box_w,
+                    box_h,
+                    px,
+                    py,
+                    image.placement.width,
+                    image.placement.height,
+                    &image.data,
+                );
+            }
         }
 
-        // The solid box: opaque white, for backgrounds and the cursor.
-        let slot = LAST_CHAR - FIRST_CHAR + 1;
+        // The solid box: opaque white, for backgrounds, underlines and the cursor.
+        let slot = block_rows * STYLES * COLUMNS;
         let ox = (slot % COLUMNS) * box_w;
         let oy = (slot / COLUMNS) * box_h;
         for y in 0..box_h {
@@ -120,16 +152,9 @@ impl Atlas {
             }
         }
 
-        let mut uv = Vec::with_capacity((LAST_CHAR - FIRST_CHAR + 1) as usize);
-        for slot in 0..=(LAST_CHAR - FIRST_CHAR) {
-            let x = ((slot % COLUMNS) * box_w) as f32 / width as f32;
-            let y = ((slot / COLUMNS) * box_h) as f32 / height as f32;
-            uv.push([
-                x,
-                y,
-                x + box_w as f32 / width as f32,
-                y + box_h as f32 / height as f32,
-            ]);
+        let mut uv = Vec::with_capacity((STYLES * GLYPHS) as usize);
+        for slot in 0..(STYLES * GLYPHS) {
+            uv.push(box_uv(slot, width, height, box_w, box_h));
         }
 
         let solid_uv = [
@@ -151,6 +176,17 @@ impl Atlas {
             font_name: family,
         })
     }
+}
+
+fn box_uv(slot: u32, width: u32, height: u32, box_w: u32, box_h: u32) -> [f32; 4] {
+    let x = ((slot % COLUMNS) * box_w) as f32 / width as f32;
+    let y = ((slot / COLUMNS) * box_h) as f32 / height as f32;
+    [
+        x,
+        y,
+        x + box_w as f32 / width as f32,
+        y + box_h as f32 / height as f32,
+    ]
 }
 
 #[allow(clippy::too_many_arguments)]

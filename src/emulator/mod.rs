@@ -7,7 +7,7 @@
 use std::sync::Arc;
 
 use wezterm_term::color::ColorPalette;
-use wezterm_term::{Terminal, TerminalConfiguration, TerminalSize};
+use wezterm_term::{Intensity, Terminal, TerminalConfiguration, TerminalSize, Underline};
 
 /// The visible grid, in cells and in pixels.
 ///
@@ -102,7 +102,8 @@ impl Colour {
     }
 }
 
-/// One cell: the character in it, and the colours to draw it with.
+/// One cell: the character in it, the colours to draw it with, and its weight and
+/// decorations.
 ///
 /// Reverse video is already applied, so a reversed cell has the swapped pair.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -110,6 +111,9 @@ pub struct Cell {
     pub ch: char,
     pub fg: Colour,
     pub bg: Colour,
+    pub bold: bool,
+    pub italic: bool,
+    pub underline: bool,
 }
 
 /// One terminal: the emulator, fed bytes, read back as text and as cells.
@@ -158,6 +162,9 @@ impl Emulator {
             ch: ' ',
             fg: default_fg,
             bg: default_bg,
+            bold: false,
+            italic: false,
+            underline: false,
         };
         let screen = self.term.screen();
         let start = screen.phys_row(0);
@@ -185,6 +192,9 @@ impl Emulator {
                         ch: cell.str().chars().next().unwrap_or(' '),
                         fg,
                         bg,
+                        bold: attrs.intensity() == Intensity::Bold,
+                        italic: attrs.italic(),
+                        underline: attrs.underline() != Underline::None,
                     };
                 }
                 row

@@ -77,6 +77,42 @@ fn cells_carry_their_colours() {
 }
 
 #[test]
+fn attributes_reach_the_cells() {
+    let bytes = fs::read("tests/fixtures/07-attributes.vt").expect("fixture must exist");
+    let mut emulator = Emulator::new(Geometry::default(), Policy::default());
+    emulator.feed(&bytes);
+    let cells = emulator.visible_cells();
+    let row = &cells[0];
+
+    let plain = &row[0];
+    assert_eq!(plain.ch, 'p');
+    assert!(!plain.bold && !plain.italic && !plain.underline);
+
+    let bold = &row[7];
+    assert_eq!(bold.ch, 'b');
+    assert!(bold.bold && !bold.italic && !bold.underline);
+
+    let italic = &row[13];
+    assert_eq!(italic.ch, 'i');
+    assert!(italic.italic && !italic.bold && !italic.underline);
+
+    let underline = &row[21];
+    assert_eq!(underline.ch, 'u');
+    assert!(underline.underline && !underline.bold && !underline.italic);
+
+    let all = &row[32];
+    assert_eq!(all.ch, 'a');
+    assert!(all.bold && all.italic && all.underline);
+
+    let end = &row[43];
+    assert_eq!(end.ch, 'e');
+    assert!(
+        !end.bold && !end.italic && !end.underline,
+        "SGR 0 clears everything"
+    );
+}
+
+#[test]
 fn cursor_moves_and_erase_apply() {
     let (lines, _) = screen("03-cursor-and-erase.vt");
     assert_eq!(lines[0], "", "line 1 was erased");

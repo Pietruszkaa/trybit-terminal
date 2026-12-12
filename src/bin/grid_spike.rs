@@ -23,9 +23,10 @@ use trybit_terminal::emulator::{Cell, Emulator, Geometry, Policy};
 use trybit_terminal::render::offscreen::{write_png, Offscreen};
 use trybit_terminal::render::Renderer;
 
-const FIXTURES: [&str; 2] = [
+const FIXTURES: [&str; 3] = [
     "tests/fixtures/01-plain-text.vt",
     "tests/fixtures/02-sgr-colour.vt",
+    "tests/fixtures/07-attributes.vt",
 ];
 
 fn fixture_screen() -> Vec<Vec<Cell>> {

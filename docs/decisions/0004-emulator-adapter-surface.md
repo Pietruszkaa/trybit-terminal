@@ -37,7 +37,7 @@ Upstream: `wezterm-term` at `01821526971234923bc13a67bb3296556b56260f`. Read fro
 Rule 2 said colour would wait for the theme tokens. The renderer needed it earlier, so the facade now has three more of our own types:
 
 - `Colour { r, g, b }`, 8 bits per channel, sRGB, opaque. Alpha is dropped because a terminal cell background is opaque; the window's own opacity is a later config key.
-- `Cell { ch, fg, bg }`, one per cell. `ch` is the first character of the cell, and a blank cell is a space.
+- `Cell { ch, fg, bg, bold, italic, underline }`, one per cell. `ch` is the first character of the cell, and a blank cell is a space. The three flags come from upstream's intensity, italic and underline attributes; the underline style, strikethrough, dim and blink are not carried yet.
 - `Emulator::visible_cells() -> Vec<Vec<Cell>>` and `Emulator::default_colours() -> (Colour, Colour)`.
 
 The adapter does three conversions at the edge, so the renderer never resolves anything: palette index to RGB through the terminal's own palette, true colour to RGB, and the reverse-video swap of the pair. Upstream's `CellRef`, `CellAttributes` and `ColourAttribute` stay inside the module.

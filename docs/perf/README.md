@@ -68,6 +68,8 @@ The `input-to-photon p95 <= 16 ms` budget below cannot be met on a 60 Hz display
 | CPU per frame p50 / p95 | 0.26 / 0.38 ms | 5.49 / 5.73 ms |
 | `present()` p50 / p95 | 5.25 / 5.57 ms | 0.03 / 0.04 ms |
 
+After bold, italic and underline (2026-12-12) the same command gives 3,889 quads and the same interval and CPU figures within 0.02 ms on both backends: GL 0.27 ms CPU and 5.27 ms present, Vulkan 5.49 ms CPU and 0.03 ms present. The picture row that holds every attribute costs 48 quads.
+
 Read this table as a warning, not as progress. The interval fell from 16.7 ms to 5.5 ms on a 60 Hz display, so this window is no longer paced by the display: something in the swapchain or the compositor stopped pacing it, and 5.5 ms is faster than one refresh. Until phase 4 explains that, these numbers are not comparable with the phase 3 table, and the phase 3 pacing must be re-measured on the same build.
 
 ## Comparison rule

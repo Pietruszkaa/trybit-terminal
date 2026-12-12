@@ -230,7 +230,7 @@ impl Painter {
             cache: None,
         });
 
-        let capacity = 80 * 24 * 3;
+        let capacity = 80 * 24 * 4;
         let instances = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("instances"),
             size: (capacity * 48) as u64,
@@ -302,7 +302,7 @@ impl Painter {
     fn build_instances(&self, width: u32, height: u32, screen: &[Vec<Cell>]) -> Vec<[f32; 12]> {
         let cell_w = self.atlas.cell_w as f32;
         let cell_h = self.atlas.cell_h as f32;
-        let mut instances = Vec::with_capacity(screen.iter().map(Vec::len).sum::<usize>() * 2 + 1);
+        let mut instances = Vec::with_capacity(screen.iter().map(Vec::len).sum::<usize>() * 3 + 1);
         let solid = self.atlas.solid_uv;
         let solid_rect = [solid[0], solid[1], solid[0], solid[1]];
         push_quad(
@@ -324,17 +324,34 @@ impl Painter {
                     solid_rect,
                     cell.bg.rgba(),
                 );
-                let code = cell.ch as u32;
-                if !(32..=126).contains(&code) {
-                    continue;
+                if let Some(uv) = self.atlas.uv(cell.ch, cell.italic) {
+                    let foreground = cell.fg.rgba();
+                    push_quad(
+                        &mut instances,
+                        [x - pad, y - pad, box_w, box_h],
+                        uv,
+                        foreground,
+                    );
+                    if cell.bold {
+                        // Faux bold: the same glyph one pixel to the right, which
+                        // thickens every stroke without a second rasterisation.
+                        push_quad(
+                            &mut instances,
+                            [x - pad + 1.0, y - pad, box_w, box_h],
+                            uv,
+                            foreground,
+                        );
+                    }
                 }
-                let slot = (code - 32) as usize;
-                push_quad(
-                    &mut instances,
-                    [x - pad, y - pad, box_w, box_h],
-                    self.atlas.uv[slot],
-                    cell.fg.rgba(),
-                );
+                if cell.underline {
+                    let thickness = 1.0f32.max((cell_h * 0.08).round());
+                    push_quad(
+                        &mut instances,
+                        [x, y + cell_h - thickness, cell_w, thickness],
+                        solid_rect,
+                        cell.fg.rgba(),
+                    );
+                }
             }
         }
         instances
