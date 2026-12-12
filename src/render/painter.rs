@@ -1,7 +1,7 @@
 //! The drawing work shared by the window and the offscreen renderer: one atlas,
 //! one pipeline, one instance buffer.
 
-use crate::emulator::Cell;
+use crate::emulator::{Cell, Colour};
 use crate::render::atlas::Atlas;
 
 const SHADER: &str = r#"
@@ -56,12 +56,6 @@ fn fs_main(in: VertexOut) -> @location(0) vec4<f32> {
 }
 "#;
 
-/// The colour the target is cleared to, for the strip past the last cell.
-/// Cell backgrounds cover the grid itself.
-pub const BACKGROUND: [f64; 4] = [0.05, 0.05, 0.07, 1.0];
-
-const BACKGROUND_F32: [f32; 4] = [0.05, 0.05, 0.07, 1.0];
-
 pub struct Painter {
     pipeline: wgpu::RenderPipeline,
     bind_group: wgpu::BindGroup,
@@ -69,14 +63,18 @@ pub struct Painter {
     capacity: usize,
     uniform: wgpu::Buffer,
     atlas: Atlas,
+    background: Colour,
     quads: u32,
 }
 
 impl Painter {
+    /// `background` is the colour of a cell with no background of its own. The
+    /// target is cleared to it, and a cell with that colour draws no quad.
     pub fn new(
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         format: wgpu::TextureFormat,
+        background: Colour,
     ) -> Result<Self, String> {
         let atlas = Atlas::build(15.0)?;
         let texture = device.create_texture(&wgpu::TextureDescriptor {
@@ -245,6 +243,7 @@ impl Painter {
             capacity,
             uniform,
             atlas,
+            background,
             quads: 0,
         })
     }
@@ -259,6 +258,16 @@ impl Painter {
 
     pub fn quads(&self) -> u32 {
         self.quads
+    }
+
+    pub fn background(&self) -> Colour {
+        self.background
+    }
+
+    /// The colour to clear a target with. Cells that use it draw nothing.
+    pub fn clear_colour(&self) -> wgpu::Color {
+        let [r, g, b, a] = self.background.rgba_f64();
+        wgpu::Color { r, g, b, a }
     }
 
     /// Builds the quads for one frame and uploads them. Cheap enough to call
@@ -299,31 +308,36 @@ impl Painter {
         pass.draw(0..6, 0..self.quads);
     }
 
-    fn build_instances(&self, width: u32, height: u32, screen: &[Vec<Cell>]) -> Vec<[f32; 12]> {
+    fn build_instances(&self, _width: u32, _height: u32, screen: &[Vec<Cell>]) -> Vec<[f32; 12]> {
         let cell_w = self.atlas.cell_w as f32;
         let cell_h = self.atlas.cell_h as f32;
-        let mut instances = Vec::with_capacity(screen.iter().map(Vec::len).sum::<usize>() * 3 + 1);
+        let mut instances = Vec::with_capacity(screen.iter().map(Vec::len).sum::<usize>() * 3);
         let solid = self.atlas.solid_uv;
         let solid_rect = [solid[0], solid[1], solid[0], solid[1]];
-        push_quad(
-            &mut instances,
-            [0.0, 0.0, width as f32, height as f32],
-            solid_rect,
-            BACKGROUND_F32,
-        );
         let pad = self.atlas.pad as f32;
         let box_w = self.atlas.box_w as f32;
         let box_h = self.atlas.box_h as f32;
+        // Backgrounds first, glyphs second: a glyph keeps the four pixels of padding
+        // it may draw past its cell, instead of a later cell's background covering them.
+        for (row, line) in screen.iter().enumerate() {
+            for (col, cell) in line.iter().enumerate() {
+                if cell.bg != self.background {
+                    // The clear already paints the default background. Compare the
+                    // resolved colour, so a reversed cell whose pair works out to the
+                    // default still draws when it differs, and never draws when it does not.
+                    push_quad(
+                        &mut instances,
+                        [col as f32 * cell_w, row as f32 * cell_h, cell_w, cell_h],
+                        solid_rect,
+                        cell.bg.rgba(),
+                    );
+                }
+            }
+        }
         for (row, line) in screen.iter().enumerate() {
             for (col, cell) in line.iter().enumerate() {
                 let x = col as f32 * cell_w;
                 let y = row as f32 * cell_h;
-                push_quad(
-                    &mut instances,
-                    [x, y, cell_w, cell_h],
-                    solid_rect,
-                    cell.bg.rgba(),
-                );
                 if let Some(uv) = self.atlas.uv(cell.ch, cell.italic) {
                     let foreground = cell.fg.rgba();
                     push_quad(

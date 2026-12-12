@@ -7,7 +7,8 @@ use std::fs::File;
 use std::io::BufWriter;
 use std::path::Path;
 
-use crate::render::painter::{Painter, BACKGROUND};
+use crate::emulator::Colour;
+use crate::render::painter::Painter;
 
 /// Bytes per row must be a multiple of this for a texture-to-buffer copy.
 const COPY_ALIGNMENT: u32 = 256;
@@ -26,7 +27,7 @@ pub struct Offscreen {
 
 impl Offscreen {
     /// Builds a renderer whose target is `cols` x `rows` cells of the current font.
-    pub fn new_grid(cols: u32, rows: u32) -> Result<Self, String> {
+    pub fn new_grid(cols: u32, rows: u32, background: Colour) -> Result<Self, String> {
         let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor {
             backends: wgpu::Backends::all(),
             ..Default::default()
@@ -47,7 +48,7 @@ impl Offscreen {
         .map_err(|err| format!("no usable device for offscreen rendering: {err}"))?;
 
         let format = wgpu::TextureFormat::Rgba8UnormSrgb;
-        let painter = Painter::new(&device, &queue, format)?;
+        let painter = Painter::new(&device, &queue, format, background)?;
         let (cell_w, cell_h) = painter.cell_size();
         let width = cols * cell_w;
         let height = rows * cell_h;
@@ -118,12 +119,7 @@ impl Offscreen {
                     view: &self.view,
                     resolve_target: None,
                     ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color {
-                            r: BACKGROUND[0],
-                            g: BACKGROUND[1],
-                            b: BACKGROUND[2],
-                            a: BACKGROUND[3],
-                        }),
+                        load: wgpu::LoadOp::Clear(self.painter.clear_colour()),
                         store: wgpu::StoreOp::Store,
                     },
                 })],

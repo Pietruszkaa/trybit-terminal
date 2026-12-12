@@ -29,7 +29,7 @@ const FIXTURES: [&str; 3] = [
     "tests/fixtures/07-attributes.vt",
 ];
 
-fn fixture_screen() -> Vec<Vec<Cell>> {
+fn fixture_emulator() -> Emulator {
     let mut emulator = Emulator::new(Geometry::default(), Policy::default());
     for path in FIXTURES {
         match fs::read(path) {
@@ -37,7 +37,7 @@ fn fixture_screen() -> Vec<Vec<Cell>> {
             Err(err) => eprintln!("{path}: {err}"),
         }
     }
-    emulator.visible_cells()
+    emulator
 }
 
 struct Spike {
@@ -195,7 +195,8 @@ impl ApplicationHandler for Spike {
                 return;
             }
         };
-        match Renderer::new(window.clone(), self.backends) {
+        let background = self.emulator.default_colours().1;
+        match Renderer::new(window.clone(), self.backends, background) {
             Ok(renderer) => {
                 let (cell_w, cell_h) = renderer.cell_size();
                 let _ = window.request_inner_size(winit::dpi::LogicalSize::new(
@@ -235,10 +236,11 @@ impl ApplicationHandler for Spike {
 
 /// Renders one frame with no window, reads it back and writes a PNG.
 fn render_png(path: &Path) -> Result<(), String> {
-    let lines = fixture_screen();
-    let mut offscreen = Offscreen::new_grid(80, 24)?;
+    let emulator = fixture_emulator();
+    let background = emulator.default_colours().1;
+    let mut offscreen = Offscreen::new_grid(80, 24, background)?;
     let (width, height) = offscreen.size();
-    let pixels = offscreen.render(&lines)?;
+    let pixels = offscreen.render(&emulator.visible_cells())?;
     write_png(path, width, height, &pixels)?;
     println!(
         "wrote {}: {}x{} px, cell {:?}, font {}, {} quads",

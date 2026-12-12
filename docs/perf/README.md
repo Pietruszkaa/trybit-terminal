@@ -70,7 +70,21 @@ The `input-to-photon p95 <= 16 ms` budget below cannot be met on a 60 Hz display
 
 After bold, italic and underline (2026-12-12) the same command gives 3,889 quads and the same interval and CPU figures within 0.02 ms on both backends: GL 0.27 ms CPU and 5.27 ms present, Vulkan 5.49 ms CPU and 0.03 ms present. The picture row that holds every attribute costs 48 quads.
 
-Read this table as a warning, not as progress. The interval fell from 16.7 ms to 5.5 ms on a 60 Hz display, so this window is no longer paced by the display: something in the swapchain or the compositor stopped pacing it, and 5.5 ms is faster than one refresh. Until phase 4 explains that, these numbers are not comparable with the phase 3 table, and the phase 3 pacing must be re-measured on the same build.
+After background culling (2026-12-12) the frame holds 1,981 quads, and GL CPU is 0.26 ms. The interval stays at 5.55 ms, because the display is the limit, not the CPU.
+
+## Why the interval fell from 16.7 ms to 5.5 ms (2026-12-12)
+
+It did not fall because of a change in this program. The output runs at 180 Hz now, and one refresh at 180 Hz is 5.56 ms, which is the measured interval to within 0.01 ms. `kscreen-doctor -o` reports `2560x1440@180.00*` as the current mode of `DP-1`, with VRR never and HDR enabled. The interval follows the display in both directions: the phase 3 runs at 16.7 ms were one refresh at 60 Hz, and today's runs are one refresh at 180 Hz.
+
+Evidence:
+
+- The binary from before the colour and attribute work, built at rev `42fe97f`, gives 5.55 ms today on both backends. The code did not cause it.
+- `~/.config/kwinoutputconfig.json` was written at 13:52:43 today, and the journal shows the lock screen coming up at 13:52:41 and the output being configured again. That is the only display configuration event in this boot.
+- The interval is exactly one period, p95 within 0.15 ms of p50, over 300 frames on both backends. A free-running loop would not sit on 5.55 ms.
+
+Not proven: that the output was at 60 Hz during the phase 3 runs. The arithmetic fits (16.67 ms is one refresh at 60 Hz), but no log records the earlier mode. The owner can confirm whether the refresh rate or HDR changed at 13:52 today.
+
+Consequence for the budgets: `input-to-photon p95 <= 16 ms` is one refresh at 60 Hz, so it was never reachable on that mode. At 180 Hz one refresh is 5.56 ms and the budget is reachable in principle. The budget still needs the owner's decision, and it must name the display mode it is measured on.
 
 ## Comparison rule
 

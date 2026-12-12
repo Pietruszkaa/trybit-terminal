@@ -11,7 +11,8 @@ use std::sync::Arc;
 
 use winit::window::Window;
 
-use painter::{Painter, BACKGROUND};
+use crate::emulator::Colour;
+use painter::Painter;
 
 /// One frame's timing, in milliseconds.
 pub struct Timing {
@@ -31,7 +32,11 @@ pub struct Renderer {
 }
 
 impl Renderer {
-    pub fn new(window: Arc<Window>, backends: wgpu::Backends) -> Result<Self, String> {
+    pub fn new(
+        window: Arc<Window>,
+        backends: wgpu::Backends,
+        background: Colour,
+    ) -> Result<Self, String> {
         let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor {
             backends,
             ..Default::default()
@@ -74,7 +79,7 @@ impl Renderer {
             view_formats: vec![],
         };
         surface.configure(&device, &config);
-        let painter = Painter::new(&device, &queue, format)?;
+        let painter = Painter::new(&device, &queue, format, background)?;
 
         Ok(Self {
             surface,
@@ -139,12 +144,7 @@ impl Renderer {
                     view: &view,
                     resolve_target: None,
                     ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color {
-                            r: BACKGROUND[0],
-                            g: BACKGROUND[1],
-                            b: BACKGROUND[2],
-                            a: BACKGROUND[3],
-                        }),
+                        load: wgpu::LoadOp::Clear(self.painter.clear_colour()),
                         store: wgpu::StoreOp::Store,
                     },
                 })],

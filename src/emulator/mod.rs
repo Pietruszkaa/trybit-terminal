@@ -80,6 +80,16 @@ pub struct Colour {
 }
 
 impl Colour {
+    /// The colour as a clear value: 0.0 to 1.0 per channel, opaque.
+    pub fn rgba_f64(self) -> [f64; 4] {
+        [
+            self.r as f64 / 255.0,
+            self.g as f64 / 255.0,
+            self.b as f64 / 255.0,
+            1.0,
+        ]
+    }
+
     /// The colour as the renderer wants it: 0.0 to 1.0 per channel, opaque.
     pub fn rgba(self) -> [f32; 4] {
         [
