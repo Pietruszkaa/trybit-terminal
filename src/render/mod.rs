@@ -14,6 +14,17 @@ use winit::window::Window;
 use crate::emulator::Colour;
 use painter::Painter;
 
+/// The device limits both paths ask for: the conservative downlevel set, but with
+/// the adapter's own cap on a texture side. Downlevel caps it at 2048 px, which a
+/// 300x100 cell grid (2700x2000 px) passes, so a fixed cap would fail a large frame
+/// on either path.
+pub(crate) fn device_limits(adapter: &wgpu::Adapter) -> wgpu::Limits {
+    wgpu::Limits {
+        max_texture_dimension_2d: adapter.limits().max_texture_dimension_2d,
+        ..wgpu::Limits::downlevel_defaults()
+    }
+}
+
 /// One frame's timing, in milliseconds.
 pub struct Timing {
     /// Building the instances and submitting the command buffer.
@@ -51,13 +62,7 @@ impl Renderer {
         }))
         .map_err(|err| format!("no usable adapter: {err}"))?;
         let info = adapter.get_info();
-        // Downlevel defaults cap a texture side at 2048 px, which a 300x100 cell grid
-        // (2700x2000 px) passes. Take the adapter's own cap for that one field and
-        // keep the rest of the downlevel set, so the spike can measure a large grid.
-        let limits = wgpu::Limits {
-            max_texture_dimension_2d: adapter.limits().max_texture_dimension_2d,
-            ..wgpu::Limits::downlevel_defaults()
-        };
+        let limits = device_limits(&adapter);
         let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
             label: Some("trybit"),
             required_features: wgpu::Features::empty(),

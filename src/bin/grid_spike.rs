@@ -30,8 +30,8 @@ const FIXTURES: [&str; 3] = [
     "tests/fixtures/07-attributes.vt",
 ];
 
-fn fixture_emulator() -> Emulator {
-    let mut emulator = Emulator::new(Geometry::default(), Policy::default());
+fn fixture_emulator(cols: usize, rows: usize) -> Emulator {
+    let mut emulator = Emulator::new(Geometry::cells(rows, cols), Policy::default());
     for path in FIXTURES {
         match fs::read(path) {
             Ok(bytes) => emulator.feed(&bytes),
@@ -249,10 +249,10 @@ impl ApplicationHandler for Spike {
 }
 
 /// Renders one frame with no window, reads it back and writes a PNG.
-fn render_png(path: &Path) -> Result<(), String> {
-    let emulator = fixture_emulator();
+fn render_png(path: &Path, cols: u32, rows: u32) -> Result<(), String> {
+    let emulator = fixture_emulator(cols as usize, rows as usize);
     let background = emulator.default_colours().1;
-    let mut offscreen = Offscreen::new_grid(80, 24, background)?;
+    let mut offscreen = Offscreen::new_grid(cols, rows, background)?;
     let (width, height) = offscreen.size();
     let pixels = offscreen.render(&emulator.visible_cells())?;
     write_png(path, width, height, &pixels)?;
@@ -312,7 +312,7 @@ fn main() {
     }
 
     if let Some(path) = png {
-        if let Err(message) = render_png(Path::new(&path)) {
+        if let Err(message) = render_png(Path::new(&path), cols as u32, rows as u32) {
             eprintln!("{message}");
             std::process::exit(1);
         }

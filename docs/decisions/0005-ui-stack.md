@@ -2,8 +2,8 @@ Summary: chooses wgpu with winit for the window and the grid, from the numbers o
 
 # ADR 0005: the UI stack
 
-Status: proposed at the end of phase 3, needs the owner's approval before phase 4 builds on it.
-Date: 2026-12-11. Measured on the machine in `docs/perf/README.md`.
+Status: accepted by the owner on 2026-12-12, with Vulkan as a supported backend.
+Date: 2026-12-11, accepted 2026-12-12. Measured on the machine in `docs/perf/README.md`.
 
 ## What the spike built
 
@@ -29,7 +29,7 @@ About what this does not measure: the synthetic feed skips the operating system 
 
 ## Decision
 
-Use `wgpu` for the surface and the grid, `winit` for the window, `swash` + `fontdb` for text. Use the Vulkan backend when it exists and fall back to GL, with `PowerPreference::HighPerformance`, which on this machine picks Vulkan; with `LowPower` it picked GL.
+Use `wgpu` for the surface and the grid, `winit` for the window, `swash` + `fontdb` for text. Use the Vulkan backend when it exists and fall back to GL, with `PowerPreference::HighPerformance`, which on this machine picks Vulkan; with `LowPower` it picked GL. The owner accepted this on 2026-12-12 and named Vulkan as a supported backend, so both backends stay in the measured set and a change that breaks one is a defect.
 
 ## Why, and what it costs
 
@@ -48,6 +48,6 @@ Use `wgpu` for the surface and the grid, `winit` for the window, `swash` + `font
 
 ## Consequences for phase 4
 
-- The grid renderer becomes a module with a damage model: only changed rows rebuild the vertex data. The spike rebuilds all 206 quads every frame, which is fine at 80x24 and will not be at 300x100.
+- The grid renderer becomes a module with a damage model: only changed rows rebuild the vertex data. The expectation in the first draft was that a full rebuild per frame would not hold at 300x100; measurement on 2026-12-12 says it does. 30,061 quads cost 0.59 ms of CPU on GL, against 0.25 ms for the 1,981 quads of an 80x24 frame, and the interval stays on one refresh. The damage model is therefore about GPU work and power, and it is no longer on the critical path for input latency.
 - The atlas needs a fallback chain and a per-font cache keyed by (family, weight, size).
 - The grid must ask the adapter for cell colours and attributes, which means the adapter surface grows in phase 4 (ADR 0004 rules still hold).

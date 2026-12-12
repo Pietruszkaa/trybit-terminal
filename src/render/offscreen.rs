@@ -38,10 +38,13 @@ impl Offscreen {
             force_fallback_adapter: false,
         }))
         .map_err(|err| format!("no usable adapter for offscreen rendering: {err}"))?;
+        // The same limits as the window path, so an offscreen frame can be as large
+        // as a windowed one and the two paths agree on what they can draw.
+        let limits = super::device_limits(&adapter);
         let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
             label: Some("trybit-offscreen"),
             required_features: wgpu::Features::empty(),
-            required_limits: wgpu::Limits::downlevel_defaults(),
+            required_limits: limits,
             memory_hints: Default::default(),
             trace: wgpu::Trace::Off,
         }))
