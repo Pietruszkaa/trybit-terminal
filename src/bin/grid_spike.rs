@@ -19,7 +19,7 @@ use winit::event::WindowEvent;
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::window::{Window, WindowId};
 
-use trybit_terminal::emulator::{Emulator, Geometry, Policy};
+use trybit_terminal::emulator::{Cell, Emulator, Geometry, Policy};
 use trybit_terminal::render::offscreen::{write_png, Offscreen};
 use trybit_terminal::render::Renderer;
 
@@ -28,7 +28,7 @@ const FIXTURES: [&str; 2] = [
     "tests/fixtures/02-sgr-colour.vt",
 ];
 
-fn fixture_screen() -> Vec<String> {
+fn fixture_screen() -> Vec<Vec<Cell>> {
     let mut emulator = Emulator::new(Geometry::default(), Policy::default());
     for path in FIXTURES {
         match fs::read(path) {
@@ -36,12 +36,12 @@ fn fixture_screen() -> Vec<String> {
             Err(err) => eprintln!("{path}: {err}"),
         }
     }
-    emulator.visible_lines()
+    emulator.visible_cells()
 }
 
 struct Spike {
     emulator: Emulator,
-    lines: Vec<String>,
+    lines: Vec<Vec<Cell>>,
     window: Option<Arc<Window>>,
     renderer: Option<Renderer>,
     frames: usize,
@@ -65,7 +65,7 @@ impl Spike {
                 Err(err) => eprintln!("{path}: {err}"),
             }
         }
-        let lines = emulator.visible_lines();
+        let lines = emulator.visible_cells();
         Self {
             emulator,
             lines,
@@ -92,7 +92,7 @@ impl Spike {
         // Synthetic input: one feed every 20 frames, timed to the present that shows it.
         if self.frames.is_multiple_of(20) {
             self.emulator.feed(b"tick ");
-            self.lines = self.emulator.visible_lines();
+            self.lines = self.emulator.visible_cells();
             self.input_at = Some(Instant::now());
         }
 

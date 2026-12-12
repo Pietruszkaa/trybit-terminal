@@ -34,6 +34,49 @@ fn sgr_attributes_do_not_change_the_text() {
 }
 
 #[test]
+fn cells_carry_their_colours() {
+    let bytes = fs::read("tests/fixtures/02-sgr-colour.vt").expect("fixture must exist");
+    let mut emulator = Emulator::new(Geometry::default(), Policy::default());
+    emulator.feed(&bytes);
+    let (default_fg, default_bg) = emulator.default_colours();
+    let cells = emulator.visible_cells();
+
+    let plain = &cells[0][0];
+    assert_eq!(plain.ch, 'p');
+    assert_eq!(plain.fg, default_fg, "plain text keeps the default colour");
+    assert_eq!(plain.bg, default_bg);
+
+    // Line 2 starts with SGR 1;31: bold red on the default background.
+    let red = &cells[1][0];
+    assert_eq!(red.ch, 'b');
+    assert_ne!(red.fg, default_fg, "red is not the default colour");
+    assert!(
+        red.fg.r > red.fg.g && red.fg.r > red.fg.b,
+        "it is red: {red:?}"
+    );
+    assert_eq!(red.bg, default_bg);
+
+    // "256-colour" starts at column 27 and carries a true palette colour.
+    let orange = &cells[1][27];
+    assert_eq!(orange.ch, '2');
+    assert_ne!(orange.fg, default_fg);
+    assert_eq!(orange.bg, default_bg);
+
+    // Line 3 is reverse video: the pair is swapped until SGR 27 at column 14.
+    let reversed = &cells[2][0];
+    assert_eq!(reversed.ch, 'r');
+    assert_eq!(
+        reversed.fg, default_bg,
+        "reverse video paints the text as the background colour"
+    );
+    assert_eq!(reversed.bg, default_fg);
+    let normal_again = &cells[2][14];
+    assert_eq!(normal_again.ch, 'b');
+    assert_eq!(normal_again.fg, default_fg);
+    assert_eq!(normal_again.bg, default_bg);
+}
+
+#[test]
 fn cursor_moves_and_erase_apply() {
     let (lines, _) = screen("03-cursor-and-erase.vt");
     assert_eq!(lines[0], "", "line 1 was erased");

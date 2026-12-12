@@ -1,6 +1,7 @@
 //! The drawing work shared by the window and the offscreen renderer: one atlas,
 //! one pipeline, one instance buffer.
 
+use crate::emulator::Cell;
 use crate::render::atlas::Atlas;
 
 const SHADER: &str = r#"
@@ -55,7 +56,11 @@ fn fs_main(in: VertexOut) -> @location(0) vec4<f32> {
 }
 "#;
 
+/// The colour the target is cleared to, for the strip past the last cell.
+/// Cell backgrounds cover the grid itself.
 pub const BACKGROUND: [f64; 4] = [0.05, 0.05, 0.07, 1.0];
+
+const BACKGROUND_F32: [f32; 4] = [0.05, 0.05, 0.07, 1.0];
 
 pub struct Painter {
     pipeline: wgpu::RenderPipeline,
@@ -225,7 +230,7 @@ impl Painter {
             cache: None,
         });
 
-        let capacity = 80 * 24 * 2;
+        let capacity = 80 * 24 * 3;
         let instances = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("instances"),
             size: (capacity * 48) as u64,
@@ -264,7 +269,7 @@ impl Painter {
         queue: &wgpu::Queue,
         width: u32,
         height: u32,
-        screen: &[String],
+        screen: &[Vec<Cell>],
     ) {
         queue.write_buffer(
             &self.uniform,
@@ -294,34 +299,41 @@ impl Painter {
         pass.draw(0..6, 0..self.quads);
     }
 
-    fn build_instances(&self, width: u32, height: u32, screen: &[String]) -> Vec<[f32; 12]> {
-        let mut instances = Vec::with_capacity(80 * 24 + 1);
-        let background = [0.07, 0.07, 0.10, 1.0];
-        let foreground = [0.85, 0.87, 0.92, 1.0];
+    fn build_instances(&self, width: u32, height: u32, screen: &[Vec<Cell>]) -> Vec<[f32; 12]> {
+        let cell_w = self.atlas.cell_w as f32;
+        let cell_h = self.atlas.cell_h as f32;
+        let mut instances = Vec::with_capacity(screen.iter().map(Vec::len).sum::<usize>() * 2 + 1);
         let solid = self.atlas.solid_uv;
+        let solid_rect = [solid[0], solid[1], solid[0], solid[1]];
         push_quad(
             &mut instances,
             [0.0, 0.0, width as f32, height as f32],
-            [solid[0], solid[1], solid[0], solid[1]],
-            background,
+            solid_rect,
+            BACKGROUND_F32,
         );
         let pad = self.atlas.pad as f32;
         let box_w = self.atlas.box_w as f32;
         let box_h = self.atlas.box_h as f32;
         for (row, line) in screen.iter().enumerate() {
-            for (col, ch) in line.chars().enumerate() {
-                let code = ch as u32;
+            for (col, cell) in line.iter().enumerate() {
+                let x = col as f32 * cell_w;
+                let y = row as f32 * cell_h;
+                push_quad(
+                    &mut instances,
+                    [x, y, cell_w, cell_h],
+                    solid_rect,
+                    cell.bg.rgba(),
+                );
+                let code = cell.ch as u32;
                 if !(32..=126).contains(&code) {
                     continue;
                 }
                 let slot = (code - 32) as usize;
-                let x = col as f32 * self.atlas.cell_w as f32 - pad;
-                let y = row as f32 * self.atlas.cell_h as f32 - pad;
                 push_quad(
                     &mut instances,
-                    [x, y, box_w, box_h],
+                    [x - pad, y - pad, box_w, box_h],
                     self.atlas.uv[slot],
-                    foreground,
+                    cell.fg.rgba(),
                 );
             }
         }

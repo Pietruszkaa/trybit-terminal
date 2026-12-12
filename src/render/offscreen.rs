@@ -105,7 +105,7 @@ impl Offscreen {
     }
 
     /// Draws one frame and returns the pixels as RGBA8, row by row, with no padding.
-    pub fn render(&mut self, screen: &[String]) -> Result<Vec<u8>, String> {
+    pub fn render(&mut self, screen: &[Vec<crate::emulator::Cell>]) -> Result<Vec<u8>, String> {
         self.painter
             .prepare(&self.device, &self.queue, self.width, self.height, screen);
         let mut encoder = self

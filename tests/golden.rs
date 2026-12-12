@@ -10,7 +10,7 @@
 use std::fs;
 use std::path::Path;
 
-use trybit_terminal::emulator::{Emulator, Geometry, Policy};
+use trybit_terminal::emulator::{Cell, Emulator, Geometry, Policy};
 use trybit_terminal::render::offscreen::{read_png, write_png, Offscreen};
 
 const FIXTURES: [&str; 2] = [
@@ -18,13 +18,13 @@ const FIXTURES: [&str; 2] = [
     "tests/fixtures/02-sgr-colour.vt",
 ];
 
-fn screen() -> Vec<String> {
+fn screen() -> Vec<Vec<Cell>> {
     let mut emulator = Emulator::new(Geometry::default(), Policy::default());
     for path in FIXTURES {
         let bytes = fs::read(path).expect("fixture must exist");
         emulator.feed(&bytes);
     }
-    emulator.visible_lines()
+    emulator.visible_cells()
 }
 
 #[test]

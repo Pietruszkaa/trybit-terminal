@@ -32,6 +32,18 @@ Upstream: `wezterm-term` at `01821526971234923bc13a67bb3296556b56260f`. Read fro
 6. **Clipboard stays a trait call.** OSC 52 reaches the host through `set_clipboard`, wired in phase 7 from `src/secrets/` and the platform layer. The adapter does not touch the OS clipboard.
 7. **Errors are ours.** Upstream panics on impossible states; we do not wrap that in `Result`. A fixture that panics is a bug report upstream, not an error path of ours.
 
+## Amendment, 2026-12-12: colours cross the boundary
+
+Rule 2 said colour would wait for the theme tokens. The renderer needed it earlier, so the facade now has three more of our own types:
+
+- `Colour { r, g, b }`, 8 bits per channel, sRGB, opaque. Alpha is dropped because a terminal cell background is opaque; the window's own opacity is a later config key.
+- `Cell { ch, fg, bg }`, one per cell. `ch` is the first character of the cell, and a blank cell is a space.
+- `Emulator::visible_cells() -> Vec<Vec<Cell>>` and `Emulator::default_colours() -> (Colour, Colour)`.
+
+The adapter does three conversions at the edge, so the renderer never resolves anything: palette index to RGB through the terminal's own palette, true colour to RGB, and the reverse-video swap of the pair. Upstream's `CellRef`, `CellAttributes` and `ColourAttribute` stay inside the module.
+
+Known gap, recorded rather than hidden: a wide character occupies two cells upstream, and the second cell arrives as padding with no text, so it stays a blank with default colours. The picture of a full-width character therefore shows its left half only until the atlas and the shape run learn about widths.
+
 ## Bumping the rev
 
 1. Change the `rev` in `Cargo.toml`, then `cargo build`. The errors are all in `src/emulator/`; if they are not, rule 1 was broken and the fix is to move the leak back.

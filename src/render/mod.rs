@@ -112,7 +112,7 @@ impl Renderer {
         self.surface.configure(&self.device, &self.config);
     }
 
-    pub fn render(&mut self, screen: &[String]) -> Result<Timing, String> {
+    pub fn render(&mut self, screen: &[Vec<crate::emulator::Cell>]) -> Result<Timing, String> {
         let build_start = std::time::Instant::now();
         self.painter.prepare(
             &self.device,

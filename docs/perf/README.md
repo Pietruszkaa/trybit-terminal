@@ -58,6 +58,18 @@ Dropped frames during the throughput run are not counted yet: it needs a frame c
 
 The `input-to-photon p95 <= 16 ms` budget below cannot be met on a 60 Hz display: one refresh is 16.7 ms, so the floor is already above the budget. The budget needs the owner's decision before phase 8. Every figure here is our own code measured against itself; the upstream comparison for input latency is still missing, because the upstream binary has no equivalent counter.
 
+## Cells with colours (2026-12-12)
+
+`./target/release/grid-spike --frames 60 --backend <gl|vulkan>`, 80x24 grid, same machine and toolchain as above. The painter now draws one background quad and one glyph quad per cell: 3,841 quads instead of 206.
+
+| Metric | GL | Vulkan |
+|---|---|---|
+| Frame interval p50 / p95 | 5.55 / 5.86 ms | 5.54 / 5.78 ms |
+| CPU per frame p50 / p95 | 0.26 / 0.38 ms | 5.49 / 5.73 ms |
+| `present()` p50 / p95 | 5.25 / 5.57 ms | 0.03 / 0.04 ms |
+
+Read this table as a warning, not as progress. The interval fell from 16.7 ms to 5.5 ms on a 60 Hz display, so this window is no longer paced by the display: something in the swapchain or the compositor stopped pacing it, and 5.5 ms is faster than one refresh. Until phase 4 explains that, these numbers are not comparable with the phase 3 table, and the phase 3 pacing must be re-measured on the same build.
+
 ## Comparison rule
 
 - Every metric is reported as a pair: upstream value, TryBit value, ratio.
