@@ -1,0 +1,99 @@
+#!/usr/bin/env bash
+# Runs one terminal in the owner's own session and sends it keys.
+#
+# Usage: scripts/latency-real.sh <log> <binary> [args...]
+# Environment: LATENCY_KEYS (default 200), LATENCY_GAP_MS (default 200).
+#
+# This is rig B in docs/perf/input-latency-method.md: the real display, the real
+# compositor, the mode the budget names. It is intrusive by nature: the window takes the
+# focus of the owner's session for the length of the run, and KWin's fake-input protocol
+# types into whatever has the focus. So the run has three guards and no way around them:
+#
+#   1. It never starts a key until the app itself has printed `latency: focus true`.
+#   2. It watches that line during the run and stops the injector on `focus false`, so a
+#      window that loses the focus gets no more keys.
+#   3. It never touches the display configuration; the mode is only read.
+set -u
+cd "$(dirname "$0")/.." || exit 1
+
+log=${1:?usage: latency-real.sh <log> <binary> [args...]}
+shift
+binary=${1:?usage: latency-real.sh <log> <binary> [args...]}
+shift
+keys=${LATENCY_KEYS:-200}
+gap=${LATENCY_GAP_MS:-200}
+# Seconds to wait for the window to be focused. KWin can refuse a focus request from a
+# process the user did not start with a click, so the window must be clicked once.
+focus_wait=${LATENCY_FOCUS_WAIT:-20}
+
+fail() {
+    printf 'latency: %s\n' "$1" >&2
+    exit "${2:-1}"
+}
+
+[ -n "${WAYLAND_DISPLAY:-}" ] || fail "no WAYLAND_DISPLAY: this is the owner's session, not a private one" 2
+
+# Read-only: the mode the reading is scored against.
+mode=$(wayland-info 2>/dev/null | grep -A12 "name: DP-1" | grep -E "name:|width:|height:|refresh:" |
+    sed 's/^[[:space:]]*//' | tr '\n' ' ')
+[ -n "$mode" ] || fail "the session reports no DP-1 output" 2
+printf 'output: %s\n' "$mode"
+
+# Build the injector before the window opens, so the keys start on time.
+cargo build -q --example type_keys || fail "the injector did not build" 2
+
+rm -f "$log" "$log.app"
+trybit_latency=1 TRYBIT_TERMINAL_LATENCY_LOG="$log" SHELL=/bin/sh "$binary" "$@" >> "$log.app" 2>&1 &
+app=$!
+trap 'kill "$app" 2>/dev/null; wait "$app" 2>/dev/null' EXIT
+
+# Guard 1: the keys wait for the app's own word that it has the focus.
+printf 'a TryBit window is open: click it once to give it the focus\n'
+focused=0
+for _ in $(seq 1 $((focus_wait * 2))); do
+    if ! kill -0 "$app" 2>/dev/null; then
+        tail -5 "$log.app" >&2
+        fail "the terminal did not start"
+    fi
+    if grep -q "latency: focus true" "$log.app"; then
+        focused=1
+        break
+    fi
+    sleep 0.5
+done
+[ "$focused" = 1 ] || {
+    tail -5 "$log.app" >&2
+    fail "the window never took the focus, so no keys were sent" 2
+}
+
+# A focus that lasts: the window may take the focus, lose it to the window that had it
+# before, and take it again. Keys wait for three quiet seconds.
+for _ in $(seq 1 12); do
+    sleep 0.5
+    if ! grep -q "latency: focus true" "$log.app"; then
+        fail "the window lost the focus while settling, so no keys were sent" 2
+    fi
+    if [ "$(grep -c "latency: focus" "$log.app")" = "$(grep -c "latency: focus true" "$log.app")" ]; then
+        continue
+    fi
+done
+
+cargo run -q --example type_keys -- "$keys" "$gap" &
+injector=$!
+# Guard 2: a window that loses the focus gets no more keys.
+while kill -0 "$injector" 2>/dev/null; do
+    if grep -q "latency: focus false" "$log.app"; then
+        kill "$injector" 2>/dev/null
+        wait "$injector" 2>/dev/null
+        fail "the window lost the focus during the run; the keys were stopped" 4
+    fi
+    sleep 0.5
+done
+wait "$injector" 2>/dev/null
+
+sleep 1
+kill "$app" 2>/dev/null
+wait "$app" 2>/dev/null
+trap - EXIT
+
+printf 'lines: %s, app output: %s\n' "$(wc -l < "$log" 2>/dev/null || echo 0)" "$log.app"

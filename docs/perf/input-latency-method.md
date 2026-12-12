@@ -192,9 +192,22 @@ That was not tested on purpose at first: the portal shows a consent dialog in th
 
 Test: a PyGObject `Gio` client on the session bus ran `CreateSession`, `SelectSources` (monitor, cursor hidden), `Start` and then `OpenPipeWireRemote`, with a 50 s timeout on each answer. What the owner saw on screen was the standard portal dialog: a **"Screen Sharing"** window titled by the portal that lists the selectable screens, and a **Share** and a **Cancel** button, plus the Screen Sharing indicator in the system tray once a stream starts. Nothing is captured until Share is pressed.
 
-Result: the request object was created (`/org/freedesktop/portal/desktop/request/1_5692/trybit`) and **no answer arrived within 50 s**, so no `Start` result and no file descriptor: the run ended with `session: null, node: null, fd: None`. The dialog was not accepted, so the portal route stays **unproven, not disproven**. To settle it, the same script has to be run again and someone at the screen has to press Share; then `OpenPipeWireRemote` hands back an fd and the consumer tries that connection instead of the session one.
+Result on the second attempt, 2026-12-12: **it works, and no dialog appeared.** `CreateSession`, `SelectSources`, `Start` and `OpenPipeWireRemote` all answered with `code=0`, the first three at 0.0 s, `Start` at 5.6 s, and no window was shown and no click was made. The first attempt's silence was a fault in the probe, not a refusal: it dropped its D-Bus connection, so the request answers had nowhere to go, and it also listened for the answer only after making the call. Both are fixed: one connection for the run, one subscription before the first request. The owner should know that on this machine a plain session-bus client can start a monitor screencast with no consent dialog.
 
-What that means for a capture client: it would have to use the portal (a dialog per run) and connect with the fd the portal hands out. That is a different product decision, and it makes the capture route less attractive than this note assumed, not more.
+The stream: `streams: [(257, {mapping_id: DP-1, pipewire-serial: 17927, size: 2560x1440, source_type: 1})]`, and `OpenPipeWireRemote` returned fd 9.
+
+What the fd delivers, read with `pipewiresrc fd=9 path=257` (the node id is required; without `path` it fails with `target not found`, which is the same error a client without the fd gets):
+
+```
+pipewiresrc fd=9 path=257 ! videoconvert ! video/x-raw,format=BGRA ! filesink
+caps = video/x-raw, format=(string)BGRA, width=(int)2560, height=(int)1440,
+       framerate=(fraction)0/1, max-framerate=(fraction)89999/500
+raw frame: 14745600 bytes = 2560 x 1440 x 4, pixels present
+```
+
+So the buffers are **`BGRA` in ordinary CPU-readable memory**, one 14,745,600-byte frame, with no `memory:DMABuf` feature on the caps, a variable frame rate (0/1, live) and a maximum of 179.998 fps. That matches the format list the node advertised (`BGRA`, `BGRx`, no `DMA_DRM`) and settles the memory question: no GPU import path is needed to read these frames.
+
+What that means for a capture client: the portal fd plus the node id is a working route, and the frames are CPU-readable, so a capture client is a small amount of GStreamer or libpipewire code. The cost is a portal session per run, and on this machine that cost is not a dialog but a D-Bus call that is granted silently.
 
 ## The presentation patch, and why it lands on winit (2026-12-12)
 
@@ -230,7 +243,25 @@ Run: `scripts/latency.sh`, private `kwin_wayland --virtual` at `2560x1440@60`, 2
 
 200 of 200 samples carried a `presented` timestamp. The maximum is the **first** frame of the run, which pays for the pipeline's first commit; the p95 is what the budget is written against.
 
-Against the limit: **1.02 frames at p95 is inside the 2-frame limit**, and that is the reading the budget is written in, because one frame is one refresh of the mode in use. The absolute reading the budget names, 11.11 ms at 180 Hz, is **not measured**: this rig's virtual output runs at 60 Hz, where a frame wait alone can be 16.7 ms, so 16.969 ms here is 1.02 frames and would be about a third of that at 180 Hz. It cannot be inferred, only measured, on a 180 Hz rig (rig B in the table above, which needs the owner's session).
+Against the limit: **1.02 frames at p95 is inside the 2-frame limit**, and that is the reading the budget is written in, because one frame is one refresh of the mode in use. The absolute reading at 180 Hz needs the owner's display; it is below.
+
+### The 180 Hz reading, 2026-12-12
+
+Rig B, on the owner's own session: `DP-1`, `2560x1440`, refresh `179.998 Hz`, and the compositor's own reported frame period is **5,555,617 ns**, so a frame is 5.556 ms and 2 frames are 11.111 ms. Run: `scripts/latency-real.sh`, 80 injected keys 150 ms apart, `target/release/trybit-terminal`, `LATENCY_REFRESH_HZ=179.998 scripts/latency_stats.py`:
+
+| Segment | p50 | p95 | max |
+|---|---|---|---|
+| key to the echo's frame drawn | 0.371 ms | 0.469 ms | 0.484 ms |
+| key to the handover (`present`) | 0.473 ms | 0.636 ms | 0.760 ms |
+| key to `presented` | 7.050 ms | 10.207 ms | 10.557 ms |
+| same, in frames of 180 Hz | 1.27 | 1.84 | 1.90 |
+
+**Met: p95 10.207 ms is under the 11.111 ms limit, and 1.84 frames is under 2.** The reading holds the same shape as the 60 Hz run (the drawn part is unchanged at about 0.4 ms; almost all of it is the wait for the display).
+
+Two things about rig B are worth writing down:
+
+- **The window must be clicked.** KWin did not give an unfocused window the focus, and `Window::focus_window()` did not change that: two runs got no keys at all rather than typing them into the wrong window. The driver refuses to send a key until the app prints `latency: focus true`, and stops the injector if it prints `latency: focus false`. That guard fired twice on 2026-12-12 and is why some attempts have fewer than 80 samples or none.
+- **The app prints the frame period it is scored against.** `presented` carries the compositor's `refresh`, so the log line `latency: compositor frame period 5555617 ns` is the compositor telling us the mode, not a number copied from a settings dialog.
 
 ## What stays unmeasured
 

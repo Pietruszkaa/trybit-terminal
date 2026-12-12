@@ -30,7 +30,7 @@ Command: `cargo build --release -j 6` in `~/.cache/trybit/terminal/baseline/wezt
 | Idle RSS | 100,840 kB (98.5 MiB), median of 3 (100,816 / 101,288 / 100,840) | `./scripts/bench.sh rss-idle`: window with `sh`, read after 60 s |
 | Full-scrollback RSS | 109,388 kB (106.8 MiB) | `./scripts/bench.sh rss-full`: `seq 1 2000000` then read after 12 s, default scrollback of 3,500 lines |
 | Throughput | 8,412 ms for 200 MB, 23 MB/s, median of 3 (8,412 / 8,426 / 8,383) | `./scripts/bench.sh throughput`: `cat` of a 200 MB file until it returns |
-| Input-to-photon latency | parity met, and the frame reaches the display in 1.02 frames at p95: see "Input latency, measured" below | the app times itself to the handover, and reads `wp_presentation` for its own surface through a vendored `winit`; the absolute 180 Hz reading needs the owner's session |
+| Input-to-photon latency | met: key to `presented` p95 10.207 ms on the owner's 180 Hz display, which is 1.84 frames; parity also met: see "Input latency, measured" below | the app times itself to the handover, and reads `wp_presentation` for its own surface through a vendored `winit` |
 
 Two honest notes on the numbers above. The start figure is **process start to a usable shell**, not to the first frame: upstream has no frame timestamp we can read, so it is a lower bound. The first idle run measured 111,280 kB with a cold font cache; the three runs above came after it. A ratio against these numbers is only valid when both binaries are measured the same way.
 
@@ -172,12 +172,12 @@ Upstream's own log stamps whole milliseconds, so the latency run uses a build wi
 | Limit | Reading | Verdict |
 |---|---|---|
 | At most 1.00 of upstream | 0.345/0.363 = 0.95 at p50, 0.444/0.530 = 0.84 at p95 | met |
-| At most 2 frames | key to `presented` p50 9.854 ms, p95 16.969 ms on a 60 Hz rig, which is 0.59 and 1.02 frames | met in frames; the 11.11 ms figure at 180 Hz is not measured |
+| At most 2 frames (11.111 ms at 180 Hz) | key to `presented` p50 7.050 ms, p95 10.207 ms, max 10.557 ms on `DP-1` at 179.998 Hz; the compositor reports a 5,555,617 ns frame | met |
 
 Three limits on these numbers, all of them written down rather than smoothed over:
 
-- The display part is now measured: the app asks the compositor for `wp_presentation` feedback on its own surface, just before the commit, and records the `presented` timestamp on `CLOCK_MONOTONIC`. That needed one accessor in a vendored `winit`; `wgpu` reads no feedback itself. The run is on the private rig, whose virtual output is 60 Hz, so the frame count is what is scored and the 11.11 ms figure at 180 Hz is not.
-- The capture route stays unmeasured. A separate PipeWire consumer cannot attach to KWin's screencast node (probed 2026-12-12), the node offers `BGRA` and `BGRx` rather than `DMA_DRM`, so the earlier DMA-BUF claim in this file and in the driver's commit message was wrong, and the portal's `OpenPipeWireRemote` fd was requested but not consented to, so it is unproven.
+- The display part is measured: the app asks the compositor for `wp_presentation` feedback on its own surface, just before the commit, and records the `presented` timestamp on `CLOCK_MONOTONIC`. That needed one accessor in a vendored `winit`; `wgpu` reads no feedback itself. Two rigs are run: the private 60 Hz session for regression, and the owner's 180 Hz display for the budget. The 180 Hz number is the one the budget is scored on.
+- The capture route is no longer needed for the number, but it is now known to work: the portal's `OpenPipeWireRemote` returns an fd, no consent dialog appears on this machine, and the stream delivers `BGRA` frames of 2560x1440 in CPU memory (`docs/perf/input-latency-method.md`). A separate PipeWire consumer cannot attach to KWin's screencast node without that fd, and the node offers `BGRA` and `BGRx` rather than `DMA_DRM`, so the earlier DMA-BUF claim in this file was wrong.
 - The rig's output is 60 Hz, not the named 180 Hz, because a private session takes its output configuration from the host. The interval holds no wait for the display, so the 180 Hz frame is the right one to score it against, and it is the tighter limit.
 - Both binaries are compared at the point their own logs can report: ours before the submit, upstream at the end of `paint_impl` and before its commit.
 
@@ -201,7 +201,7 @@ Targets, all relative to the phase 1 baseline. They are targets until phase 8 me
 | Idle RSS | at most 0.70 of upstream |
 | Full-scrollback RSS | at most 0.70 of upstream |
 | Cold start | at most 1.00 of upstream |
-| Input-to-photon p95 | at most 1.00 of upstream at the same display rate, and at most 2 frames; measured on `2560x1440@180.00`, where 2 frames are 11.11 ms; the parity half is measured, the 2-frame half is measured in frames on a 60 Hz rig |
+| Input-to-photon p95 | at most 1.00 of upstream at the same display rate, and at most 2 frames; measured on `2560x1440@180.00`, where 2 frames are 11.111 ms; both halves measured (parity 0.95/0.84, key to presented 10.207 ms p95) |
 | Throughput | at least 1.00 of upstream |
 
 Rationale for the ratios: we remove the GUI layer and Lua, and keep the emulator, so memory and binary size should fall by construction, while input latency and throughput are set by the emulator and must not regress. A ratio we cannot meet is evidence that the UI replacement is heavier than the UI we removed, which is a design problem and not a marketing one.
@@ -214,6 +214,8 @@ Rationale for the ratios: we remove the GUI layer and Lua, and keep the emulator
 | All six metrics | `./scripts/bench.sh all` |
 | One metric | `./scripts/bench.sh one <start\|size\|rss-idle\|rss-full\|latency\|throughput>` |
 | Compare with the last recorded run | `./scripts/bench.sh compare` |
+| Input latency, private 60 Hz rig | `./scripts/latency.sh <log> ./target/release/trybit-terminal` |
+| Input latency, owner's display | `./scripts/latency-real.sh <log> ./target/release/trybit-terminal`, with the window clicked once |
 
 The scripts are `scripts/bench.sh` and `scripts/upstream.sh`. A metric that needs a window refuses to run unless `BENCH_ALLOW_WINDOW=1` is set, and a metric we cannot take prints the reason instead of a number.
 

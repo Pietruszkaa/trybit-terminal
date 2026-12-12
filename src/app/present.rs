@@ -29,6 +29,8 @@ use wayland_protocols::wp::presentation_time::client::wp_presentation_feedback::
 struct Seen {
     clock: Option<u32>,
     presented_ns: Option<u64>,
+    /// The compositor's own frame period for this surface, in nanoseconds.
+    refresh_ns: Option<u32>,
 }
 
 struct State {
@@ -82,9 +84,11 @@ impl Dispatch<WpPresentationFeedback, ()> for State {
             tv_sec_hi,
             tv_sec_lo,
             tv_nsec,
+            refresh,
             ..
         } = event
         {
+            state.seen.refresh_ns = Some(refresh);
             let seconds = (u64::from(tv_sec_hi) << 32) | u64::from(tv_sec_lo);
             state.seen.presented_ns = Some(seconds * 1_000_000_000 + u64::from(tv_nsec));
         }
@@ -137,6 +141,11 @@ impl Present {
         self.state.want = Some(feedback.id());
         self.outstanding = Some(feedback);
         let _ = self.conn.flush();
+    }
+
+    /// The frame period the compositor reports with its first answer.
+    pub fn refresh_ns(&self) -> Option<u32> {
+        self.state.seen.refresh_ns
     }
 
     /// The clock the compositor names, once it has said.

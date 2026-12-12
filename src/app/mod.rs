@@ -53,6 +53,8 @@ struct App {
     latency: Latency,
     /// Presentation feedback, present only when the latency probe is on.
     present: Option<Present>,
+    /// The compositor's frame period is logged once per run, not once per key.
+    refresh_logged: bool,
 }
 
 impl App {
@@ -78,6 +80,7 @@ impl App {
             shell: std::env::var("SHELL").unwrap_or_else(|_| "sh".to_string()),
             latency: Latency::from_env(),
             present: None,
+            refresh_logged: false,
         }
     }
 
@@ -307,6 +310,12 @@ impl App {
             .present
             .as_mut()
             .and_then(|present| present.wait(std::time::Duration::from_millis(20)));
+        if presented.is_some() && !self.refresh_logged {
+            if let Some(ns) = self.present.as_ref().and_then(Present::refresh_ns) {
+                eprintln!("latency: compositor frame period {ns} ns");
+                self.refresh_logged = true;
+            }
+        }
         match rendered {
             Ok(_) => self.latency.on_present(present_at, presented),
             Err(message) => eprintln!("{message}"),
@@ -362,6 +371,9 @@ impl ApplicationHandler<()> for App {
         // The measurement needs the window's own surface, so it is set up here.
         if self.latency.is_on() {
             use winit::platform::wayland::WindowExtWayland as _;
+            // A driver sends keys to the focused window, and a window launched from a
+            // background process is only marked as demanding attention. Ask for it.
+            window.focus_window();
             self.present = window.wayland_surface().and_then(Present::new);
             match &self.present {
                 Some(present) => eprintln!(
@@ -422,6 +434,13 @@ impl ApplicationHandler<()> for App {
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
         match event {
             WindowEvent::CloseRequested => event_loop.exit(),
+            WindowEvent::Focused(focused) => {
+                // The measuring driver sends no key until it sees this, and stops on
+                // `false`: the fake-input protocol types into whatever has the focus.
+                if self.latency.is_on() {
+                    eprintln!("latency: focus {focused}");
+                }
+            }
             WindowEvent::ModifiersChanged(modifiers) => self.mods = modifiers.state(),
             WindowEvent::Resized(size) => self.on_resized(size.width, size.height),
             WindowEvent::KeyboardInput { event, .. } => self.on_key(event_loop, &event),
