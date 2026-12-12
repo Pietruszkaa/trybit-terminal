@@ -176,7 +176,7 @@ Upstream's own log stamps whole milliseconds, so the latency run uses a build wi
 
 Three limits on these numbers, all of them written down rather than smoothed over:
 
-- The interval ends at the handover. The time from there to the display is up to one refresh and is not measured; the capture client in `input-latency-method.md` is not built, because our surface is `wgpu`'s and it reads no `wp_presentation` feedback, and because the compositor's buffers arrive as DMA-BUF and reading them needs a GPU import path.
+- The interval ends at the handover. The time from there to the display is up to one refresh and is not measured; the capture client in `input-latency-method.md` is not built. Our surface is `wgpu`'s and `wgpu` reads no `wp_presentation` feedback, and a separate PipeWire consumer could not attach to KWin's screencast node when probed on 2026-12-12. The node offers `BGRA` and `BGRx`, not `DMA_DRM`, so the earlier DMA-BUF claim in this file and in the driver's commit message was wrong and is corrected here.
 - The rig's output is 60 Hz, not the named 180 Hz, because a private session takes its output configuration from the host. The interval holds no wait for the display, so the 180 Hz frame is the right one to score it against, and it is the tighter limit.
 - Both binaries are compared at the point their own logs can report: ours before the submit, upstream at the end of `paint_impl` and before its commit.
 

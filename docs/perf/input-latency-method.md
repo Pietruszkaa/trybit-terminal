@@ -138,13 +138,71 @@ Against the two limits:
 So the parity limit is scored and met. The 2-frame limit is not scored, because nothing in this harness observes the display. The plan for that is the two clients in "Parts to write" above, and they are not built:
 
 - `wgpu` reads no `wp_presentation` feedback, so our own app cannot report when its frame was presented. Only the surface's owner receives that feedback, and `wgpu` owns our surface.
-- The capture client needs `zkde_screencast_unstable_v1` plus a PipeWire consumer for the compositor's buffers, which arrive as DMA-BUF; reading them needs a GPU import path. That is a project of its own, not a script.
+- The capture client needs `zkde_screencast_unstable_v1` plus a PipeWire consumer. What the compositor's stream offers was probed on 2026-12-12; see below. It is not the DMA-BUF path this note assumed.
 
 The numbers do say how much room there is: at 0.575 ms to the handover, one refresh of the named mode would still leave the whole path at 6.13 ms, 1.10 frames. That is an estimate from the handover, and an estimate is not a measurement.
 
 What the numbers say about the app: the pty echo comes back in about 130 µs, so most of the 0.345 ms is our own path, and the drawing is not the limit. The earlier 0.46 ms reading included the submit; the marker now stops before it, which is where upstream's stops.
 
 Two traps found while building the rig, both recorded in `findings.md`: `kwin_wayland --virtual` is a compositor in a window whose DBus output configuration is the host's, so `kscreen-doctor` from inside it edits the owner's displays; and a private session without its own `XDG_CONFIG_HOME` writes the owner's `kwinoutputconfig.json`.
+
+## What the screencast actually offers (probed 2026-12-12)
+
+A throwaway C probe asked the private session for an output stream with no portal and no consent dialog. It bound `zkde_screencast_unstable_v1` at version 1, bound the `wl_output`, called `stream_output` with the pointer mode `hidden`, and read the stream's `created` event:
+
+```
+bound: output + screencast
+asked; holding for 25 s
+node=257
+```
+
+The node is `media.class = Stream/Output/Video`, `media.name = kwin-screencast-Virtual-0`, `node.name = kwin_wayland`, owned by a KWin PipeWire client, with one port. Two `pw-cli enum-params 257 EnumFormat` answers describe what it will carry:
+
+- `mediaType video`, `mediaSubtype raw`, size as a range from 200x200 to 10000x10000, default 1280x720.
+- Video formats: **`BGRA` and `BGRx`**. `DMA_DRM` is not offered at all.
+
+So this note's earlier sentence that the frames arrive as DMA-BUF was **wrong**: it was never checked, and the format list says the opposite. BGRA and BGRx are formats carried in CPU-accessible memory, which would mean the pixel data can be read with a mapping rather than a GPU import.
+
+What is not settled is whether a separate process may attach at all. With the node alive, both `gst-launch-1.0 pipewiresrc path=257` and `pw-cat --record --target 257` failed: `stream error: target not found`, PipeWire error -32, and `pw-cat` said `no target node available`. The node and its port existed and were visible, so the refusal is an access rule, not a missing node: KWin appears to allow only the requesting client to link to it, which is what the portal is. The probe could not confirm how the buffers are actually carried, because it could not get a buffer.
+
+What that means for the capture route: the protocol needs no portal, the stream is available to a plain client, and the advertised formats are CPU-readable, so a capture client is plausible and probably does not need a GPU import path. The open question is the access rule, and it is the first thing to solve, before any pixel code.
+
+### Why a consumer gets `target not found` (2026-12-12)
+
+Probed while the node was alive, bound at version 6 so both identifiers were available:
+
+```
+serial=17845
+node=257
+```
+
+| Consumer | Command | Result |
+|---|---|---|
+| GStreamer, by node id | `gst-launch-1.0 pipewiresrc path=257` | `stream error: target not found` |
+| GStreamer, by serial | `gst-launch-1.0 pipewiresrc target-object=17845` | `stream error: target not found` |
+| `pw-cat`, by node id | `pw-cat --record --target 257` | `no target node available` |
+| Port list | `pw-link -o 257` | empty |
+| Registry, manager client | `pw-dump` | node 257 and its port are listed |
+
+The difference between the listed and the failing cases is who is asking. `pw-dump` connects with `remote.intention = manager` and sees the object; `gst` and `pw-cat` connect as ordinary clients, and to them the node cannot be targeted at all, by id or by serial. That is the shape of a **restricted object**: PipeWire lets a privileged viewer list it but keeps it out of an ordinary client's registry, so a stream that names it as its target fails with `-ENOENT`.
+
+Who is allowed, then? The portal. `org.freedesktop.portal.ScreenCast` is present on the session bus, and its documented way to consume a screencast is `OpenPipeWireRemote`, which returns a **file descriptor** of a PipeWire connection that carries the permission. `zkde_screencast_unstable_v1` has no such fd in any of its requests, which is consistent with the node being reachable only through the portal's connection.
+
+That was not tested, on purpose: the portal shows a consent dialog, and that dialog would appear in the owner's session. So the honest state is: a plain client cannot consume the stream by id or serial, the portal path is the documented one and needs consent, and we did not open it.
+
+What that means for a capture client: it would have to use the portal (a dialog per run) and connect with the fd the portal hands out. That is a different product decision, and it makes the capture route less attractive than this note assumed, not more.
+
+## The presentation patch, and why it lands on winit (2026-12-12)
+
+The plan was to patch `wgpu` so the app can read `wp_presentation` for the frame it commits. Reading the sources changed the target:
+
+- Our app does not own its `wl_surface` and cannot reach it. `winit 0.30.13`'s Wayland extension exposes exactly one window method, `xdg_toplevel() -> Option<NonNull<c_void>>`. There is no `wayland_surface()` and no display accessor (checked in `winit-0.30.13/src/platform/wayland.rs`). A presentation request has to be made on the surface object, on the connection that owns it, so the app cannot make it.
+- A `wgpu-hal` patch alone is not enough: the surface lives in `wgpu-core`'s public wrapper, so an API that reaches it would have to be threaded through `wgpu-hal`, then `wgpu-core`, then `wgpu`: three forks.
+- A `winit` patch is one crate and one method: `WaylandWindow` already holds the surface, so `wayland_surface() -> Option<NonNull<c_void>>` next to `xdg_toplevel()` exposes the pointer the app needs, on the connection that already owns it.
+
+So the shape of the work is: vendor `winit` with that method, and add a measurement-only module that creates a `wp_presentation` object on the same connection, asks for feedback on our surface just before the frame is committed, and reads the `presented` event with its clock and timestamp. `wp_fifo_manager_v1` (KWin offers it) already makes the commit wait for the right refresh, which is why our `present()` returns so quickly and why the display information has to come from feedback instead.
+
+This is not built. The 2-frame limit stays unscored until it is, and phase 4 stays open on that criterion.
 
 ## What stays unmeasured
 
