@@ -71,11 +71,10 @@ pub struct Atlas {
     /// Moves whenever the pixels change. The painter uploads the texture again when it
     /// differs from the generation it last uploaded.
     pub generation: u64,
-    /// The box each character sits in. The texture rectangle is worked out when it is
-    /// asked for, because the atlas grows and every rectangle would go stale.
-    slots: HashMap<(char, bool), u32>,
-    /// Which face drew each character, so a test can see the chain at work.
-    drawn_by: HashMap<(char, bool), usize>,
+    /// The box each character sits in and the face that drew it. The texture rectangle
+    /// is worked out when it is asked for, because the atlas grows and every rectangle
+    /// would go stale.
+    slots: HashMap<(char, bool), Slot>,
     /// Characters no face can draw, so the chain is not asked twice.
     missing: HashSet<(char, bool)>,
     /// A character whose face scan ran out of budget, and the face index to resume at.
@@ -94,7 +93,7 @@ impl Atlas {
     pub fn uv(&self, ch: char, italic: bool) -> Option<[f32; 4]> {
         self.slots
             .get(&(ch, italic))
-            .map(|slot| box_uv(*slot, self.width, self.height, self.box_w, self.box_h))
+            .map(|slot| box_uv(slot.index, self.width, self.height, self.box_w, self.box_h))
     }
 
     /// The centre of the solid white box, for backgrounds, underlines and the cursor.
@@ -112,7 +111,7 @@ impl Atlas {
 
     /// How many faces the chain may ask, the primary one included.
     pub fn face_count(&self) -> usize {
-        self.faces.candidates.len().min(MAX_FACES)
+        self.faces.face_count()
     }
 
     /// Which face in the chain has `ch`: 0 is the primary, above 0 is a fallback.
@@ -145,7 +144,7 @@ impl Atlas {
 
     /// Which face drew `ch`, once the atlas has it.
     pub fn drawn_by(&self, ch: char, italic: bool) -> Option<usize> {
-        self.drawn_by.get(&(ch, italic)).copied()
+        self.slots.get(&(ch, italic)).map(|slot| slot.face)
     }
 
     /// `family` is the configured name; an empty one, or one the system does not have,
@@ -196,7 +195,6 @@ impl Atlas {
             font_name: name,
             generation: 1,
             slots: HashMap::new(),
-            drawn_by: HashMap::new(),
             missing: HashSet::new(),
             scanning: None,
             pending: false,
@@ -225,8 +223,10 @@ impl Atlas {
 
         let mut queued = HashSet::new();
         let mut queue = std::collections::VecDeque::new();
+        let scanning = self.scanning.map(|(ch, italic, _)| (ch, italic));
         for key in cells {
-            if self.slots.contains_key(&key) || self.missing.contains(&key) {
+            if Some(key) == scanning || self.slots.contains_key(&key) || self.missing.contains(&key)
+            {
                 continue;
             }
             if queued.insert(key) {
@@ -259,45 +259,71 @@ impl Atlas {
         changed
     }
 
-    /// Looks for a face for one character, from `from` to the end of one scan chunk or
-    /// the end of the scan's time slice.
+    /// Looks for a face for one character, from face `from` onwards, within one slice.
     fn step(&mut self, ch: char, italic: bool, from: usize) -> Step {
-        let end = (from + SCAN_PER_CALL).min(self.faces.candidates.len().min(MAX_FACES));
         let deadline = Instant::now() + SCAN_TIME;
+        let total = self.faces.face_count();
         let mut start = from;
+
+        // The faces that answered before are asked first: a screen of one script is found
+        // there instead of walking the whole chain for each character.
+        if from == 0 {
+            match self.faces.recent_face(ch, deadline) {
+                Ok(Some(index)) => match self.draw(ch, italic, index) {
+                    Some(step) => return step,
+                    None => start = index + 1,
+                },
+                Ok(None) => {}
+                // The slice ran out inside the short list. It is asked again from the
+                // start next frame, so no face is passed over.
+                Err(()) => return Step::More(0),
+            }
+        }
+
+        let end = (start + SCAN_PER_CALL).min(total);
         loop {
-            match self.faces.first_between(ch, start, end, deadline) {
-                Ok(Some(index)) => {
-                    let id = self.faces.candidates[index];
-                    let glyph = self
-                        .faces
-                        .render(id, ch, self.font_size, italic, self.box_w);
-                    if let Some(glyph) = glyph {
-                        self.place(ch, italic, index, glyph);
-                        return Step::Drawn;
+            match self.faces.scan(ch, start, end, deadline) {
+                Ok(Some(index)) => match self.draw(ch, italic, index) {
+                    Some(step) => return step,
+                    None => {
+                        start = index + 1;
+                        if start >= end {
+                            break;
+                        }
                     }
-                    // A face can map a character to a glyph with no outline (a colour
-                    // emoji, for one), so the next face that has it is asked.
-                    start = index + 1;
-                    if start >= end {
-                        break;
-                    }
-                }
+                },
                 Ok(None) => break,
                 Err(next) => return Step::More(next),
             }
         }
-        if end < self.faces.candidates.len().min(MAX_FACES) {
+        if end < total {
             Step::More(end)
         } else {
             Step::Missing
         }
     }
 
-    /// Puts a rasterised glyph into the next free box and remembers where it is.
-    fn place(&mut self, ch: char, italic: bool, face: usize, glyph: Glyph) {
+    /// Draws one face's glyph for `ch`. `None` when the face has the character but cannot
+    /// draw it, because a glyph with no outline (a colour emoji, for one) is skipped and
+    /// the next face is asked.
+    fn draw(&mut self, ch: char, italic: bool, index: usize) -> Option<Step> {
+        let id = self.faces.id(index);
+        let glyph = self
+            .faces
+            .render(id, ch, self.font_size, italic, self.box_w)?;
+        if self.place(ch, italic, index, glyph) {
+            Some(Step::Drawn)
+        } else {
+            // The atlas is full, so nothing more can be drawn.
+            Some(Step::Missing)
+        }
+    }
+
+    /// Puts a rasterised glyph into the next free box and remembers where it is. False
+    /// when the atlas is full and the glyph did not fit.
+    fn place(&mut self, ch: char, italic: bool, face: usize, glyph: Glyph) -> bool {
         if self.glyphs >= MAX_GLYPHS {
-            return;
+            return false;
         }
         let slot = self.glyphs;
         let row = slot / COLUMNS;
@@ -322,10 +348,10 @@ impl Atlas {
             glyph.height,
             &glyph.data,
         );
-        self.slots.insert((ch, italic), slot);
-        self.drawn_by.insert((ch, italic), face);
+        self.slots.insert((ch, italic), Slot { index: slot, face });
         self.glyphs += 1;
         self.generation += 1;
+        true
     }
 
     /// Adds rows until the atlas holds `rows` rows, keeping what it has. The boxes do
@@ -342,6 +368,14 @@ impl Atlas {
         self.rows = rows;
         self.generation += 1;
     }
+}
+
+/// Where a character lives in the atlas, and which face drew it.
+struct Slot {
+    /// The box number, counted in boxes.
+    index: u32,
+    /// The face in the chain, so a test can see the chain at work.
+    face: usize,
 }
 
 /// A glyph as pixels, ready to blit. The rasteriser's image borrows its scaler, so the
@@ -426,6 +460,7 @@ impl Chain {
         let mut candidates = Vec::with_capacity(rest.len() + 1);
         candidates.push(primary);
         candidates.extend(rest);
+        candidates.truncate(MAX_FACES);
         Ok((
             Self {
                 db,
@@ -440,32 +475,45 @@ impl Chain {
         ))
     }
 
-    /// The index of the first face in `start..end` that has a glyph for `ch`.
+    /// How many faces the chain may ask.
+    fn face_count(&self) -> usize {
+        self.candidates.len()
+    }
+
+    /// The system id of the face at `index`.
+    fn id(&self, index: usize) -> fontdb::ID {
+        self.candidates[index]
+    }
+
+    /// A face that answered recently and has `ch`.
     ///
-    /// The faces that answered recently are asked first, whatever the chunk: they are
-    /// where a screen of the same script will be found again. The scan is exact: a face
-    /// the cache skips is still reached below.
+    /// A screen of one script is found in this short list, so the chain is not walked
+    /// again for each new character. `Err` means the time slice ran out before every
+    /// face in the list was asked, so the caller asks the list again from the start.
+    fn recent_face(&mut self, ch: char, deadline: Instant) -> Result<Option<usize>, ()> {
+        for index in self.recent.clone() {
+            if Instant::now() >= deadline {
+                return Err(());
+            }
+            if self.has(ch, index) {
+                self.remember(index);
+                return Ok(Some(index));
+            }
+        }
+        Ok(None)
+    }
+
+    /// The first face in `start..end` that has a glyph for `ch`.
     ///
-    /// The scan stops at `deadline` and says where to resume, so a step can cost a fixed
-    /// slice of time whatever the size of the fonts installed.
-    fn first_between(
+    /// `Err(next)` means the time slice ran out at face `next`: the caller resumes there,
+    /// so a scan costs a fixed slice of time whatever the size of the fonts installed.
+    fn scan(
         &mut self,
         ch: char,
         start: usize,
         end: usize,
         deadline: Instant,
     ) -> Result<Option<usize>, usize> {
-        if start == 0 {
-            for index in self.recent.clone() {
-                if Instant::now() >= deadline {
-                    return Err(index);
-                }
-                if self.has(ch, index) {
-                    self.remember(index);
-                    return Ok(Some(index));
-                }
-            }
-        }
         for index in start..end {
             if Instant::now() >= deadline {
                 return Err(index);
@@ -481,9 +529,20 @@ impl Chain {
     /// The first face with a glyph for `ch`, over the whole chain. The answer is exact,
     /// so a test can compare it with what the atlas drew.
     fn first_with(&mut self, ch: char) -> Option<usize> {
-        let end = self.candidates.len().min(MAX_FACES);
-        let deadline = Instant::now() + Duration::from_secs(10);
-        self.first_between(ch, 0, end, deadline).unwrap_or_default()
+        let end = self.face_count();
+        let mut start = 0;
+        // A slow scan is resumed until it finishes, because "no face has it" has to be
+        // the real answer. Each round gets a fresh slice and moves on at least one face,
+        // so a slow system cannot leave this loop without an answer.
+        while start < end {
+            let deadline = Instant::now() + Duration::from_secs(10);
+            match self.scan(ch, start, end, deadline) {
+                Ok(Some(index)) => return Some(index),
+                Ok(None) => return None,
+                Err(next) => start = next.max(start + 1),
+            }
+        }
+        None
     }
 
     /// Whether the face at `index` has a glyph for `ch`.

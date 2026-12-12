@@ -126,6 +126,12 @@ fn a_screen_of_new_characters_is_drawn_over_several_frames() {
         atlas.uv(chars[0], false).is_some(),
         "the first character is in"
     );
+    assert!(
+        atlas.glyphs() - before <= chars.len() as u32,
+        "a character takes one box, not one per frame it waited: {} boxes for {} characters",
+        atlas.glyphs() - before,
+        chars.len()
+    );
 }
 
 /// The data of a face is read once and kept, so a screen of new Chinese text does not read
