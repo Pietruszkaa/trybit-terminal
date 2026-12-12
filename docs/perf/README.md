@@ -42,7 +42,7 @@ Dropped frames during the throughput run are not counted yet: it needs a frame c
 2. Binary size. `strip`ped release binary, bytes, plus installed data directory size.
 3. Resident memory at idle. Shell prompt, no output, five minutes after start, `VmRSS` from `/proc/<pid>/status`.
 4. Resident memory with a full scrollback. After `seq 1 2000000`, once the scrollback limit is reached.
-5. Input-to-photon latency. A key press to the frame that shows its echo, p50 and p95 of at least 200 presses, using the same injector for both binaries.
+5. Input-to-photon latency. A key press to the frame that shows its echo, p50 and p95 of at least 200 presses, using the same injector for both binaries. How that gets measured, with the rigs and their costs, is in `input-latency-method.md`; nothing of it is built yet.
 6. Throughput. Time to consume a 200 MB high-volume output file (`cat` of a generated text file), reported as MB/s and as dropped-frame count during the run.
 
 ## Renderer spike, phase 3 (2026-12-11)
@@ -140,7 +140,7 @@ Display mode this budget is measured on: `2560x1440@180.00` on `DP-1`, VRR `Neve
 
 Why these two and not one: the ratio catches a regression against upstream, and the frame limit catches a design where the wait for the display is most of the time. A budget with only the ratio would pass a renderer that is slow in step with a slow upstream, and a budget with only milliseconds would be unreachable on some displays and loose on others.
 
-The measurement is unchanged: a key press to the frame that shows its echo, p50 and p95 of at least 200 presses, the same injector for both binaries. It is still not measured here, for the reason in the baseline table.
+The measurement is unchanged: a key press to the frame that shows its echo, p50 and p95 of at least 200 presses, the same injector for both binaries. It is still not measured here, for the reason in the baseline table, and the rig that would take it is planned in `input-latency-method.md`.
 
 ## Comparison rule
 

@@ -35,7 +35,7 @@ A desktop terminal that keeps WezTerm's emulation core and adds the parts that m
 | 3 | Fork, patch layer, or crate consumer | Crate consumer on a pinned rev, no fork. Emulator bugs are fixed in our tree and offered upstream (ADR 0001 and its 2026-12-11 revision) |
 | 4 | How much WezTerm Lua survives | None. TOML only. No compatibility layer, ever |
 | 5 | Tabby features in v1 | Profiles, sidebar, tabs/splits with restore, settings UI, themes, palette and switcher, keyring secrets (ADR 0002) |
-| 6 | Numbers behind "lightweight" | Ratios against the measured baseline: binary ≤ 0.60, idle RSS ≤ 0.70, start ≤ 1.00, input-to-photon p95 ≤ 16 ms, throughput ≥ 1.00 |
+| 6 | Numbers behind "lightweight" | Ratios against the measured baseline: binary ≤ 0.60, idle RSS ≤ 0.70, start ≤ 1.00, input-to-photon p95 ≤ 1.00 of upstream at the same display rate and ≤ 2 frames, throughput ≥ 1.00 |
 | 7 | GPU API | `wgpu`, provisional until the phase 3 spike; `glutin` + `glow` is the alternative |
 | 8 | Text stack | `swash` + `fontdb`; ligatures after v1 |
 | 9 | Repository location | the harness project folder `~/.config/freebuff-desktop/local-projects/d5677f10-0eba-4187-b9a4-b9c3937e3744`; the legacy tree stays untouched at `~/Projekty/TryBitTerminal` |
