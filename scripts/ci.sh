@@ -28,7 +28,8 @@ if [ -f Cargo.toml ]; then
   if command -v cargo-deny >/dev/null; then
     step "deny" cargo deny check
   else
-    printf '\n== deny\nskipped: cargo-deny is not installed\n'
+    printf '\n== deny\nFAILED: cargo-deny is not installed, install it with: cargo install cargo-deny --locked\n' >&2
+    failed=1
   fi
 else
   printf '\n== cargo\nskipped: no Cargo.toml yet (phase 1 has no package)\n'
