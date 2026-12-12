@@ -47,6 +47,8 @@ impl Renderer {
         window: Arc<Window>,
         backends: wgpu::Backends,
         background: Colour,
+        font_size: f32,
+        font_family: &str,
     ) -> Result<Self, String> {
         let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor {
             backends,
@@ -91,7 +93,7 @@ impl Renderer {
             view_formats: vec![],
         };
         surface.configure(&device, &config);
-        let painter = Painter::new(&device, &queue, format, background)?;
+        let painter = Painter::new(&device, &queue, format, background, font_size, font_family)?;
 
         Ok(Self {
             surface,
@@ -101,6 +103,11 @@ impl Renderer {
             painter,
             adapter_name: format!("{} ({:?})", info.name, info.backend),
         })
+    }
+
+    /// The clear colour of the next frame, after a theme change.
+    pub fn set_background(&mut self, background: Colour) {
+        self.painter.set_background(background);
     }
 
     pub fn adapter_name(&self) -> &str {

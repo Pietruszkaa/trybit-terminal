@@ -12,6 +12,7 @@ use std::thread::{self, JoinHandle};
 
 use crate::emulator::{Emulator, Geometry, Key, Mods, Policy};
 use crate::pty::{CellSize, Pty, WriteQueue};
+use crate::theme::Theme;
 
 /// How many chunks may wait for the event loop before the reader blocks.
 const QUEUE_CHUNKS: usize = 256;
@@ -121,6 +122,11 @@ impl Session {
 
     pub fn geometry(&self) -> Geometry {
         self.geometry
+    }
+
+    /// Takes the colours of `theme`; the pty and the screen are untouched.
+    pub fn set_theme(&mut self, theme: &Theme) {
+        self.emulator.set_theme(theme);
     }
 
     pub fn cells(&self) -> Vec<Vec<crate::emulator::Cell>> {

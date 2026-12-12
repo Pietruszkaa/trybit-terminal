@@ -5,8 +5,11 @@
 //! tabs and splits are tested without a window.
 
 pub mod app;
+pub mod colour;
+pub mod config;
 pub mod emulator;
 pub mod mux;
 pub mod pty;
 pub mod render;
 pub mod session;
+pub mod theme;

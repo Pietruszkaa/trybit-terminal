@@ -25,6 +25,9 @@ bytemuck = "1.25.2"
 fontdb = "0.24.0"
 # Phase 4: the pty. See docs/decisions/0006-local-sessions.md.
 portable-pty = "0.9.0"
+# Phase 5: the config and theme files. See docs/decisions/0007-config-and-theme.md.
+serde = { version = "1.0.228", features = ["derive"] }
+toml = "0.9.8"
 png = "0.18"
 pollster = "1.0.3"
 swash = "0.2.10"

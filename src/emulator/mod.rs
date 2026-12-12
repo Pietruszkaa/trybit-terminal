@@ -6,7 +6,8 @@
 
 use std::sync::Arc;
 
-use wezterm_term::color::ColorPalette;
+use crate::theme::Theme;
+use wezterm_term::color::{ColorPalette, RgbColor, SrgbaTuple};
 use wezterm_term::input::{KeyCode, KeyModifiers};
 use wezterm_term::{Intensity, Terminal, TerminalConfiguration, TerminalSize, Underline};
 
@@ -82,44 +83,18 @@ impl TerminalConfiguration for AdapterConfig {
     }
 }
 
-/// One colour, 8 bits per channel, sRGB.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Colour {
-    pub r: u8,
-    pub g: u8,
-    pub b: u8,
-}
+/// The program's colour type. The theme and the renderer use it; the adapter converts
+/// upstream colours to it at the edge.
+pub use crate::colour::Colour;
 
-impl Colour {
-    /// The colour as a clear value: 0.0 to 1.0 per channel, opaque.
-    pub fn rgba_f64(self) -> [f64; 4] {
-        [
-            self.r as f64 / 255.0,
-            self.g as f64 / 255.0,
-            self.b as f64 / 255.0,
-            1.0,
-        ]
+fn from_srgba(colour: (f32, f32, f32, f32)) -> Colour {
+    fn channel(value: f32) -> u8 {
+        (value.clamp(0.0, 1.0) * 255.0).round() as u8
     }
-
-    /// The colour as the renderer wants it: 0.0 to 1.0 per channel, opaque.
-    pub fn rgba(self) -> [f32; 4] {
-        [
-            self.r as f32 / 255.0,
-            self.g as f32 / 255.0,
-            self.b as f32 / 255.0,
-            1.0,
-        ]
-    }
-
-    fn from_srgba(colour: (f32, f32, f32, f32)) -> Self {
-        fn channel(value: f32) -> u8 {
-            (value.clamp(0.0, 1.0) * 255.0).round() as u8
-        }
-        Self {
-            r: channel(colour.0),
-            g: channel(colour.1),
-            b: channel(colour.2),
-        }
+    Colour {
+        r: channel(colour.0),
+        g: channel(colour.1),
+        b: channel(colour.2),
     }
 }
 
@@ -207,6 +182,29 @@ impl Mods {
     }
 }
 
+/// Upstream's palette, filled from a theme. The 16 ANSI entries and the five scalar
+/// colours come from the file; the 216-colour cube and the greys keep upstream's.
+fn palette_from(theme: &Theme) -> ColorPalette {
+    let mut palette = ColorPalette::default();
+    for (index, colour) in theme.ansi.iter().enumerate() {
+        palette.colors.0[index] = RgbColor::new_8bpc(colour.r, colour.g, colour.b).into();
+    }
+    let rgb = |colour: Colour| RgbColor::new_8bpc(colour.r, colour.g, colour.b);
+    palette.foreground = rgb(theme.terminal.foreground).into();
+    palette.background = rgb(theme.terminal.background).into();
+    palette.cursor_bg = rgb(theme.terminal.cursor).into();
+    palette.cursor_border = rgb(theme.terminal.cursor).into();
+    palette.cursor_fg = rgb(theme.terminal.background).into();
+    palette.selection_bg = SrgbaTuple(
+        f32::from(theme.terminal.selection.r) / 255.0,
+        f32::from(theme.terminal.selection.g) / 255.0,
+        f32::from(theme.terminal.selection.b) / 255.0,
+        crate::theme::SELECTION_ALPHA,
+    );
+    palette.selection_fg = SrgbaTuple(0.0, 0.0, 0.0, 0.0);
+    palette
+}
+
 /// One terminal: the emulator, fed bytes, read back as text and as cells.
 pub struct Emulator {
     term: Terminal,
@@ -280,11 +278,17 @@ impl Emulator {
         Some((cursor.x, cursor.y.max(0) as usize))
     }
 
+    /// Takes the colours from `theme`: the ANSI 16, the default pair, the cursor and
+    /// the selection. The emulator keeps its own copy, so a theme change is one call.
+    pub fn set_theme(&mut self, theme: &Theme) {
+        self.palette = palette_from(theme);
+    }
+
     /// The default foreground and background, before any attribute applies.
     pub fn default_colours(&self) -> (Colour, Colour) {
         (
-            Colour::from_srgba(self.palette.foreground.into()),
-            Colour::from_srgba(self.palette.background.into()),
+            from_srgba(self.palette.foreground.into()),
+            from_srgba(self.palette.background.into()),
         )
     }
 
@@ -317,10 +321,8 @@ impl Emulator {
                         continue;
                     }
                     let attrs = cell.attrs();
-                    let mut fg =
-                        Colour::from_srgba(self.palette.resolve_fg(attrs.foreground()).into());
-                    let mut bg =
-                        Colour::from_srgba(self.palette.resolve_bg(attrs.background()).into());
+                    let mut fg = from_srgba(self.palette.resolve_fg(attrs.foreground()).into());
+                    let mut bg = from_srgba(self.palette.resolve_bg(attrs.background()).into());
                     if attrs.reverse() {
                         std::mem::swap(&mut fg, &mut bg);
                     }

@@ -1,0 +1,128 @@
+//! The config file: the defaults it writes, what it accepts, and what it refuses.
+
+use std::path::{Path, PathBuf};
+
+use trybit_terminal::config::{Config, DEFAULT_TOML};
+
+fn temp_dir(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("trybit-config-{name}-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("a temp directory");
+    dir
+}
+
+fn parse(text: &str) -> Result<Config, String> {
+    Config::parse(text, Path::new("."))
+}
+
+#[test]
+fn the_written_default_file_is_the_defaults() {
+    let config = parse(DEFAULT_TOML).expect("the committed default file must parse");
+    let defaults = Config::default();
+    assert_eq!(config.theme_name, defaults.theme_name);
+    assert_eq!(config.theme.name, defaults.theme.name);
+    assert_eq!(config.font_family, defaults.font_family);
+    assert_eq!(config.font_size, defaults.font_size);
+    assert_eq!(config.scrollback, defaults.scrollback);
+    assert_eq!(config.tab_bar, defaults.tab_bar);
+}
+
+#[test]
+fn a_partial_file_keeps_the_defaults_for_the_rest() {
+    let config = parse("font_size = 13.0\n").expect("a partial file is valid");
+    assert_eq!(config.font_size, 13.0);
+    assert_eq!(config.theme_name, "trybit-dark");
+    assert!(config.tab_bar);
+    assert_eq!(config.scrollback, 3500);
+}
+
+#[test]
+fn a_file_can_choose_the_second_builtin_theme() {
+    let config = parse("theme = \"classic-dark\"\n").expect("a built-in name works");
+    assert_eq!(config.theme.name, "Classic dark");
+}
+
+#[test]
+fn an_unknown_key_is_refused_and_names_itself() {
+    let err = parse("colour = 1\n").unwrap_err();
+    assert!(err.contains("colour"), "the error names the key: {err}");
+}
+
+#[test]
+fn a_broken_file_is_refused_without_panicking() {
+    assert!(parse("theme = \n").is_err());
+    assert!(parse("theme = 3\n").is_err());
+}
+
+#[test]
+fn a_value_out_of_range_is_refused() {
+    let err = parse("font_size = 200.0\n").unwrap_err();
+    assert!(err.contains("font_size"), "{err}");
+    assert!(parse("scrollback = 1000001\n").is_err());
+    assert!(parse("font_size = 6.0\n").is_ok());
+}
+
+#[test]
+fn an_unknown_theme_lists_the_names_it_knows() {
+    let err = parse("theme = \"nope\"\n").unwrap_err();
+    assert!(
+        err.contains("trybit-dark") && err.contains("classic-dark"),
+        "{err}"
+    );
+}
+
+#[test]
+fn a_theme_file_beside_the_config_is_loaded() {
+    let dir = temp_dir("theme-file");
+    std::fs::write(dir.join("mine.toml"), trybit_terminal::theme::BUILTINS[0].1).expect("write");
+    let config = Config::parse("theme = \"mine.toml\"\n", &dir).expect("a theme path loads");
+    assert_eq!(config.theme.name, "TryBit dark");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn the_first_run_writes_the_default_file() {
+    let dir = temp_dir("first-run");
+    let path = dir.join("nested/config.toml");
+    let (config, message) = Config::load_or_first_run(&path);
+    assert_eq!(config.theme_name, "trybit-dark");
+    let message = message.expect("the first run says what it did");
+    assert!(message.contains("wrote"), "{message}");
+    assert_eq!(
+        std::fs::read_to_string(&path).expect("the file"),
+        DEFAULT_TOML
+    );
+    // And the file it wrote reads back as the same settings.
+    let again = Config::load(&path).expect("the written file parses");
+    assert_eq!(again.theme_name, config.theme_name);
+    assert_eq!(again.tab_bar, config.tab_bar);
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn a_broken_file_keeps_the_defaults_and_says_why() {
+    let dir = temp_dir("broken");
+    let path = dir.join("config.toml");
+    std::fs::write(&path, "theme = \n").expect("write");
+    let (config, message) = Config::load_or_first_run(&path);
+    assert_eq!(config.theme_name, "trybit-dark", "the defaults stay");
+    let message = message.expect("the failure is reported");
+    assert!(message.contains("config.toml"), "{message}");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn the_watch_list_holds_the_config_and_a_theme_file() {
+    let dir = temp_dir("watch");
+    let path = dir.join("config.toml");
+    let builtin = Config::default();
+    assert_eq!(
+        trybit_terminal::config::watch_paths(&path, &builtin),
+        vec![path.clone()]
+    );
+    std::fs::write(dir.join("mine.toml"), trybit_terminal::theme::BUILTINS[0].1).expect("write");
+    let custom = Config::parse("theme = \"mine.toml\"\n", &dir).expect("theme");
+    let paths = trybit_terminal::config::watch_paths(&path, &custom);
+    assert_eq!(paths.len(), 2);
+    assert_eq!(paths[1], dir.join("mine.toml"));
+    std::fs::remove_dir_all(&dir).ok();
+}

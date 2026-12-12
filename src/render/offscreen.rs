@@ -51,7 +51,7 @@ impl Offscreen {
         .map_err(|err| format!("no usable device for offscreen rendering: {err}"))?;
 
         let format = wgpu::TextureFormat::Rgba8UnormSrgb;
-        let painter = Painter::new(&device, &queue, format, background)?;
+        let painter = Painter::new(&device, &queue, format, background, 15.0, "")?;
         let (cell_w, cell_h) = painter.cell_size();
         let width = cols * cell_w;
         let height = rows * cell_h;

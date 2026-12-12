@@ -1,0 +1,158 @@
+//! The configuration file: one TOML file in `~/.config/trybit/terminal/`.
+//!
+//! Every default is a key in `assets/config.toml`, which is written on first run, so a
+//! user can read and change every choice the app makes. A file that does not parse is
+//! reported and the last good values stay in force; it never stops the terminal.
+
+pub mod watch;
+
+use std::path::{Path, PathBuf};
+
+use serde::Deserialize;
+
+use crate::theme::Theme;
+
+/// The file written on first run. It is the same defaults `Config::default()` gives.
+pub const DEFAULT_TOML: &str = include_str!("../../assets/config.toml");
+
+/// The smallest and largest font size the config accepts, in pixels.
+pub const FONT_SIZE: std::ops::RangeInclusive<f32> = 6.0..=48.0;
+/// The largest scrollback the config accepts, in lines.
+pub const SCROLLBACK: std::ops::RangeInclusive<usize> = 0..=1_000_000;
+
+/// The settings the window runs on.
+#[derive(Debug, Clone)]
+pub struct Config {
+    /// The theme named in the file, and the theme it resolved to.
+    pub theme_name: String,
+    pub theme: Theme,
+    pub font_family: String,
+    pub font_size: f32,
+    pub scrollback: usize,
+    /// One off switch for the tab bar; false gives the panes the whole window.
+    pub tab_bar: bool,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            theme_name: "trybit-dark".to_string(),
+            theme: Theme::default(),
+            font_family: "Adwaita Mono".to_string(),
+            font_size: 15.0,
+            scrollback: 3500,
+            tab_bar: true,
+        }
+    }
+}
+
+impl Config {
+    /// The file this program reads: `TRYBIT_TERMINAL_CONFIG` if set, else the
+    /// application config directory. `None` when neither can be worked out.
+    pub fn path() -> Option<PathBuf> {
+        if let Some(path) = std::env::var_os("TRYBIT_TERMINAL_CONFIG") {
+            return Some(PathBuf::from(path));
+        }
+        let base = std::env::var_os("XDG_CONFIG_HOME")
+            .map(PathBuf::from)
+            .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))?;
+        Some(base.join("trybit/terminal/config.toml"))
+    }
+
+    /// Loads `path`. A missing file, a broken file or a value out of range is an
+    /// error with a reason; the caller decides whether to fall back.
+    pub fn load(path: &Path) -> Result<Self, String> {
+        let text = std::fs::read_to_string(path)
+            .map_err(|err| format!("cannot read {}: {err}", path.display()))?;
+        let dir = path.parent().unwrap_or_else(|| Path::new("."));
+        Self::parse(&text, dir).map_err(|err| format!("{}: {err}", path.display()))
+    }
+
+    /// Parses the file. `dir` is where a theme path resolves from.
+    pub fn parse(text: &str, dir: &Path) -> Result<Self, String> {
+        let raw: RawConfig =
+            toml::from_str(text).map_err(|err| format!("cannot read it: {err}"))?;
+        let defaults = Config::default();
+        let theme_name = raw.theme.unwrap_or(defaults.theme_name);
+        let theme = Theme::load(&theme_name, dir)
+            .map_err(|err| format!("{err}; known names: {}", Theme::names().join(", ")))?;
+        let font_size = raw.font_size.unwrap_or(defaults.font_size);
+        if !FONT_SIZE.contains(&font_size) {
+            return Err(format!(
+                "font_size {font_size} is outside {} to {}",
+                FONT_SIZE.start(),
+                FONT_SIZE.end()
+            ));
+        }
+        let scrollback = raw.scrollback.unwrap_or(defaults.scrollback);
+        if !SCROLLBACK.contains(&scrollback) {
+            return Err(format!(
+                "scrollback {scrollback} is outside {} to {}",
+                SCROLLBACK.start(),
+                SCROLLBACK.end()
+            ));
+        }
+        Ok(Self {
+            theme_name,
+            theme,
+            font_family: raw.font_family.unwrap_or(defaults.font_family),
+            font_size,
+            scrollback,
+            tab_bar: raw.ui.tab_bar.unwrap_or(defaults.tab_bar),
+        })
+    }
+
+    /// What the app starts with: the file if it is there and good, a written default
+    /// on first run, and the defaults with a message otherwise.
+    pub fn load_or_first_run(path: &Path) -> (Self, Option<String>) {
+        match Self::load(path) {
+            Ok(config) => (config, None),
+            Err(err) if !path.exists() => match Self::write_default(path) {
+                Ok(()) => (
+                    Config::default(),
+                    Some(format!("no config yet, wrote {}", path.display())),
+                ),
+                Err(write) => (Config::default(), Some(format!("{err}; and {write}"))),
+            },
+            Err(err) => (Config::default(), Some(err)),
+        }
+    }
+
+    /// Writes `assets/config.toml` to `path`, creating the directory.
+    pub fn write_default(path: &Path) -> Result<(), String> {
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir)
+                .map_err(|err| format!("cannot create {}: {err}", dir.display()))?;
+        }
+        std::fs::write(path, DEFAULT_TOML)
+            .map_err(|err| format!("cannot write {}: {err}", path.display()))
+    }
+}
+
+/// The files to watch for a live reload: the config, and the theme file when the
+/// theme is a path rather than a built-in name.
+pub fn watch_paths(path: &Path, config: &Config) -> Vec<PathBuf> {
+    let mut paths = vec![path.to_path_buf()];
+    if !Theme::names().contains(&config.theme_name.as_str()) {
+        let dir = path.parent().unwrap_or_else(|| Path::new("."));
+        paths.push(dir.join(&config.theme_name));
+    }
+    paths
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawConfig {
+    theme: Option<String>,
+    font_family: Option<String>,
+    font_size: Option<f32>,
+    scrollback: Option<usize>,
+    #[serde(default)]
+    ui: RawUi,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+struct RawUi {
+    tab_bar: Option<bool>,
+}

@@ -9,6 +9,8 @@ pub mod latency;
 pub mod present;
 
 use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 
 use winit::application::ApplicationHandler;
@@ -17,7 +19,8 @@ use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy}
 use winit::keyboard::{Key as WinitKey, ModifiersState, NamedKey};
 use winit::window::{Window, WindowId};
 
-use crate::emulator::{Cell, Colour, Geometry, Key, Mods};
+use crate::config::{self, Config};
+use crate::emulator::{Cell, Geometry, Key, Mods};
 use crate::mux::{Axis, Close, Direction, Mux, PaneId, Rect};
 use crate::pty::CellSize;
 use crate::render::Renderer;
@@ -26,10 +29,17 @@ use compose::{compose, pane_area, PaneView};
 use latency::Latency;
 use present::Present;
 
+/// Why the event loop was woken: a pane has output, or the config file changed.
+enum Wake {
+    Output,
+    Config,
+}
+
 /// Starts the window and runs until it closes.
 pub fn run() -> Result<(), String> {
-    let event_loop =
-        EventLoop::<()>::new().map_err(|err| format!("cannot start the event loop: {err}"))?;
+    let event_loop = EventLoop::<Wake>::with_user_event()
+        .build()
+        .map_err(|err| format!("cannot start the event loop: {err}"))?;
     event_loop.set_control_flow(ControlFlow::Wait);
     let proxy = event_loop.create_proxy();
     let mut app = App::new(proxy);
@@ -39,7 +49,11 @@ pub fn run() -> Result<(), String> {
 }
 
 struct App {
-    proxy: EventLoopProxy<()>,
+    proxy: EventLoopProxy<Wake>,
+    config: Config,
+    config_path: Option<PathBuf>,
+    /// Kept alive for the life of the app; setting it stops the watcher.
+    _watch: Option<Arc<AtomicBool>>,
     window: Option<Arc<Window>>,
     renderer: Option<Renderer>,
     mux: Option<Mux>,
@@ -47,8 +61,6 @@ struct App {
     cell: CellSize,
     grid: (u16, u16),
     mods: ModifiersState,
-    background: Colour,
-    foreground: Colour,
     shell: String,
     latency: Latency,
     /// Presentation feedback, present only when the latency probe is on.
@@ -56,9 +68,30 @@ struct App {
 }
 
 impl App {
-    fn new(proxy: EventLoopProxy<()>) -> Self {
+    fn new(proxy: EventLoopProxy<Wake>) -> Self {
+        let config_path = Config::path();
+        let (config, message) = match &config_path {
+            Some(path) => Config::load_or_first_run(path),
+            None => (
+                Config::default(),
+                Some("no config directory: using the defaults".to_string()),
+            ),
+        };
+        if let Some(message) = message {
+            eprintln!("config: {message}");
+        }
+        let watch = config_path.as_ref().map(|path| {
+            let proxy = proxy.clone();
+            let paths = config::watch_paths(path, &config);
+            config::watch::spawn(paths, config::watch::POLL, move || {
+                let _ = proxy.send_event(Wake::Config);
+            })
+        });
         Self {
             proxy,
+            config,
+            config_path,
+            _watch: watch,
             window: None,
             renderer: None,
             mux: None,
@@ -69,12 +102,6 @@ impl App {
             },
             grid: (80, 24),
             mods: ModifiersState::empty(),
-            background: Colour { r: 0, g: 0, b: 0 },
-            foreground: Colour {
-                r: 255,
-                g: 255,
-                b: 255,
-            },
             shell: std::env::var("SHELL").unwrap_or_else(|_| "sh".to_string()),
             latency: Latency::from_env(),
             present: None,
@@ -82,7 +109,7 @@ impl App {
     }
 
     fn pane_area(&self) -> Rect {
-        pane_area(self.grid)
+        pane_area(self.grid, self.config.tab_bar)
     }
 
     fn geometry(&self, rect: Rect) -> Geometry {
@@ -97,15 +124,16 @@ impl App {
     /// Starts a session for `pane` at `rect`.
     fn start_session(&mut self, pane: PaneId, rect: Rect) -> Result<(), String> {
         let proxy = self.proxy.clone();
-        let session = Session::spawn(
+        let mut session = Session::spawn(
             &self.shell,
             &[],
             self.geometry(rect),
             self.cell,
             move || {
-                let _ = proxy.send_event(());
+                let _ = proxy.send_event(Wake::Output);
             },
         )?;
+        session.set_theme(&self.config.theme);
         self.sessions.insert(pane, session);
         Ok(())
     }
@@ -175,18 +203,49 @@ impl App {
         }
     }
 
+    /// Reads the config and the theme again. A file that does not parse leaves the
+    /// last good settings in force; the window never stops for a typo.
+    fn reload(&mut self) {
+        let Some(path) = self.config_path.clone() else {
+            return;
+        };
+        match Config::load(&path) {
+            Ok(config) => {
+                eprintln!("config: reloaded {}", path.display());
+                self.config = config;
+                if let Some(renderer) = self.renderer.as_mut() {
+                    renderer.set_background(self.config.theme.ui.bg);
+                }
+                for session in self.sessions.values_mut() {
+                    session.set_theme(&self.config.theme);
+                }
+                self.relayout();
+                self.redraw();
+            }
+            Err(message) => {
+                eprintln!("config: {message}; keeping the last good settings");
+            }
+        }
+    }
+
     /// Builds the cell grid the window draws.
     fn compose(&self) -> Vec<Vec<Cell>> {
         let Some(mux) = &self.mux else {
             return Vec::new();
         };
-        compose(mux, self.grid, (self.foreground, self.background), |pane| {
-            self.sessions.get(&pane).map(|session| PaneView {
-                cells: session.cells(),
-                cursor: session.cursor_cell(),
-                title: session.title(),
-            })
-        })
+        compose(
+            mux,
+            self.grid,
+            &self.config.theme,
+            self.config.tab_bar,
+            |pane| {
+                self.sessions.get(&pane).map(|session| PaneView {
+                    cells: session.cells(),
+                    cursor: session.cursor_cell(),
+                    title: session.title(),
+                })
+            },
+        )
     }
 
     /// Sends a key to the focused pane, or runs a shortcut.
@@ -327,7 +386,7 @@ impl Drop for App {
     }
 }
 
-impl ApplicationHandler<()> for App {
+impl ApplicationHandler<Wake> for App {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         let attributes = Window::default_attributes()
             .with_title("TryBit Terminal")
@@ -340,7 +399,13 @@ impl ApplicationHandler<()> for App {
                 return;
             }
         };
-        let renderer = match Renderer::new(window.clone(), wgpu::Backends::all(), self.background) {
+        let renderer = match Renderer::new(
+            window.clone(),
+            wgpu::Backends::all(),
+            self.config.theme.ui.bg,
+            self.config.font_size,
+            &self.config.font_family,
+        ) {
             Ok(renderer) => renderer,
             Err(message) => {
                 eprintln!("{message}");
@@ -388,7 +453,11 @@ impl ApplicationHandler<()> for App {
         self.redraw();
     }
 
-    fn user_event(&mut self, event_loop: &ActiveEventLoop, _event: ()) {
+    fn user_event(&mut self, event_loop: &ActiveEventLoop, event: Wake) {
+        if let Wake::Config = event {
+            self.reload();
+            return;
+        }
         let mut changed = false;
         for session in self.sessions.values_mut() {
             changed |= session.poll();

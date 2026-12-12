@@ -1,0 +1,18 @@
+# TryBit Terminal. Every default is written here, so this file reproduces the window
+# exactly; change a value and it changes the next frame.
+#
+# The look is one line. Swap the theme and the whole window follows, without a restart:
+#   theme = "classic-dark"
+theme = "trybit-dark"
+
+# The font the grid is drawn with, and its size in pixels. A name the system does not
+# have falls back to its monospace face.
+font_family = "Adwaita Mono"
+font_size = 15.0
+
+# Lines kept above the screen.
+scrollback = 3500
+
+[ui]
+# The tab bar. false gives the panes the whole window.
+tab_bar = true

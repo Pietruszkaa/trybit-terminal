@@ -4,8 +4,9 @@
 //! the cells the window draws. No window, no pty, so the layout can be tested and
 //! rendered to a picture without a display.
 
-use crate::emulator::{Cell, Colour};
+use crate::emulator::Cell;
 use crate::mux::{Mux, PaneId, Rect};
+use crate::theme::Theme;
 
 /// The rows the tab bar takes at the top of the window.
 pub const TAB_BAR_ROWS: u16 = 1;
@@ -22,15 +23,15 @@ pub struct PaneView {
 pub fn compose(
     mux: &Mux,
     grid: (u16, u16),
-    colours: (Colour, Colour),
+    theme: &Theme,
+    tab_bar: bool,
     view: impl Fn(PaneId) -> Option<PaneView>,
 ) -> Vec<Vec<Cell>> {
-    let (foreground, background) = colours;
     let (cols, rows) = grid;
     let blank = Cell {
         ch: ' ',
-        fg: foreground,
-        bg: background,
+        fg: theme.terminal.foreground,
+        bg: theme.terminal.background,
         bold: false,
         italic: false,
         underline: false,
@@ -39,9 +40,11 @@ pub fn compose(
     if cols == 0 || rows == 0 {
         return screen;
     }
-    paint_tab_bar(&mut screen, mux, colours, &view);
+    if tab_bar {
+        paint_tab_bar(&mut screen, mux, theme, &view);
+    }
 
-    let area = pane_area(grid);
+    let area = pane_area(grid, tab_bar);
     let rects = mux.active_tab().rects(area);
     let mut covered = vec![vec![false; cols as usize]; rows as usize];
     let mut focused_cursor = None;
@@ -65,7 +68,7 @@ pub fn compose(
             }
         }
     }
-    paint_dividers(&mut screen, &covered, area, colours);
+    paint_dividers(&mut screen, &covered, area, theme);
     if let Some((x, y)) = focused_cursor {
         if let Some((_, rect)) = rects.iter().find(|(pane, _)| *pane == mux.focused()) {
             if x < rect.width as usize && y < rect.height as usize {
@@ -78,17 +81,22 @@ pub fn compose(
 }
 
 /// The cells the panes may use: everything below the tab bar.
-pub fn pane_area(grid: (u16, u16)) -> Rect {
-    Rect::new(0, TAB_BAR_ROWS, grid.0, grid.1.saturating_sub(TAB_BAR_ROWS))
+pub fn pane_area(grid: (u16, u16), tab_bar: bool) -> Rect {
+    let top = if tab_bar { TAB_BAR_ROWS } else { 0 };
+    Rect::new(0, top, grid.0, grid.1.saturating_sub(top))
 }
 
 fn paint_tab_bar(
     screen: &mut [Vec<Cell>],
     mux: &Mux,
-    colours: (Colour, Colour),
+    theme: &Theme,
     view: &impl Fn(PaneId) -> Option<PaneView>,
 ) {
-    let (foreground, background) = colours;
+    // The bar is a surface, not a strip of terminal: fill the row before the labels.
+    for cell in screen[0].iter_mut() {
+        cell.fg = theme.ui.text_muted;
+        cell.bg = theme.ui.surface;
+    }
     let mut x = 0usize;
     for (index, tab) in mux.tabs().iter().enumerate() {
         let title = view(tab.focus)
@@ -102,9 +110,9 @@ fn paint_tab_bar(
                 return;
             }
             let (fg, bg) = if active {
-                (background, foreground)
+                (theme.ui.accent_contrast, theme.ui.accent)
             } else {
-                (foreground, background)
+                (theme.ui.text_muted, theme.ui.surface)
             };
             screen[0][x] = Cell {
                 ch,
@@ -120,13 +128,8 @@ fn paint_tab_bar(
 }
 
 /// Paints the cells between panes, so a split is visible.
-fn paint_dividers(
-    screen: &mut [Vec<Cell>],
-    covered: &[Vec<bool>],
-    area: Rect,
-    colours: (Colour, Colour),
-) {
-    let divider = mix(colours.0, colours.1);
+fn paint_dividers(screen: &mut [Vec<Cell>], covered: &[Vec<bool>], area: Rect, theme: &Theme) {
+    let divider = theme.ui.border;
     for row in area.y as usize..(area.y + area.height) as usize {
         for col in area.x as usize..(area.x + area.width) as usize {
             if covered[row][col] {
@@ -141,15 +144,5 @@ fn paint_dividers(
                 underline: false,
             };
         }
-    }
-}
-
-/// The colour halfway between two colours, for dividers.
-fn mix(a: Colour, b: Colour) -> Colour {
-    let half = |x: u8, y: u8| ((u16::from(x) + u16::from(y)) / 2) as u8;
-    Colour {
-        r: half(a.r, b.r),
-        g: half(a.g, b.g),
-        b: half(a.b, b.b),
     }
 }

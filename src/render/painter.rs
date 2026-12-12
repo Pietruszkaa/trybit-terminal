@@ -75,8 +75,10 @@ impl Painter {
         queue: &wgpu::Queue,
         format: wgpu::TextureFormat,
         background: Colour,
+        font_size: f32,
+        font_family: &str,
     ) -> Result<Self, String> {
-        let atlas = Atlas::build(15.0)?;
+        let atlas = Atlas::build(font_size, font_family)?;
         let texture = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("glyph-atlas"),
             size: wgpu::Extent3d {
@@ -258,6 +260,11 @@ impl Painter {
 
     pub fn quads(&self) -> u32 {
         self.quads
+    }
+
+    /// Draws the grid on a new background from the next frame.
+    pub fn set_background(&mut self, background: Colour) {
+        self.background = background;
     }
 
     pub fn background(&self) -> Colour {

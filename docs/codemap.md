@@ -13,6 +13,10 @@ knows nothing about sessions or layout.
 | `src/app/compose.rs` | The tab bar and the panes as one cell grid. | `emulator`, `mux` | `docs/modules/app.md` |
 | `src/app/latency.rs` | The input-latency probe, off unless a variable names a file. | nothing | `docs/modules/app.md` |
 | `src/app/present.rs` | `wp_presentation` feedback for our own surface, only while the probe is on. | `wayland-client`, `wayland-protocols` | `docs/modules/app.md` |
+| `src/colour.rs` | The program's only colour type: hex, blends. | nothing | `docs/modules/config-and-theme.md` |
+| `src/config/mod.rs` | The TOML config: defaults, validation, first-run file. | `theme`, `serde`, `toml` | `docs/modules/config-and-theme.md` |
+| `src/config/watch.rs` | Wakes the app when the config or theme file changes. | nothing | `docs/modules/config-and-theme.md` |
+| `src/theme/mod.rs` | The colour tokens, the built-in themes, the ANSI table. | `colour`, `serde`, `toml` | `docs/modules/config-and-theme.md` |
 | `src/emulator/mod.rs` | The only place that names a `wezterm-term` type. | upstream | `docs/modules/emulator.md` |
 | `src/session/mod.rs` | One pane's terminal: pty, emulator and the reader thread. | `emulator`, `pty` | `docs/modules/session.md` |
 | `src/pty/mod.rs` | Spawning, resizing, reading and writing a child on `portable-pty`. | `portable-pty` | `docs/modules/session.md` |
@@ -40,3 +44,7 @@ knows nothing about sessions or layout.
 - "Why is the layout wrong?" → `src/mux/mod.rs` (`rects`, `divide`).
 - "Why does a pixel look wrong?" → `src/render/painter.rs`, then `src/render/atlas.rs`.
 - "What is the performance claim?" → `docs/perf/README.md`.
+- "Where does a colour come from?" → `assets/themes/*.toml`, then `src/theme/mod.rs`;
+  a literal in the code is a test failure.
+- "Why does the window not match my config?" → `src/config/mod.rs` (`load`), then the
+  `config:` lines on stderr.

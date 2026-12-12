@@ -52,11 +52,18 @@ impl Atlas {
             .copied()
     }
 
-    pub fn build(font_size: f32) -> Result<Self, String> {
+    /// `family` is the configured name; an empty one, or one the system does not
+    /// have, falls back to the generic monospace face.
+    pub fn build(font_size: f32, family: &str) -> Result<Self, String> {
         let mut db = fontdb::Database::new();
         db.load_system_fonts();
+        let families: &[fontdb::Family] = if family.trim().is_empty() {
+            &[fontdb::Family::Monospace]
+        } else {
+            &[fontdb::Family::Name(family), fontdb::Family::Monospace]
+        };
         let query = fontdb::Query {
-            families: &[fontdb::Family::Monospace],
+            families,
             weight: fontdb::Weight::NORMAL,
             stretch: fontdb::Stretch::Normal,
             style: fontdb::Style::Normal,
