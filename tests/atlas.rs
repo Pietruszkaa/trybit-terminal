@@ -72,7 +72,11 @@ fn the_atlas_grows_by_rows_and_keeps_what_it_had() {
     let (width, height) = (atlas.width, atlas.height);
 
     let wanted: Vec<char> = (32u8..=126).map(char::from).chain(['é', '─']).collect();
-    atlas.ensure(wanted.iter().map(|ch| (*ch, false)));
+    let screen = || wanted.iter().map(|ch| (*ch, false));
+    atlas.ensure(screen());
+    while atlas.pending() {
+        atlas.ensure(screen());
+    }
 
     assert_eq!(atlas.width, width, "the width is 16 boxes wide");
     assert!(atlas.height > height, "the atlas added rows");
@@ -82,4 +86,44 @@ fn the_atlas_grows_by_rows_and_keeps_what_it_had() {
     }
     let uv = atlas.uv('a', false).expect("a");
     assert!(uv[2] > uv[0] && uv[3] > uv[1], "the rectangle is not empty");
+}
+
+/// A screen of new text is metered: the frame draws a few characters and asks for
+/// another frame, instead of stalling while two thousand glyphs are rasterised.
+#[test]
+fn a_screen_of_new_characters_is_drawn_over_several_frames() {
+    let mut atlas = atlas();
+    let chars: Vec<char> = (0x4E00u32..0x4E00 + 240)
+        .filter_map(char::from_u32)
+        .collect();
+    let screen = || chars.iter().map(|ch| (*ch, false));
+
+    let before = atlas.glyphs();
+    atlas.ensure(screen());
+    let first = atlas.glyphs() - before;
+    assert!(
+        atlas.pending(),
+        "a screen of new characters is not finished in one frame"
+    );
+    assert!(
+        first <= 16,
+        "one frame adds at most 16 glyphs, this one added {first}"
+    );
+
+    let mut frames = 1;
+    while atlas.pending() {
+        atlas.ensure(screen());
+        frames += 1;
+        assert!(frames < 2000, "the atlas stops making progress");
+    }
+    assert!(frames > 1, "it took more than one frame, as it must");
+    assert!(
+        atlas.glyphs() - before > 200,
+        "the screen is drawn in the end: {} glyphs",
+        atlas.glyphs() - before
+    );
+    assert!(
+        atlas.uv(chars[0], false).is_some(),
+        "the first character is in"
+    );
 }

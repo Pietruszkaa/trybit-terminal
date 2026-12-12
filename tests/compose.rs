@@ -113,7 +113,7 @@ fn a_two_by_two_layout_renders_to_a_picture() {
     let mut offscreen =
         Offscreen::new_grid(80, 24, theme().terminal.background).expect("offscreen renderer");
     let (width, height) = offscreen.size();
-    let pixels = offscreen.render(&screen).expect("the frame must render");
+    let pixels = render_all(&mut offscreen, &screen);
     let path = std::path::Path::new("target/compose-check.png");
     write_png(path, width, height, &pixels).expect("the picture must be written");
     assert!(path.exists());
@@ -165,7 +165,7 @@ fn both_themes_render_to_a_picture() {
         let mut offscreen =
             Offscreen::new_grid(80, 24, theme.terminal.background).expect("offscreen renderer");
         let (width, height) = offscreen.size();
-        let pixels = offscreen.render(&screen).expect("the frame must render");
+        let pixels = render_all(&mut offscreen, &screen);
         let path = std::path::PathBuf::from(format!("target/compose-{name}.png"));
         write_png(&path, width, height, &pixels).expect("the picture must be written");
         assert!(path.exists(), "{} must exist", path.display());
@@ -175,4 +175,15 @@ fn both_themes_render_to_a_picture() {
         shots[0], shots[1],
         "the two themes must not draw the same pixels"
     );
+}
+
+/// Renders until the atlas has rasterised every character on the screen: new text is
+/// drawn over several frames.
+fn render_all(offscreen: &mut Offscreen, screen: &[Vec<Cell>]) -> Vec<u8> {
+    loop {
+        let pixels = offscreen.render(screen).expect("the frame must render");
+        if !offscreen.pending() {
+            return pixels;
+        }
+    }
 }

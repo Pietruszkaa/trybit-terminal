@@ -65,6 +65,8 @@ pub struct Painter {
     atlas: Atlas,
     /// The atlas generation that is on the GPU; a new one means a new upload.
     uploaded: u64,
+    /// True when the atlas still has characters to rasterise for the next frame.
+    pending: bool,
     /// Kept so a font change can make a new bind group for the new atlas texture.
     layout: wgpu::BindGroupLayout,
     background: Colour,
@@ -196,6 +198,7 @@ impl Painter {
             uniform,
             atlas,
             uploaded,
+            pending: false,
             layout: bind_group_layout,
             background,
             quads: 0,
@@ -220,6 +223,11 @@ impl Painter {
         self.uploaded = atlas.generation;
         self.atlas = atlas;
         Ok(self.cell_size())
+    }
+
+    /// True when the next frame still has glyphs to rasterise.
+    pub fn pending(&self) -> bool {
+        self.pending
     }
 
     pub fn cell_size(&self) -> (u32, u32) {
@@ -271,6 +279,7 @@ impl Painter {
                 .iter()
                 .flat_map(|row| row.iter().map(|cell| (cell.ch, cell.italic))),
         );
+        self.pending = self.atlas.pending();
         if self.uploaded != self.atlas.generation {
             let view = atlas_texture(device, queue, &self.atlas);
             self.bind_group = atlas_bind_group(device, &self.layout, &self.uniform, &view);

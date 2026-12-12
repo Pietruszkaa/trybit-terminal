@@ -34,9 +34,7 @@ fn grid_matches_the_stored_image() {
     let background = emulator.default_colours().1;
     let mut offscreen = Offscreen::new_grid(80, 24, background).expect("offscreen renderer");
     let (width, height) = offscreen.size();
-    let pixels = offscreen
-        .render(&emulator.visible_cells())
-        .expect("render one frame");
+    let pixels = render_all(&mut offscreen, &emulator.visible_cells());
     assert_eq!(
         pixels.len(),
         (width * height * 4) as usize,
@@ -86,5 +84,19 @@ fn grid_matches_the_stored_image() {
             width * height,
             actual.display()
         );
+    }
+}
+
+/// Renders until the atlas has rasterised every character on the screen. New text is
+/// drawn over several frames, so one frame is not the whole picture.
+fn render_all(
+    offscreen: &mut Offscreen,
+    screen: &[Vec<trybit_terminal::emulator::Cell>],
+) -> Vec<u8> {
+    loop {
+        let pixels = offscreen.render(screen).expect("render a frame");
+        if !offscreen.pending() {
+            return pixels;
+        }
     }
 }

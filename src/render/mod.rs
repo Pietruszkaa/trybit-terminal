@@ -126,6 +126,12 @@ impl Renderer {
             .set_font(&self.device, &self.queue, font_size, font_family)
     }
 
+    /// True when the atlas still has glyphs to rasterise: draw the frame, then draw
+    /// another, instead of stalling this one.
+    pub fn pending(&self) -> bool {
+        self.painter.pending()
+    }
+
     pub fn cell_size(&self) -> (u32, u32) {
         self.painter.cell_size()
     }

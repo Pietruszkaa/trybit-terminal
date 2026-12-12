@@ -455,7 +455,13 @@ impl App {
             Ok(_) => self.latency.on_present(present_at, presented),
             Err(message) => eprintln!("{message}"),
         }
+        // A screen of new text is drawn over several frames, so the characters the atlas
+        // did not reach this time get another frame straight away.
+        let more = renderer.pending();
         self.renderer = Some(renderer);
+        if more {
+            self.redraw();
+        }
     }
 }
 

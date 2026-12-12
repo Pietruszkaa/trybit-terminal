@@ -100,6 +100,11 @@ impl Offscreen {
         (self.width, self.height)
     }
 
+    /// True when the atlas still has glyphs to rasterise: render again to see them.
+    pub fn pending(&self) -> bool {
+        self.painter.pending()
+    }
+
     pub fn cell_size(&self) -> (u32, u32) {
         self.painter.cell_size()
     }

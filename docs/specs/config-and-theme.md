@@ -60,7 +60,12 @@ scale, `WindowEvent::ScaleFactorChanged` rasters the font again and recomputes t
 nothing restarts.
 
 The atlas holds only the characters the screen uses. A character is rasterised the first
-time it appears, and the atlas grows by rows when it fills. A character the configured
+time it appears, and the atlas grows by rows when it fills. The work is metered so no
+frame stalls: one frame spends at most 3 ms and adds at most 16 glyphs, and one step of
+a face scan spends at most 1.5 ms and resumes on the next frame. When the budget runs
+out the frame is drawn with what is ready and `Renderer::pending` asks for another
+frame. A full 80x24 screen of new Chinese text fills in about 1.9 s of wall time, with
+every frame inside 5.1 ms on the measuring machine. A character the configured
 face lacks is looked for in the system's other faces, monospaced first, and drawn from
 whichever has it: that is how CJK, Hebrew, Cyrillic, box drawing and symbols appear. A
 glyph wider than a cell is drawn smaller to stay inside its box. Colour fonts are not
