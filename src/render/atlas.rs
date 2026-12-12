@@ -44,9 +44,6 @@ const NEW_PER_CALL: usize = 16;
 /// The most faces the chain asks for one character in one frame. The rest of the scan
 /// resumes on the next frame.
 const SCAN_PER_CALL: usize = 128;
-/// How long one scan step may take. A face can be a large file, and a scan that only
-/// counted faces would still overrun a frame on a machine with big fonts installed.
-const SCAN_TIME: Duration = Duration::from_micros(1_500);
 /// Font data kept in memory for the faces in use. Reading a 26 MB CJK collection again
 /// for every new character is most of the time a screen of new text takes, so the data of
 /// the faces that answered is kept. The limit is the memory the cache may hold in total,
@@ -55,12 +52,10 @@ const SCAN_TIME: Duration = Duration::from_micros(1_500);
 pub const CACHE_BYTES: usize = 64 << 20;
 pub const CACHE_FACES: usize = 4;
 pub const CACHE_FACE_BYTES: usize = 32 << 20;
-/// How long one frame spends copying a face into the cache. Reading an 18 MB collection
-/// takes about ten milliseconds, so it is copied in slices inside the frame budget
-/// instead of in one go: no frame goes over the display period.
-const FILL_TIME: Duration = Duration::from_millis(1);
-/// The most bytes one copy step moves, so even a fast disk cannot flood a frame.
-pub const FILL_CHUNK: usize = 1 << 20;
+/// The most bytes one copy step moves, so even a fast disk cannot flood a frame. Reading
+/// an 18 MB collection takes about ten milliseconds, so it comes in pieces spread over
+/// the frames that follow: no frame goes over the display period.
+const FILL_CHUNK: usize = 1 << 20;
 /// The most boxes the atlas may hold: 16 columns by 4,096 rows.
 const MAX_GLYPHS: u32 = COLUMNS * 4096;
 
@@ -233,7 +228,7 @@ impl Atlas {
         I: IntoIterator<Item = (char, bool)>,
     {
         self.pending = false;
-        let started = Instant::now();
+        let deadline = Instant::now() + FRAME_BUDGET;
         let mut changed = false;
         let mut added = 0;
 
@@ -251,12 +246,10 @@ impl Atlas {
         }
 
         // Work through the queue while the frame has budget: a character whose scan was
-        // cut short is finished first, then the new ones. A face being kept is copied in
-        // a slice of the same budget, so a big collection never lands in one frame.
-        while added < NEW_PER_CALL && started.elapsed() < FRAME_BUDGET {
-            if self.faces.filling() {
-                self.faces.fill(FILL_TIME);
-            }
+        // cut short is finished first, then the new ones. The copy of a kept face comes in
+        // pieces of the same budget, so a big collection never lands in one frame.
+        while added < NEW_PER_CALL && Instant::now() < deadline {
+            self.faces.fill(deadline);
             let (ch, italic, from) = match self.scanning.take() {
                 Some(item) => item,
                 None => match queue.pop_front() {
@@ -264,7 +257,7 @@ impl Atlas {
                     None => break,
                 },
             };
-            match self.step(ch, italic, from) {
+            match self.step(ch, italic, from, deadline) {
                 Step::Drawn => {
                     changed = true;
                     added += 1;
@@ -279,9 +272,8 @@ impl Atlas {
         changed
     }
 
-    /// Looks for a face for one character, from face `from` onwards, within one slice.
-    fn step(&mut self, ch: char, italic: bool, from: usize) -> Step {
-        let deadline = Instant::now() + SCAN_TIME;
+    /// Looks for a face for one character, from face `from` onwards, until `deadline`.
+    fn step(&mut self, ch: char, italic: bool, from: usize, deadline: Instant) -> Step {
         let total = self.faces.face_count();
         let mut start = from;
 
@@ -294,8 +286,8 @@ impl Atlas {
                     None => start = index + 1,
                 },
                 Ok(None) => {}
-                // The slice ran out inside the short list. It is asked again from the
-                // start next frame, so no face is passed over.
+                // The frame ran out of time inside the short list. It is asked again from
+                // the start next frame, so no face is passed over.
                 Err(()) => return Step::More(0),
             }
         }
@@ -604,7 +596,7 @@ impl Chain {
     }
 
     /// Makes room for `len` more bytes. When a limit is reached the face used longest ago
-    /// goes first, and a face still being copied in goes before a face in use.
+    /// goes first.
     fn make_room(&mut self, len: usize) {
         while !self.cache.is_empty()
             && (self.cache.len() >= CACHE_FACES || self.cached_bytes + len > CACHE_BYTES)
@@ -613,7 +605,7 @@ impl Chain {
                 .cache
                 .iter()
                 .enumerate()
-                .min_by_key(|(_, entry)| (entry.filled == entry.data.len(), entry.used))
+                .min_by_key(|(_, entry)| entry.used)
                 .expect("the cache is not empty");
             self.cached_bytes -= self.cache[pos].data.len();
             self.cache.remove(pos);
@@ -677,41 +669,33 @@ impl Chain {
         });
     }
 
-    /// Copies the face being kept in, for at most `budget`. True when one is still being
-    /// copied after this step.
-    fn fill(&mut self, budget: Duration) -> bool {
-        let Some(entry) = self
+    /// Copies one piece of the face being kept in, while the frame still has time. A piece
+    /// is at most `FILL_CHUNK` bytes, so a big collection is spread over several frames and
+    /// the characters of this frame still get their turn.
+    fn fill(&mut self, deadline: Instant) {
+        if Instant::now() >= deadline {
+            return;
+        }
+        let Some(pos) = self
             .cache
-            .iter_mut()
-            .find(|entry| entry.filled < entry.data.len())
+            .iter()
+            .position(|entry| entry.filled < entry.data.len())
         else {
-            return false;
+            return;
         };
-        let started = Instant::now();
-        let mut failed = false;
-        while entry.filled < entry.data.len() && started.elapsed() < budget {
-            let end = (entry.filled + FILL_CHUNK).min(entry.data.len());
-            let copied = read_source(
-                &entry.source,
-                entry.filled,
-                &mut entry.data[entry.filled..end],
-            );
-            match copied {
-                Some(0) | None => {
-                    failed = true;
-                    break;
-                }
-                Some(n) => entry.filled += n,
+        let (filled, len) = (self.cache[pos].filled, self.cache[pos].data.len());
+        let end = (filled + FILL_CHUNK).min(len);
+        let entry = &mut self.cache[pos];
+        let copied = read_source(&entry.source, filled, &mut entry.data[filled..end]);
+        match copied {
+            Some(n) if n > 0 => self.cache[pos].filled += n,
+            // The bytes cannot be read after all. The face is dropped, so it is read from
+            // the system as before, instead of being tried again every frame.
+            _ => {
+                self.cached_bytes -= self.cache[pos].data.len();
+                self.cache.remove(pos);
             }
         }
-        let more = entry.filled < entry.data.len();
-        if failed {
-            // The bytes cannot be read after all, so the entry is dropped and the face is
-            // read from the system as before.
-            self.cache.retain(|entry| entry.filled <= entry.data.len());
-            return false;
-        }
-        more
     }
 
     /// True while a face is still being copied in.
@@ -784,7 +768,9 @@ fn source_len(source: &fontdb::Source) -> Option<usize> {
     }
 }
 
-/// The bytes of a face that came from memory, or `None` when it lives in a file.
+/// The bytes of a face that came from memory, or `None` when they are not reachable that
+/// way. A face whose bytes we cannot reach without reading it is used but not kept: the
+/// cache only holds what it can copy in without a full read first.
 fn source_bytes(source: &fontdb::Source) -> Option<&[u8]> {
     match source {
         fontdb::Source::Binary(data) => Some(data.as_ref().as_ref()),

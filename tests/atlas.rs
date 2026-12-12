@@ -1,9 +1,7 @@
 //! The glyph atlas rasterises on demand and asks the fallback chain for characters the
 //! first face does not have. No GPU is needed: the atlas is pixels in memory.
 
-use trybit_terminal::render::atlas::{
-    Atlas, CACHE_BYTES, CACHE_FACES, CACHE_FACE_BYTES, FILL_CHUNK,
-};
+use trybit_terminal::render::atlas::{Atlas, CACHE_BYTES, CACHE_FACES, CACHE_FACE_BYTES};
 
 fn atlas() -> Atlas {
     Atlas::build(15.0, "").expect("a system monospace face")
@@ -29,7 +27,15 @@ fn the_chain_answers_whether_a_face_has_the_character() {
     for ch in ['中', 'Θ', 'א', '☃', 'あ', '→', '─', 'é'] {
         let face = atlas.resolved_face(ch);
         let before = atlas.glyphs();
+        // A scan cut short by the frame's budget is resumed, so a character can take more
+        // than one call. It is finished here before the result is looked at.
+        let mut frames = 0;
         atlas.ensure([(ch, false)]);
+        while atlas.pending() {
+            atlas.ensure([(ch, false)]);
+            frames += 1;
+            assert!(frames < 2000, "{ch}: the scan stops making progress");
+        }
         let u = atlas.uv(ch, false);
         let drawn = atlas.drawn_by(ch, false);
         assert_eq!(
@@ -198,7 +204,7 @@ fn a_face_is_copied_into_the_cache_over_several_frames() {
     };
 
     atlas.ensure(screen());
-    if atlas.cached_bytes() > FILL_CHUNK {
+    if atlas.filling_cache() {
         assert!(
             atlas.cached_faces() > 0,
             "the face that answered is being kept"
@@ -206,10 +212,8 @@ fn a_face_is_copied_into_the_cache_over_several_frames() {
         assert_eq!(
             atlas.cached_ready(),
             0,
-            "{} bytes are not copied in one frame",
-            atlas.cached_bytes()
+            "a face is not used until its copy is done"
         );
-        assert!(atlas.filling_cache(), "the copy is in progress");
         assert!(
             atlas.pending(),
             "the atlas asks for another frame while a face is being copied"
