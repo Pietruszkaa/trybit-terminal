@@ -43,6 +43,9 @@ const CONTROL_ICON: f32 = 16.0;
 const CROSS_INSET: f32 = 6.0;
 /// The width of the menu a right press on the bar opens.
 const MENU_WIDTH: f32 = 150.0;
+/// How long a closed tab keeps its place, so the tabs beside it do not jump under a hand
+/// that is closing several. A browser holds the same beat.
+const HOLD: std::time::Duration = std::time::Duration::from_millis(220);
 /// How far the tab's fill is inset from the top of the bar. A tab stands on the bar's
 /// floor, so its two lower corners are square.
 const INSET: f32 = 5.0;
@@ -133,6 +136,8 @@ pub struct Bar {
     /// The desktop shows a window menu of its own, so a right press is handed to it. A
     /// desktop without one gets the menu drawn here.
     pub system_menu: bool,
+    /// The tab that just closed and when: it keeps its place until `HOLD` is up.
+    pub hold: Option<(usize, std::time::Instant)>,
 }
 
 impl Default for Bar {
@@ -150,11 +155,18 @@ impl Default for Bar {
             menu: None,
             menu_rect: None,
             system_menu: false,
+            hold: None,
         }
     }
 }
 
 impl Bar {
+    /// Remembers that the tab at `index` just closed, so the tabs beside it hold their
+    /// places for a moment before they take the room.
+    pub fn note_closed(&mut self, index: usize) {
+        self.hold = Some((index, std::time::Instant::now()));
+    }
+
     /// The action a click at `pos` means, in the layout of the last frame.
     pub fn hit(&self, pos: egui::Pos2) -> Option<Action> {
         self.hits
@@ -260,13 +272,26 @@ pub fn show(ctx: &egui::Context, theme: &Theme, tabs: &[Tab], bar: &mut Bar) -> 
                 egui::pos2(strip.left() + tabs_width, strip.bottom()),
             );
             let count = tabs.len() as f32;
-            let width = if count > 0.0 {
-                let fits = (tabs_width - TAB_GAP * (count - 1.0)) / count;
+            // A tab that has just closed keeps its place for `HOLD`, as an empty slot: the
+            // tabs beside it do not move, so a second press at the same point closes the
+            // tab that was under the hand a moment ago.
+            if bar.hold.is_some_and(|(_, at)| at.elapsed() >= HOLD) {
+                bar.hold = None;
+            }
+            let hold = bar.hold.filter(|(index, _)| *index < tabs.len() + 1);
+            let slots = count + if hold.is_some() { 1.0 } else { 0.0 };
+            let width = if slots > 0.0 {
+                let fits = (tabs_width - TAB_GAP * (slots - 1.0)) / slots;
                 fits.clamp(TAB_MIN, TAB_MAX)
             } else {
                 TAB_MAX
             };
-            let total = width * count + TAB_GAP * (count - 1.0).max(0.0);
+            let total = width * slots + TAB_GAP * (slots - 1.0).max(0.0);
+            // The place a tab draws in, with the held place left empty.
+            let slot_of = |index: usize| match hold {
+                Some((gap, _)) if index >= gap => index + 1,
+                _ => index,
+            };
             let over = (total - tabs_width).max(0.0);
             bar.scroll = bar.scroll.clamp(0.0, over);
             // The wheel scrolls the strip while the pointer is over it.
@@ -283,7 +308,7 @@ pub fn show(ctx: &egui::Context, theme: &Theme, tabs: &[Tab], bar: &mut Bar) -> 
             // strip stays where it was pushed, as a browser's does.
             if let Some(index) = tabs.iter().position(|tab| tab.active) {
                 if bar.active != Some(index) {
-                    let left = index as f32 * (width + TAB_GAP);
+                    let left = slot_of(index) as f32 * (width + TAB_GAP);
                     let right = left + width;
                     if left < bar.scroll {
                         bar.scroll = left;
@@ -315,7 +340,7 @@ pub fn show(ctx: &egui::Context, theme: &Theme, tabs: &[Tab], bar: &mut Bar) -> 
 
             for (index, tab) in tabs.iter().enumerate() {
                 let name = label(index, &tab.title);
-                let left = tab_area.left() + index as f32 * (width + TAB_GAP) - bar.scroll;
+                let left = tab_area.left() + slot_of(index) as f32 * (width + TAB_GAP) - bar.scroll;
                 let rect = Rect::from_min_size(
                     egui::pos2(left, full.top() + INSET),
                     Vec2::new(width, HEIGHT - INSET),
@@ -323,14 +348,25 @@ pub fn show(ctx: &egui::Context, theme: &Theme, tabs: &[Tab], bar: &mut Bar) -> 
                 if !rect.intersects(tab_area) {
                     continue;
                 }
-                let response = ui
-                    .interact(rect, ui.id().with(("tab", index)), Sense::click())
-                    .on_hover_cursor(CursorIcon::PointingHand);
-                let hovered = response.hovered();
+                let hovered = ui.rect_contains_pointer(rect);
                 // The cross belongs to the tab under the pointer, and to the active one:
                 // a tab the pointer is not on keeps its whole width for its name. The
                 // label makes room for the cross only when there is room for both.
                 let closable = (hovered || tab.active) && width >= TAB_PAD * 2.0 + CLOSE;
+                // The cross owns its corner: the tab's own press area stops before it, so
+                // a press on the cross closes the tab at once instead of choosing the tab
+                // and needing a second press.
+                let press = if closable {
+                    Rect::from_min_max(
+                        rect.min,
+                        egui::pos2(rect.right() - (CLOSE + CROSS_INSET), rect.bottom()),
+                    )
+                } else {
+                    rect
+                };
+                let response = ui
+                    .interact(press, ui.id().with(("tab", index)), Sense::click())
+                    .on_hover_cursor(CursorIcon::PointingHand);
                 let (fill, text) = if tab.active {
                     (colour(ui_theme.accent), colour(ui_theme.accent_contrast))
                 } else if hovered {
@@ -402,7 +438,7 @@ pub fn show(ctx: &egui::Context, theme: &Theme, tabs: &[Tab], bar: &mut Bar) -> 
                     active: tab.active,
                     closable,
                 });
-                bar.hits.push((rect, Action::FocusTab(index)));
+                bar.hits.push((press, Action::FocusTab(index)));
                 if response.clicked() && action.is_none() {
                     action = Some(Action::FocusTab(index));
                 }
@@ -492,6 +528,11 @@ pub fn show(ctx: &egui::Context, theme: &Theme, tabs: &[Tab], bar: &mut Bar) -> 
                 }
             }
         });
+
+    // A held place is let go on its own, so the frame that lets it go needs no input.
+    if let Some((_, at)) = bar.hold {
+        ctx.request_repaint_after(HOLD.saturating_sub(at.elapsed()));
+    }
 
     // The menu: a right press on the bar itself opens it, as a title bar's does. It is
     // drawn last, in front of everything, and the press that opened it never closes it.

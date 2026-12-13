@@ -85,6 +85,12 @@ struct App {
     edge: Option<chrome::Edge>,
     /// `TRYBIT_FRAME_TIMING`: print what one frame costs. Off by default.
     frame_timing: bool,
+    /// `TRYBIT_RESIZE_LOG`: print every resize the window hears, and the frame it drew,
+    /// with the size the window had at that moment. It is how a slow resize is told apart
+    /// from a slow frame.
+    resize_log: bool,
+    /// When the last resize arrived, so the log can say how far apart they are.
+    resized_at: Option<std::time::Instant>,
     shell: String,
     latency: Latency,
     /// Presentation feedback, present only when the latency probe is on.
@@ -135,6 +141,8 @@ impl App {
             pointer: (0.0, 0.0),
             edge: None,
             frame_timing: std::env::var_os("TRYBIT_FRAME_TIMING").is_some(),
+            resize_log: std::env::var_os("TRYBIT_RESIZE_LOG").is_some(),
+            resized_at: None,
             shell: std::env::var("SHELL").unwrap_or_else(|_| "sh".to_string()),
             latency: Latency::from_env(),
             present: None,
@@ -359,9 +367,11 @@ impl App {
             width: width as u16,
             height: height as u16,
         };
-        // The shell's text follows the terminal's family, so the two layers agree.
+        // The bar keeps its own face; only the grid's family changes.
         if let Some(shell) = &mut self.ui {
             shell.set_font(&self.config.font_family);
+            let (bar_face, grid_face) = shell.faces();
+            eprintln!("config: the bar draws '{bar_face}', the grid draws '{grid_face}'");
         }
         if let Some(size) = self.window.as_ref().map(|window| window.inner_size()) {
             self.grid = self.grid_for(size);
@@ -531,6 +541,11 @@ impl App {
     /// Closes a tab and every pane in it. The window closes with the last pane of the
     /// last tab, the same as a closed pane does.
     fn close_tab(&mut self, event_loop: &ActiveEventLoop, index: usize) {
+        // The bar keeps the closed tab's place for a moment, so the tabs beside it do not
+        // move away from a hand that is closing several.
+        if let Some(shell) = &mut self.ui {
+            shell.note_closed(index);
+        }
         let Some(panes) = self
             .mux
             .as_ref()
@@ -596,6 +611,14 @@ impl App {
     fn on_resized(&mut self, width: u32, height: u32) {
         if let Some(renderer) = &mut self.renderer {
             renderer.resize(width, height);
+        }
+        if self.resize_log {
+            let gap = self
+                .resized_at
+                .map(|at| at.elapsed().as_secs_f64() * 1e3)
+                .unwrap_or(0.0);
+            self.resized_at = Some(std::time::Instant::now());
+            eprintln!("resize: {width}x{height} {gap:.1} ms after the last");
         }
         let grid = self.grid_for(winit::dpi::PhysicalSize::new(width, height));
         if grid != self.grid {
@@ -669,8 +692,21 @@ impl App {
         // `TRYBIT_FRAME_TIMING`: what one frame costs from the first shape to the
         // present. Off by default, and it only prints, so the frame it measures is the
         // frame the window draws.
-        if self.frame_timing {
-            eprintln!("frame: {:.2} ms", started.elapsed().as_secs_f64() * 1e3);
+        if self.frame_timing || self.resize_log {
+            // The window's size and the surface's size side by side: a frame drawn at an
+            // older size than the window has is a frame that will be stretched.
+            let (drawn_width, drawn_height) = renderer.size();
+            let window = self
+                .window
+                .as_ref()
+                .map(|window| window.inner_size())
+                .unwrap_or_default();
+            eprintln!(
+                "frame: window {}x{}, surface {drawn_width}x{drawn_height}, {:.2} ms",
+                window.width,
+                window.height,
+                started.elapsed().as_secs_f64() * 1e3
+            );
         }
         // A screen of new text is drawn over several frames, so the characters the atlas
         // did not reach this time get another frame straight away.
@@ -768,6 +804,10 @@ impl ApplicationHandler<Wake> for App {
         // A Wayland desktop shows its own window menu, with its own actions, and it is
         // the one a right press should bring.
         shell.set_system_menu(system_menu_available(&window));
+        // Two layers, two faces. The names are printed, so a machine that draws a face the
+        // config did not name says which.
+        let (bar_face, grid_face) = shell.faces();
+        eprintln!("config: the bar draws '{bar_face}', the grid draws '{grid_face}'");
         self.ui = Some(shell);
         self.renderer = Some(renderer);
         // The measurement needs the window's own surface, so it is set up here.

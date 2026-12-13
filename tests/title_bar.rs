@@ -535,3 +535,59 @@ fn a_desktop_with_a_window_menu_is_asked_for_it() {
     );
     assert!(bar.menu.is_none(), "and no menu of ours is drawn");
 }
+
+#[test]
+fn a_tab_that_is_only_hovered_closes_on_one_press() {
+    let ctx = context();
+    let first = frame_with(&ctx, &tabs(), vec![], 800.0);
+    // The second tab is not the active one; its cross shows under the pointer.
+    let tab = first.bar.tabs[1].rect;
+    let at = pos2(tab.right() - 15.0, tab.center().y);
+    let mut bar = Bar::default();
+    run(&ctx, &tabs(), vec![], 800.0, &mut bar);
+    let move_on = vec![Event::PointerMoved(at)];
+    run(&ctx, &tabs(), move_on, 800.0, &mut bar);
+    let click = |pressed| Event::PointerButton {
+        pos: at,
+        button: PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::default(),
+    };
+    let action = run(
+        &ctx,
+        &tabs(),
+        vec![click(true), click(false)],
+        800.0,
+        &mut bar,
+    );
+    assert_eq!(
+        action,
+        Some(Action::CloseTab(1)),
+        "the first press on the cross closes the tab"
+    );
+}
+
+#[test]
+fn a_closed_tab_holds_its_place_so_the_rest_do_not_move() {
+    let ctx = context();
+    let three = many(3, 0);
+    let before = frame_with(&ctx, &three, vec![], 800.0);
+    let mut bar = Bar::default();
+    run(&ctx, &three, vec![], 800.0, &mut bar);
+    run(&ctx, &three, vec![], 800.0, &mut bar);
+    bar.note_closed(1);
+    // The middle tab is gone, but the place it held stays for a moment.
+    let two = many(2, 0);
+    run(&ctx, &two, vec![], 800.0, &mut bar);
+    run(&ctx, &two, vec![], 800.0, &mut bar);
+    assert_eq!(
+        bar.tabs[1].rect.left(),
+        before.bar.tabs[2].rect.left(),
+        "the tab after the closed one keeps its place"
+    );
+    assert_eq!(
+        bar.tabs[0].rect.left(),
+        before.bar.tabs[0].rect.left(),
+        "and the one before it keeps its own"
+    );
+}

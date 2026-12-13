@@ -24,6 +24,9 @@ pub struct Shell {
     pixels_per_point: f32,
     /// What the last frame drew, so the next click can be placed in it.
     bar: Bar,
+    /// The faces the two layers draw with: the bar's, then the grid's. They are printed
+    /// once, so a machine that resolves a different face than the config names says so.
+    faces: (String, String),
     /// `TRYBIT_SHELL_TIMING`: print what one shell frame costs. Off by default, and it
     /// only prints, so the frame it measures is the frame the window draws.
     timing: bool,
@@ -37,7 +40,8 @@ impl Shell {
         scale: f64,
         font_family: &str,
     ) -> Self {
-        let context = context(font_family);
+        let context = egui::Context::default();
+        let faces = set_font(&context, font_family);
         let state = egui_winit::State::new(
             context.clone(),
             egui::ViewportId::ROOT,
@@ -55,6 +59,7 @@ impl Shell {
             textures: egui::TexturesDelta::default(),
             pixels_per_point: scale as f32,
             bar: Bar::default(),
+            faces,
             timing: std::env::var_os("TRYBIT_SHELL_TIMING").is_some(),
         }
     }
@@ -105,6 +110,17 @@ impl Shell {
         action
     }
 
+    /// The face the bar's words use, and the face the grid uses.
+    pub fn faces(&self) -> (&str, &str) {
+        (&self.faces.0, &self.faces.1)
+    }
+
+    /// Tells the bar that the tab at `index` closed, so the rest hold their places for a
+    /// moment before they widen.
+    pub fn note_closed(&mut self, index: usize) {
+        self.bar.note_closed(index);
+    }
+
     /// Says whether the desktop has a window menu of its own, which a right press on the
     /// bar asks for instead of drawing ours.
     pub fn set_system_menu(&mut self, on: bool) {
@@ -113,7 +129,7 @@ impl Shell {
 
     /// Rasterises the shell's text again in another family, after a config change.
     pub fn set_font(&mut self, font_family: &str) {
-        set_font(&self.context, font_family);
+        self.faces = set_font(&self.context, font_family);
     }
 
     /// True when egui asked for another frame: an animation, or a hover that moved.
@@ -172,14 +188,21 @@ pub fn context(font_family: &str) -> egui::Context {
     context
 }
 
-/// The bytes of the terminal's own face, found the same way the atlas finds it: the
-/// family the config names, else the system's monospace face.
-fn face(family: &str) -> Option<Vec<u8>> {
+/// The terminal's own face, found the same way the atlas finds it: the family the config
+/// names, else the system's monospace face, with its name so the log can say which.
+fn face(family: &str) -> Option<(String, Vec<u8>)> {
     let db = crate::font::database();
+    // An empty family is the bundled face: the generic family is answered from a set with
+    // no order, and a bar in another face on the next run is a bug.
+    let bundled = fontdb::Family::Name(crate::font::BUNDLED_FAMILY);
     let families: &[fontdb::Family] = if family.trim().is_empty() {
-        &[fontdb::Family::Monospace]
+        &[bundled, fontdb::Family::Monospace]
     } else {
-        &[fontdb::Family::Name(family), fontdb::Family::Monospace]
+        &[
+            fontdb::Family::Name(family),
+            bundled,
+            fontdb::Family::Monospace,
+        ]
     };
     let query = fontdb::Query {
         families,
@@ -192,45 +215,63 @@ fn face(family: &str) -> Option<Vec<u8>> {
     let id = db
         .query(&query)
         .or_else(|| db.faces().next().map(|face| face.id))?;
-    db.with_face_data(id, |data, _index| data.to_vec())
+    named_face(&db, id)
 }
 
-/// The bytes of the desktop's own UI face, so the bar's words look like the rest of the
-/// desktop rather than like the terminal.
-fn ui_face() -> Option<Vec<u8>> {
+/// The desktop's own UI face, so the bar's words look like the rest of the desktop rather
+/// than like the terminal. The generic sans family is asked first; a database that answers
+/// nothing for it is asked for the families a desktop most often has by name.
+fn ui_face() -> Option<(String, Vec<u8>)> {
+    const NAMED: [&str; 4] = ["Noto Sans", "DejaVu Sans", "Liberation Sans", "Cantarell"];
     let db = crate::font::database();
-    let query = fontdb::Query {
-        families: &[fontdb::Family::SansSerif],
-        weight: fontdb::Weight::NORMAL,
-        stretch: fontdb::Stretch::Normal,
-        style: fontdb::Style::Normal,
-    };
-    let id = db.query(&query)?;
-    db.with_face_data(id, |data, _index| data.to_vec())
+    let generic = [fontdb::Family::SansSerif];
+    let named: Vec<fontdb::Family> = NAMED
+        .iter()
+        .map(|name| fontdb::Family::Name(name))
+        .collect();
+    for families in [&generic[..], &named[..]] {
+        let query = fontdb::Query {
+            families,
+            weight: fontdb::Weight::NORMAL,
+            stretch: fontdb::Stretch::Normal,
+            style: fontdb::Style::Normal,
+        };
+        if let Some(found) = db.query(&query).and_then(|id| named_face(&db, id)) {
+            return Some(found);
+        }
+    }
+    None
+}
+
+/// The family name and the bytes of the face with this id.
+fn named_face(db: &fontdb::Database, id: fontdb::ID) -> Option<(String, Vec<u8>)> {
+    let name = db.face(id)?.families.first()?.0.clone();
+    let bytes = db.with_face_data(id, |data, _index| data.to_vec())?;
+    Some((name, bytes))
 }
 
 /// Gives egui two families: the desktop's own face for the bar's words, and the
 /// terminal's for anything that must line up with the grid. Without this the shell has no
 /// font at all, because egui's own fonts are switched off (ADR 0008).
-fn set_font(context: &egui::Context, family: &str) {
-    let Some(bytes) = face(family) else {
+fn set_font(context: &egui::Context, family: &str) -> (String, String) {
+    let Some((terminal_name, bytes)) = face(family) else {
         eprintln!("config: no font face for the shell, its text stays off");
-        return;
+        return (String::new(), String::new());
     };
     let mut fonts = egui::FontDefinitions::empty();
     fonts.font_data.insert(
         "terminal".to_owned(),
         std::sync::Arc::new(egui::FontData::from_owned(bytes)),
     );
-    let ui = match ui_face() {
-        Some(bytes) => {
+    let (ui, ui_name) = match ui_face() {
+        Some((name, bytes)) => {
             fonts.font_data.insert(
                 "ui".to_owned(),
                 std::sync::Arc::new(egui::FontData::from_owned(bytes)),
             );
-            "ui"
+            ("ui", name)
         }
-        None => "terminal",
+        None => ("terminal", terminal_name.clone()),
     };
     fonts
         .families
@@ -243,4 +284,5 @@ fn set_font(context: &egui::Context, family: &str) {
         .or_default()
         .push("terminal".to_owned());
     context.set_fonts(fonts);
+    (ui_name, terminal_name)
 }

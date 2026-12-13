@@ -449,10 +449,18 @@ struct Cached {
 impl Chain {
     fn load(family: &str) -> Result<(Self, String), String> {
         let db = crate::font::database();
+        // An empty family is the bundled face, not "whatever the desktop calls monospace":
+        // the generic family is answered from a set that has no order, so asking it would
+        // draw a different face on different runs of the same program.
+        let bundled = fontdb::Family::Name(crate::font::BUNDLED_FAMILY);
         let families: &[fontdb::Family] = if family.trim().is_empty() {
-            &[fontdb::Family::Monospace]
+            &[bundled, fontdb::Family::Monospace]
         } else {
-            &[fontdb::Family::Name(family), fontdb::Family::Monospace]
+            &[
+                fontdb::Family::Name(family),
+                bundled,
+                fontdb::Family::Monospace,
+            ]
         };
         let query = fontdb::Query {
             families,
@@ -474,9 +482,22 @@ impl Chain {
             .filter(|face| face.id != primary)
             .map(|face| face.id)
             .collect();
-        // Monospaced faces first: a fallback from one fits a cell better. The sort is
-        // stable, so faces keep the order the database found them in.
-        rest.sort_by_key(|id| !db.face(*id).map(|face| face.monospaced).unwrap_or(false));
+        // Monospaced faces first, because a fallback from one fits a cell better, then by
+        // family name: the database hands its faces over in no order, and a glyph that the
+        // primary face lacks must come from the same fallback on every run.
+        rest.sort_by(|a, b| {
+            let a = db.face(*a);
+            let b = db.face(*b);
+            let monospaced =
+                |face: Option<&fontdb::FaceInfo>| !face.is_some_and(|face| face.monospaced);
+            let name = |face: Option<&fontdb::FaceInfo>| {
+                face.and_then(|face| face.families.first().map(|(name, _)| name.clone()))
+                    .unwrap_or_default()
+            };
+            monospaced(a)
+                .cmp(&monospaced(b))
+                .then_with(|| name(a).cmp(&name(b)))
+        });
         let mut candidates = Vec::with_capacity(rest.len() + 1);
         candidates.push(primary);
         candidates.extend(rest);

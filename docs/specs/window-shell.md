@@ -111,6 +111,12 @@ Liberation Mono outlines with the Nerd Fonts patches, under the SIL Open Font Li
 same font database as the system's faces, so the grid and the shell ask one place for a
 glyph, and a character the bundled face does not have still comes from the system.
 
+An empty `font_family` means this bundle, not "whatever the desktop calls monospace". The
+generic family is answered from a set of faces that has no order, so asking it drew a
+different face on different runs of the same program, and the golden image could not stay
+the same. The same rule sets the order a glyph falls back in: monospaced faces first, then
+by family name.
+
 The bar's words are not the terminal's: the title bar and the status bar use the desktop's
 own UI face (the system's sans family), so the window reads like the rest of the desktop,
 while every cell of the grid stays in the terminal's monospace face. A machine with no sans

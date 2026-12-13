@@ -51,6 +51,20 @@ handed to the compositor, and the compositor's own word on when it was shown.
 that file. Without the variable it is three branches per key. It is a measurement, not
 a feature, so it has no config key.
 
+## The frame and resize probes
+
+Two more switches print instead of recording a file, and both are off unless named:
+
+- `TRYBIT_FRAME_TIMING=1` prints one line per frame: the window's size, the surface's size
+  and the milliseconds from the first shape to the frame being handed over.
+- `TRYBIT_RESIZE_LOG=1` prints every resize the window hears, with how long it was after
+  the last one, and then the frame it drew. It is how a slow resize is told apart from a
+  slow frame: if the window's size is already ahead of the surface's size in a line, that
+  frame was drawn for a size that had moved on.
+
+The probe prefix is `TRYBIT_`, while every setting in the config file uses
+`TRYBIT_TERMINAL_` (ADR 0003): a probe is not a setting and never appears in the file.
+
 `present.rs` supplies the fifth instant and runs only while the probe is on. It binds
 `wp_presentation` on the connection that owns our surface, asks for feedback just before
 the frame is committed, and reads the `presented` timestamp on `CLOCK_MONOTONIC`, which
