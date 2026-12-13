@@ -40,6 +40,10 @@ pub struct Renderer {
     config: wgpu::SurfaceConfiguration,
     painter: Painter,
     adapter_name: String,
+    /// `TRYBIT_CAPTURE=<path>` writes the first frame that has a shell to that PNG and
+    /// clears this. It is how the window is looked at on a compositor whose window
+    /// position cannot be read.
+    capture: Option<std::path::PathBuf>,
 }
 
 impl Renderer {
@@ -82,8 +86,10 @@ impl Renderer {
             .copied()
             .find(|format| format.is_srgb())
             .unwrap_or(caps.formats[0]);
+        let capture = std::env::var_os("TRYBIT_CAPTURE").map(std::path::PathBuf::from);
         let config = wgpu::SurfaceConfiguration {
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                | wgpu::TextureUsages::COPY_SRC,
             format,
             width: size.width.max(1),
             height: size.height.max(1),
@@ -102,6 +108,7 @@ impl Renderer {
             config,
             painter,
             adapter_name: format!("{} ({:?})", info.name, info.backend),
+            capture,
         })
     }
 
@@ -112,6 +119,15 @@ impl Renderer {
 
     pub fn adapter_name(&self) -> &str {
         &self.adapter_name
+    }
+
+    /// The device the shell must use, so both drawing paths share one queue.
+    pub fn device(&self) -> &wgpu::Device {
+        &self.device
+    }
+
+    pub fn format(&self) -> wgpu::TextureFormat {
+        self.config.format
     }
 
     pub fn font_name(&self) -> &str {
@@ -156,15 +172,19 @@ impl Renderer {
     }
 
     pub fn render(&mut self, screen: &[Vec<crate::emulator::Cell>]) -> Result<Timing, String> {
-        self.render_marked(screen, &mut || {})
+        self.render_marked(screen, 0, None, &mut || {})
     }
 
-    /// `render`, but calls `drawn` when our own drawing is done and before the frame is
-    /// handed over. The latency probe uses it to mark the end of the app's work, which is
-    /// the point upstream's own log reports.
+    /// `render`, but the grid starts `top` pixels down and `shell` draws the bar in the
+    /// same frame. The whole window is cleared, the grid is drawn into the band below the
+    /// bar with the render pass's viewport, and the shell is drawn over the clear on top.
+    /// Then `drawn` runs: the latency probe marks the end of the app's work there, which
+    /// is the point upstream's own log reports.
     pub fn render_marked(
         &mut self,
         screen: &[Vec<crate::emulator::Cell>],
+        top: u32,
+        mut shell: Option<&mut crate::ui::shell::Shell>,
         drawn: &mut dyn FnMut(),
     ) -> Result<Timing, String> {
         let build_start = std::time::Instant::now();
@@ -201,12 +221,105 @@ impl Renderer {
                 timestamp_writes: None,
                 occlusion_query_set: None,
             });
+            // The grid owns everything below the bar. The shader turns pixels into clip
+            // space against the whole surface, so moving the viewport is enough: no
+            // offset goes into the shader and the cell geometry does not change.
+            let (width, height) = (self.config.width, self.config.height);
+            let top = top.min(height.saturating_sub(1));
+            if top > 0 {
+                pass.set_viewport(0.0, top as f32, width as f32, (height - top) as f32, 0.0, 1.0);
+            }
             self.painter.record(&mut pass);
         }
+        // The shell draws over the band the grid left free, in its own pass on the same
+        // view and the same encoder, so the frame is still one submit.
+        if let Some(shell) = shell.as_mut() {
+            shell.paint(
+                &self.device,
+                &self.queue,
+                &mut encoder,
+                &view,
+                (self.config.width, self.config.height),
+            );
+        }
+        // A picture of the frame, for looking at the shell on a compositor whose window
+        // position cannot be read. It costs one copy and one wait, on that frame only.
+        let copy = self
+            .capture
+            .as_ref()
+            .filter(|_| shell.is_some())
+            .map(|path| {
+                let (width, height) = (self.config.width, self.config.height);
+                let padded = (width * 4).div_ceil(256) * 256;
+                let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+                    label: Some("capture"),
+                    size: u64::from(padded) * u64::from(height),
+                    usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+                    mapped_at_creation: false,
+                });
+                encoder.copy_texture_to_buffer(
+                    wgpu::TexelCopyTextureInfo {
+                        texture: &frame.texture,
+                        mip_level: 0,
+                        origin: wgpu::Origin3d::ZERO,
+                        aspect: wgpu::TextureAspect::All,
+                    },
+                    wgpu::TexelCopyBufferInfo {
+                        buffer: &buffer,
+                        layout: wgpu::TexelCopyBufferLayout {
+                            offset: 0,
+                            bytes_per_row: Some(padded),
+                            rows_per_image: Some(height),
+                        },
+                    },
+                    wgpu::Extent3d {
+                        width,
+                        height,
+                        depth_or_array_layers: 1,
+                    },
+                );
+                let path = path.clone();
+                // BGRA and RGBA both come back from a surface; the picture is RGBA.
+                let rgba = matches!(
+                    self.config.format,
+                    wgpu::TextureFormat::Rgba8Unorm | wgpu::TextureFormat::Rgba8UnormSrgb
+                );
+                (path, buffer, padded, rgba)
+            });
         // The marker goes before the submit so it names the same point as upstream's
         // `paint_impl`: our drawing is recorded and handed to the queue, nothing more.
         drawn();
         self.queue.submit(Some(encoder.finish()));
+        if let Some((path, buffer, padded, rgba)) = copy {
+            let slice = buffer.slice(..);
+            slice.map_async(wgpu::MapMode::Read, |_| {});
+            let _ = self.device.poll(wgpu::PollType::Wait);
+            let data = slice.get_mapped_range();
+            let (width, height) = (self.config.width, self.config.height);
+            let mut out = Vec::with_capacity((width * height * 4) as usize);
+            for row in 0..height {
+                let start = (row * padded) as usize;
+                for pixel in data[start..start + (width * 4) as usize].chunks_exact(4) {
+                    let (r, b) = if rgba {
+                        (pixel[0], pixel[2])
+                    } else {
+                        (pixel[2], pixel[0])
+                    };
+                    out.extend_from_slice(&[r, pixel[1], b, 255]);
+                }
+            }
+            drop(data);
+            buffer.unmap();
+            match crate::render::offscreen::write_png(&path, width, height, &out) {
+                Ok(()) => eprintln!(
+                    "capture: {} at {width}x{height} px, {:?}",
+                    path.display(),
+                    self.config.format
+                ),
+                Err(message) => eprintln!("capture: {message}"),
+            }
+            self.capture = None;
+        }
 
         let cpu_ms = build_start.elapsed().as_secs_f64() * 1000.0;
         let present_start = std::time::Instant::now();

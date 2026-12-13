@@ -2,12 +2,12 @@
 //!
 //! This is pure: it takes the layout, the size and one view per pane, and returns
 //! the cells the window draws. No window, no pty, so the layout can be tested and
-//! rendered to a picture without a display.
+//! rendered to a picture without a display. The grid is only the terminal: the title
+//! bar is drawn with egui, below which this grid is placed (ADR 0008).
 
 use crate::emulator::Cell;
 use crate::mux::{Mux, PaneId, Rect};
 use crate::theme::Theme;
-use crate::ui::title_bar::{Bar, HEIGHT as TAB_BAR_ROWS};
 
 /// What one pane shows: its cells, where its cursor is, and its title.
 pub struct PaneView {
@@ -16,13 +16,12 @@ pub struct PaneView {
     pub title: String,
 }
 
-/// Builds the grid: the tab bar on top, then every pane of the active tab, with a
-/// divider cell between panes and the cursor of the focused pane reversed.
+/// Builds the grid: every pane of the active tab, with a divider cell between panes and
+/// the cursor of the focused pane reversed.
 pub fn compose(
     mux: &Mux,
     grid: (u16, u16),
     theme: &Theme,
-    tab_bar: bool,
     view: impl Fn(PaneId) -> Option<PaneView>,
 ) -> Vec<Vec<Cell>> {
     let (cols, rows) = grid;
@@ -38,14 +37,8 @@ pub fn compose(
     if cols == 0 || rows == 0 {
         return screen;
     }
-    if tab_bar {
-        let bar = Bar::new(mux, cols, theme, |pane| {
-            view(pane).map(|pane| pane.title).unwrap_or_default()
-        });
-        screen[0] = bar.row();
-    }
 
-    let area = pane_area(grid, tab_bar);
+    let area = pane_area(grid);
     let rects = mux.active_tab().rects(area);
     let mut covered = vec![vec![false; cols as usize]; rows as usize];
     let mut focused_cursor = None;
@@ -81,10 +74,9 @@ pub fn compose(
     screen
 }
 
-/// The cells the panes may use: everything below the tab bar.
-pub fn pane_area(grid: (u16, u16), tab_bar: bool) -> Rect {
-    let top = if tab_bar { TAB_BAR_ROWS } else { 0 };
-    Rect::new(0, top, grid.0, grid.1.saturating_sub(top))
+/// The cells the panes may use: the whole grid.
+pub fn pane_area(grid: (u16, u16)) -> Rect {
+    Rect::new(0, 0, grid.0, grid.1)
 }
 
 /// Paints the cells between panes, so a split is visible.

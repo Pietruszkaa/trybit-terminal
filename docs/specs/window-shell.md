@@ -1,4 +1,4 @@
-Summary: the window shell of phase 6: the title bar that carries the tabs, drawn in the cell grid, and how a click on it reaches the mux.
+Summary: the window shell of phase 6: the title bar that carries the tabs, drawn with egui over a terminal grid that keeps its own painter, and how a click on it reaches the mux.
 
 # The window shell
 
@@ -8,42 +8,54 @@ and the shape is the owner's brief in `docs/ui-brief.md`.
 
 ## The title bar
 
-One row at the top of the grid, above the panes (`ui.tab_bar`, default on):
+A band of 34 points at the top of the window, above the panes (`ui.tab_bar`, default on):
 
 ```
- ●●● 1:sh 2:vim×  ...  +
+ ●●● [1:sh] [2:vim ×]        +
 ```
 
-- The three dots are the logo, in the `led1`, `led2` and `led3` tokens on `ui.surface`.
-- A tab reads `N:title`, the pane's title, or `shell` when the pane has none. The
-  active tab is `ui.accent_contrast` on `ui.accent`, bold; the others are `ui.text_muted`
-  on `ui.surface`.
-- The cross after the active tab closes that tab and every pane in it. It is drawn only
-  when the whole label fits, so a narrow bar never shows a button on half a word.
-- `+` sits in the last column and opens a tab. It never moves, so it is always in the
-  same place whatever the titles are.
-- A long title is cut at the room that is left; the row is always exactly as wide as the
-  window.
+- The three dots are the logo, in the `led1`, `led2` and `led3` tokens, on `ui.surface`.
+- A tab reads `N:title`, the pane's title, or `shell` when the pane has none. The active
+  tab is a rounded fill in `ui.accent` with `ui.accent_contrast` text; the others are
+  `ui.text_muted`, and `ui.text` on `ui.surface_2` while the pointer is over them.
+- The cross on the active tab closes that tab and every pane in it, and turns `ui.danger`
+  under the pointer. It is left out when the tab has no room for it, so a narrow window
+  never shows half a button.
+- `+` sits at the right end and opens a tab. It never moves, so it is always in the same
+  place whatever the titles are.
+- A long title takes the room that is left and no more, so the button stays visible.
+- One line in `ui.border` under the band, so the bar reads as its own row.
+
+The band is 34 points tall, so at scale 1 it takes 34 physical pixels: the grid below it
+is `(height - 34) / cell_height` rows, and the whole window when the bar is off.
 
 ## Clicks
 
-`src/ui/title_bar.rs` builds one list of spans, and the same list both paints the row and
-answers `hit(column)`. A click on a label shows that tab, on the cross closes it, on `+`
-opens one, and on the blank part of the bar does nothing. The app turns the pointer
-position into a column with the cell size, and only row 0 is the bar.
+`src/ui/title_bar.rs` draws the bar with egui and answers one `Action`. A click on a tab
+shows it, on the cross closes it, on `+` opens one, and on the blank part does nothing.
+The pointer reaches egui through `egui_winit::State`, and what egui uses never reaches the
+terminal, which is what a text field in the settings panel will need. Every press lands on
+a rect the previous frame drew: `Bar` keeps those rects, so `tests/title_bar.rs` aims a
+click at the same place the picture put it, feeds raw input to an egui context, and reads
+the action. Hover comes from the same response that decides the colour, so a lit tab and a
+clickable tab cannot disagree.
 
 The sidebar toggle key and the other hotkeys come with the pieces that use them, so a key
 in the file never does nothing.
 
-## Why cells and not egui
+## Why egui, and what it costs
 
-The charter's module map names egui for panels. The bar is drawn in the cell grid
-instead: it is one row of text, the renderer already draws text, clicks resolve to a
-column without a widget tree, and the bar can then be tested and rendered to a picture
-without a window. The cost is that hover, drag and reordering a tab by dragging need
-more work than egui would need; they are not in phase 6. If a later panel needs real
-interaction state (scrolling, text fields), that panel can still be egui on the same
-surface.
+The first bar was drawn as cells in the grid. It was cheap and testable, but it could not
+hover and it read as terminal text. ADR 0008 records the change to egui 0.32: the release
+that pairs with wgpu 25, drawn into the render pass the grid is already in, so there is one
+surface, one frame and one submit. The terminal grid keeps our own painter and our own
+atlas; egui never draws a character of the terminal.
+
+The grid is placed below the bar with the render pass's viewport, not with an offset in the
+shader, so the cell geometry does not change. The bar draws in the terminal's own family,
+given to egui through `fontdb`, so the two layers show one face. The costs accepted: the
+text is rasterised a second time into egui's atlas, and one extra pass over a 34 point band
+per frame, measured in `progress.md`.
 
 ## Colours reach the picture unchanged
 

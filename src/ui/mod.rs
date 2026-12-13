@@ -1,6 +1,11 @@
 //! The parts of the window that are not the terminal grid: the title bar now, the
-//! sidebar, the palette and the settings panel next. Each one draws into the same cell
-//! grid as the terminal, so there is one drawing path and one set of tokens.
+//! sidebar, the palette and the settings panel next.
+//!
+//! The shell is drawn with egui and the terminal grid with our own painter, in one render
+//! pass and one frame. See ADR 0008. Every colour comes from the theme tokens and every
+//! word from `strings`.
 
+pub mod layout;
+pub mod shell;
 pub mod strings;
 pub mod title_bar;

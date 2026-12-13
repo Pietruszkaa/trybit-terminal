@@ -13,7 +13,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use winit::application::ApplicationHandler;
-use winit::event::{ElementState, KeyEvent, MouseButton, WindowEvent};
+use winit::event::{ElementState, KeyEvent, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
 use winit::keyboard::{Key as WinitKey, ModifiersState, NamedKey};
 use winit::window::{Window, WindowId};
@@ -24,7 +24,9 @@ use crate::mux::{Axis, Close, Direction, Mux, PaneId, Rect};
 use crate::pty::CellSize;
 use crate::render::Renderer;
 use crate::session::Session;
-use crate::ui::title_bar::{Action as BarAction, Bar};
+use crate::ui::layout;
+use crate::ui::shell::Shell;
+use crate::ui::title_bar::{Action as BarAction, Tab};
 use compose::{compose, pane_area, PaneView};
 use latency::Latency;
 use present::Present;
@@ -64,9 +66,11 @@ struct App {
     /// The window's scale factor: the config's font size is in logical points, and
     /// the atlas is rasterised at `font_size * scale` physical pixels.
     scale: f64,
-    /// Where the pointer last was, in physical pixels, so a click can be placed in the
-    /// grid.
-    pointer: (f64, f64),
+    /// The egui shell: the title bar now, the sidebar and the panels next. Held out of
+    /// the renderer while a frame is drawn, so both can borrow it.
+    ui: Option<Shell>,
+    /// What the bar answered last frame. It is acted on with the event loop in hand.
+    pending: Option<BarAction>,
     mods: ModifiersState,
     shell: String,
     latency: Latency,
@@ -105,7 +109,8 @@ impl App {
             },
             grid: (80, 24),
             scale: 1.0,
-            pointer: (0.0, 0.0),
+            ui: None,
+            pending: None,
             mods: ModifiersState::empty(),
             shell: std::env::var("SHELL").unwrap_or_else(|_| "sh".to_string()),
             latency: Latency::from_env(),
@@ -114,7 +119,41 @@ impl App {
     }
 
     fn pane_area(&self) -> Rect {
-        pane_area(self.grid, self.config.tab_bar)
+        pane_area(self.grid)
+    }
+
+    /// The bar's height in physical pixels. Zero when the bar is switched off, and then
+    /// the terminal gets the whole window.
+    fn bar_px(&self) -> u32 {
+        layout::bar_height(self.scale, self.config.tab_bar)
+    }
+
+    /// The cell grid a window of `size` holds below the bar.
+    fn grid_for(&self, size: winit::dpi::PhysicalSize<u32>) -> (u16, u16) {
+        layout::grid_for(
+            (size.width, size.height),
+            (u32::from(self.cell.width), u32::from(self.cell.height)),
+            self.bar_px(),
+        )
+    }
+
+    /// The tabs as the bar shows them: a title, and whether it is the active one.
+    fn tabs(&self) -> Vec<Tab> {
+        let Some(mux) = &self.mux else {
+            return Vec::new();
+        };
+        mux.tabs()
+            .iter()
+            .enumerate()
+            .map(|(index, tab)| Tab {
+                title: self
+                    .sessions
+                    .get(&tab.focus)
+                    .map(|session| session.title())
+                    .unwrap_or_default(),
+                active: index == mux.active(),
+            })
+            .collect()
     }
 
     fn geometry(&self, rect: Rect) -> Geometry {
@@ -283,8 +322,12 @@ impl App {
             width: width as u16,
             height: height as u16,
         };
+        // The shell's text follows the terminal's family, so the two layers agree.
+        if let Some(shell) = &mut self.ui {
+            shell.set_font(&self.config.font_family);
+        }
         if let Some(size) = self.window.as_ref().map(|window| window.inner_size()) {
-            self.grid = grid_for(size, self.cell);
+            self.grid = self.grid_for(size);
         }
         eprintln!(
             "config: font {} at {} gave a {}x{} cell, grid {}x{}",
@@ -307,19 +350,13 @@ impl App {
         let Some(mux) = &self.mux else {
             return Vec::new();
         };
-        compose(
-            mux,
-            self.grid,
-            &self.config.theme,
-            self.config.tab_bar,
-            |pane| {
-                self.sessions.get(&pane).map(|session| PaneView {
-                    cells: session.cells(),
-                    cursor: session.cursor_cell(),
-                    title: session.title(),
-                })
-            },
-        )
+        compose(mux, self.grid, &self.config.theme, |pane| {
+            self.sessions.get(&pane).map(|session| PaneView {
+                cells: session.cells(),
+                cursor: session.cursor_cell(),
+                title: session.title(),
+            })
+        })
     }
 
     /// Sends a key to the focused pane, or runs a shortcut.
@@ -397,34 +434,10 @@ impl App {
         }
     }
 
-    /// The title bar as the last frame drew it. A click means what the picture says,
-    /// because the picture and the hit test are built by the same function.
-    fn title_bar(&self) -> Option<Bar> {
-        let mux = self.mux.as_ref()?;
-        if !self.config.tab_bar || self.grid.0 == 0 {
-            return None;
-        }
-        Some(Bar::new(mux, self.grid.0, &self.config.theme, |pane| {
-            self.sessions
-                .get(&pane)
-                .map(|session| session.title())
-                .unwrap_or_default()
-        }))
-    }
-
-    /// A click: on the title bar it picks a tab, closes one, or opens a new one. A click
-    /// anywhere else is not an action yet.
-    fn on_click(&mut self, event_loop: &ActiveEventLoop) {
-        if !self.config.tab_bar || self.cell.width == 0 || self.cell.height == 0 {
-            return;
-        }
-        let (x, y) = self.pointer;
-        let column = (x.max(0.0) / f64::from(self.cell.width)) as u16;
-        let row = (y.max(0.0) / f64::from(self.cell.height)) as u16;
-        if row != 0 {
-            return;
-        }
-        let Some(action) = self.title_bar().and_then(|bar| bar.hit(column)) else {
+    /// Does what the bar answered on the last frame. It needs the event loop, which the
+    /// frame itself does not have.
+    fn handle_bar(&mut self, event_loop: &ActiveEventLoop) {
+        let Some(action) = self.pending.take() else {
             return;
         };
         match action {
@@ -487,7 +500,7 @@ impl App {
         if let Some(renderer) = &mut self.renderer {
             renderer.resize(width, height);
         }
-        let grid = grid_for(winit::dpi::PhysicalSize::new(width, height), self.cell);
+        let grid = self.grid_for(winit::dpi::PhysicalSize::new(width, height));
         if grid == self.grid {
             return;
         }
@@ -507,7 +520,16 @@ impl App {
         let Some(mut renderer) = self.renderer.take() else {
             return;
         };
+        // The shell runs first: this frame's bar is decided before the frame is recorded,
+        // and the click it answers is acted on once the frame is out.
+        let mut shell = self.ui.take();
+        if let (Some(shell), Some(window)) = (shell.as_mut(), self.window.as_ref()) {
+            if let Some(action) = shell.run(window, &self.config.theme, &self.tabs()) {
+                self.pending = Some(action);
+            }
+        }
         let screen = self.compose();
+        let bar = self.bar_px();
         // The feedback request has to leave before the commit does, so it goes first.
         if let Some(present) = &mut self.present {
             present.request();
@@ -515,7 +537,7 @@ impl App {
         let rendered = {
             let latency = &mut self.latency;
             let mut drawn = || latency.on_drawn();
-            renderer.render_marked(&screen, &mut drawn)
+            renderer.render_marked(&screen, bar, shell.as_mut(), &mut drawn)
         };
         let present_at = std::time::Instant::now();
         // One refresh at 60 Hz is up to 17 ms away; the wait is part of the
@@ -532,7 +554,10 @@ impl App {
         // did not reach this time get another frame straight away.
         let more = renderer.pending();
         self.renderer = Some(renderer);
-        if more {
+        // A bar that is animating, or a hover that moved, asks for the next frame.
+        let animating = shell.as_ref().is_some_and(|shell| shell.wants_repaint());
+        self.ui = shell;
+        if more || animating {
             self.redraw();
         }
     }
@@ -583,7 +608,7 @@ impl ApplicationHandler<Wake> for App {
             width: cell_w as u16,
             height: cell_h as u16,
         };
-        self.grid = grid_for(window.inner_size(), self.cell);
+        self.grid = self.grid_for(window.inner_size());
         eprintln!(
             "config: scale {}, font {} px ({} x {}) gave a {cell_w}x{cell_h} cell, grid {}x{}",
             self.scale,
@@ -593,6 +618,15 @@ impl ApplicationHandler<Wake> for App {
             self.grid.0,
             self.grid.1
         );
+        // The shell shares the device and the frame loop of the grid, so it is built
+        // from the renderer, one surface for both.
+        self.ui = Some(Shell::new(
+            &window,
+            renderer.device(),
+            renderer.format(),
+            self.scale,
+            &self.config.font_family,
+        ));
         self.renderer = Some(renderer);
         // The measurement needs the window's own surface, so it is set up here.
         if self.latency.is_on() {
@@ -662,8 +696,19 @@ impl ApplicationHandler<Wake> for App {
     }
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
+        // The shell sees the event first. What egui uses does not reach the terminal,
+        // which is what a text field in the settings panel will need.
+        let consumed = match (self.ui.as_mut(), self.window.as_ref()) {
+            (Some(shell), Some(window)) => shell.on_event(window, &event),
+            _ => false,
+        };
         match event {
             WindowEvent::CloseRequested => event_loop.exit(),
+            WindowEvent::RedrawRequested => {
+                self.draw();
+                self.handle_bar(event_loop);
+            }
+            _ if consumed => self.redraw(),
             WindowEvent::Focused(focused) => {
                 // The measuring driver sends no key until it sees this, and stops on
                 // `false`: the fake-input protocol types into whatever has the focus.
@@ -672,18 +717,11 @@ impl ApplicationHandler<Wake> for App {
                 }
             }
             WindowEvent::ModifiersChanged(modifiers) => self.mods = modifiers.state(),
-            WindowEvent::CursorMoved { position, .. } => self.pointer = (position.x, position.y),
-            WindowEvent::MouseInput {
-                state: ElementState::Pressed,
-                button: MouseButton::Left,
-                ..
-            } => self.on_click(event_loop),
             WindowEvent::Resized(size) => self.on_resized(size.width, size.height),
             WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
                 self.on_scale_changed(scale_factor);
             }
             WindowEvent::KeyboardInput { event, .. } => self.on_key(event_loop, &event),
-            WindowEvent::RedrawRequested => self.draw(),
             _ => {}
         }
     }
@@ -731,14 +769,6 @@ fn translate(key: &WinitKey) -> Option<Key> {
 /// display with scale 2 needs twice the pixels for the same apparent size.
 pub fn font_pixels(font_size: f32, scale: f64) -> f32 {
     (f64::from(font_size) * scale) as f32
-}
-
-/// The cell grid a window of `size` holds, given the size of one cell.
-fn grid_for(size: winit::dpi::PhysicalSize<u32>, cell: CellSize) -> (u16, u16) {
-    (
-        (size.width / u32::from(cell.width)).max(1) as u16,
-        (size.height / u32::from(cell.height)).max(1) as u16,
-    )
 }
 
 /// Starts a watcher over `paths` that wakes the loop for a reload.

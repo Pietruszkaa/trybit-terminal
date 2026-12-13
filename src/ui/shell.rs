@@ -1,0 +1,194 @@
+//! The egui context of the window shell: events in, one frame of widgets, shapes out.
+//!
+//! The shell owns the only [`egui::Context`]. The renderer calls [`Shell::paint`] inside
+//! the render pass it already records the grid in, so one surface draws both. See
+//! ADR 0008.
+
+use winit::event::WindowEvent;
+use winit::window::Window;
+
+use crate::theme::Theme;
+
+use super::title_bar::{self, Action, Bar, Tab};
+
+pub struct Shell {
+    context: egui::Context,
+    state: egui_winit::State,
+    renderer: egui_wgpu::Renderer,
+    jobs: Vec<egui::ClippedPrimitive>,
+    textures: egui::TexturesDelta,
+    pixels_per_point: f32,
+    /// What the last frame drew, so the next click can be placed in it.
+    bar: Bar,
+    /// `TRYBIT_SHELL_TIMING`: print what one shell frame costs. Off by default, and it
+    /// only prints, so the frame it measures is the frame the window draws.
+    timing: bool,
+}
+
+impl Shell {
+    pub fn new(
+        window: &Window,
+        device: &wgpu::Device,
+        format: wgpu::TextureFormat,
+        scale: f64,
+        font_family: &str,
+    ) -> Self {
+        let context = context(font_family);
+        let state = egui_winit::State::new(
+            context.clone(),
+            egui::ViewportId::ROOT,
+            window,
+            Some(scale as f32),
+            window.theme(),
+            None,
+        );
+        let renderer = egui_wgpu::Renderer::new(device, format, None, 1, false);
+        Self {
+            context,
+            state,
+            renderer,
+            jobs: Vec::new(),
+            textures: egui::TexturesDelta::default(),
+            pixels_per_point: scale as f32,
+            bar: Bar::default(),
+            timing: std::env::var_os("TRYBIT_SHELL_TIMING").is_some(),
+        }
+    }
+
+    /// Gives the event to egui and says whether egui used it. What it used does not reach
+    /// the terminal, which is what a text field in the settings panel will need.
+    pub fn on_event(&mut self, window: &Window, event: &WindowEvent) -> bool {
+        self.state.on_window_event(window, event).consumed
+    }
+
+    /// Runs one frame of the bar and answers what a click there did.
+    pub fn run(&mut self, window: &Window, theme: &Theme, tabs: &[Tab]) -> Option<Action> {
+        let started = std::time::Instant::now();
+        let input = self.state.take_egui_input(window);
+        let mut action = None;
+        let output = self.context.run(input, |ctx| {
+            action = title_bar::show(ctx, theme, tabs, &mut self.bar);
+        });
+        self.state.handle_platform_output(window, output.platform_output);
+        self.pixels_per_point = output.pixels_per_point;
+        self.jobs = self
+            .context
+            .tessellate(output.shapes, output.pixels_per_point);
+        self.textures.append(output.textures_delta);
+        if self.timing {
+            eprintln!(
+                "shell: {:.0} us, {} shapes",
+                started.elapsed().as_secs_f64() * 1e6,
+                self.jobs.len()
+            );
+        }
+        action
+    }
+
+    /// Rasterises the shell's text again in another family, after a config change.
+    pub fn set_font(&mut self, font_family: &str) {
+        set_font(&self.context, font_family);
+    }
+
+    /// True when egui asked for another frame: an animation, or a hover that moved.
+    pub fn wants_repaint(&self) -> bool {
+        self.context.has_requested_repaint()
+    }
+
+    /// Draws the frame egui last built, into the pass the grid is already in.
+    pub fn paint(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        view: &wgpu::TextureView,
+        size: (u32, u32),
+    ) {
+        let screen = egui_wgpu::ScreenDescriptor {
+            size_in_pixels: [size.0.max(1), size.1.max(1)],
+            pixels_per_point: self.pixels_per_point,
+        };
+        for (id, delta) in &self.textures.set {
+            self.renderer.update_texture(device, queue, *id, delta);
+        }
+        self.renderer
+            .update_buffers(device, queue, encoder, &self.jobs, &screen);
+        let pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("shell"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Load,
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            depth_stencil_attachment: None,
+            timestamp_writes: None,
+            occlusion_query_set: None,
+        });
+        let mut pass = pass.forget_lifetime();
+        self.renderer.render(&mut pass, &self.jobs, &screen);
+        drop(pass);
+        for id in &self.textures.free {
+            self.renderer.free_texture(id);
+        }
+        self.textures.set.clear();
+        self.textures.free.clear();
+    }
+}
+
+/// A fresh context whose text is the terminal's own face, as the window builds it. The
+/// tests use this too, so the bar they click is measured with a real font.
+pub fn context(font_family: &str) -> egui::Context {
+    let context = egui::Context::default();
+    set_font(&context, font_family);
+    context
+}
+
+/// The bytes of the terminal's own face, found the same way the atlas finds it: the
+/// family the config names, else the system's monospace face.
+fn face(family: &str) -> Option<Vec<u8>> {
+    let mut db = fontdb::Database::new();
+    db.load_system_fonts();
+    let families: &[fontdb::Family] = if family.trim().is_empty() {
+        &[fontdb::Family::Monospace]
+    } else {
+        &[fontdb::Family::Name(family), fontdb::Family::Monospace]
+    };
+    let query = fontdb::Query {
+        families,
+        weight: fontdb::Weight::NORMAL,
+        stretch: fontdb::Stretch::Normal,
+        style: fontdb::Style::Normal,
+    };
+    // The named family, then the generic ones, then any face at all: a display with no
+    // monospace family still gets text in the bar rather than none.
+    let id = db
+        .query(&query)
+        .or_else(|| db.faces().next().map(|face| face.id))?;
+    db.with_face_data(id, |data, _index| data.to_vec())
+}
+
+/// Gives egui one family: the terminal's. Without this the shell has no font at all,
+/// because egui's own fonts are switched off (ADR 0008), and the two layers would draw
+/// two different faces.
+fn set_font(context: &egui::Context, family: &str) {
+    let Some(bytes) = face(family) else {
+        eprintln!("config: no font face for the shell, its text stays off");
+        return;
+    };
+    let mut fonts = egui::FontDefinitions::empty();
+    fonts.font_data.insert(
+        "terminal".to_owned(),
+        std::sync::Arc::new(egui::FontData::from_owned(bytes)),
+    );
+    for family in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
+        fonts
+            .families
+            .entry(family)
+            .or_default()
+            .push("terminal".to_owned());
+    }
+    context.set_fonts(fonts);
+}

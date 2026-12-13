@@ -35,6 +35,15 @@ swash = "0.2.10"
 wezterm-term = { git = "https://github.com/wezterm/wezterm", rev = "01821526971234923bc13a67bb3296556b56260f" }
 wgpu = "25"
 winit = "0.30.13"
+# Phase 6: the window shell (title bar, sidebar, panels). See
+# docs/decisions/0008-egui-for-the-shell.md. egui 0.32 is the release that pairs with
+# wgpu 25; a later egui needs a newer wgpu and a renderer bump first.
+# No default features: egui's own font files (epaint_default_fonts, OFL) and its
+# clipboard (arboard, BSL) are not wanted. The bar draws in the terminal's own family, and
+# the terminal owns the clipboard. `deny.toml` still allows permissive licences only.
+egui = { version = "0.32", default-features = false }
+egui-wgpu = "0.32"
+egui-winit = { version = "0.32", default-features = false }
 
 # The latency measurement reads presentation feedback from the compositor, and its
 # injector speaks KWin's fake-input protocol.

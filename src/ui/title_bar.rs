@@ -1,21 +1,41 @@
-//! The title bar: the logo dots, the tabs, and the new-tab button, in one row.
+//! The title bar: the logo dots, the tabs with their close button, and the new-tab
+//! button.
 //!
-//! The bar is the window's own title bar, not the desktop's. It carries the tab strip
-//! and little else, as `docs/ui-brief.md` asks. It draws into the same cell grid as the
-//! terminal, so the renderer needs no second drawing path.
+//! The bar is the window's own title bar, not the desktop's, as `docs/ui-brief.md` asks.
+//! It is drawn with egui (ADR 0008) so it can hover: a widget answers the pointer, and
+//! the same answer decides the colour it paints.
 //!
-//! Painting and clicking come from one list of spans: a label and the meaning of a click
-//! on it are built together, so the picture and the hit test cannot drift apart.
+//! No colour and no word lives here: the colours come from the theme tokens, the words
+//! from `strings`.
+
+use egui::{Align2, Color32, CornerRadius, FontId, Rect, Sense, Stroke, Vec2};
 
 use crate::colour::Colour;
-use crate::emulator::Cell;
-use crate::mux::{Mux, PaneId};
 use crate::theme::Theme;
 
 use super::strings;
 
-/// The rows the title bar takes at the top of the window.
-pub const HEIGHT: u16 = 1;
+/// The bar's height in logical points.
+pub const HEIGHT: f32 = 34.0;
+
+/// Left and right edge of the bar.
+const PADDING: f32 = 10.0;
+/// Left of a tab's label.
+const TAB_PAD: f32 = 10.0;
+/// Between two tabs.
+const TAB_GAP: f32 = 4.0;
+/// Room for the close button on the active tab.
+const CLOSE: f32 = 18.0;
+/// Between the tab strip and the new-tab button.
+const BEFORE_BUTTON: f32 = 8.0;
+const BUTTON: f32 = 24.0;
+/// How far the tab's fill is inset from the top and bottom of the bar.
+const INSET: f32 = 4.0;
+const RADIUS: u8 = 6;
+const DOT: f32 = 3.5;
+const DOT_GAP: f32 = 4.0;
+const AFTER_LOGO: f32 = 12.0;
+const FONT_SIZE: f32 = 13.0;
 
 /// What a click on the bar means.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -28,149 +48,216 @@ pub enum Action {
     NewTab,
 }
 
-/// One run of cells that share a meaning.
-struct Span {
-    x: u16,
-    cells: Vec<Cell>,
-    action: Option<Action>,
+/// One tab as the bar shows it.
+pub struct Tab {
+    /// The pane's title; an empty one shows `strings::FALLBACK_TITLE`.
+    pub title: String,
+    pub active: bool,
 }
 
-/// The bar for one frame: the cells it draws and the clicks it takes.
+/// One tab as the last frame drew it.
+#[derive(Debug, Clone)]
+pub struct Drawn {
+    pub rect: Rect,
+    pub label: String,
+    pub fill: Color32,
+    pub text: Color32,
+    pub hovered: bool,
+    pub active: bool,
+    /// False when the label had no room for the close button.
+    pub closable: bool,
+}
+
+/// What the last frame drew and where, so a test can aim a click at it. The frame
+/// keeps it, and the click of the next frame lands on it.
+#[derive(Default)]
 pub struct Bar {
-    spans: Vec<Span>,
-    width: u16,
-    background: Colour,
-    muted: Colour,
-}
-
-fn cell(ch: char, fg: Colour, bg: Colour, bold: bool) -> Cell {
-    Cell {
-        ch,
-        fg,
-        bg,
-        bold,
-        italic: false,
-        underline: false,
-    }
+    pub hits: Vec<(Rect, Action)>,
+    pub tabs: Vec<Drawn>,
 }
 
 impl Bar {
-    /// Builds the bar for `mux` at `width` columns. `title` gives a pane's name; an empty
-    /// one shows `strings::FALLBACK_TITLE`.
-    pub fn new(mux: &Mux, width: u16, theme: &Theme, title: impl Fn(PaneId) -> String) -> Self {
-        let ui = &theme.ui;
-        let mut spans = Vec::new();
-
-        // The logo: three dots in the brand colours, then one space before the tabs.
-        let mut logo = vec![cell(strings::BLANK, ui.text_muted, ui.surface, false)];
-        for (index, dot) in strings::LOGO_DOTS.iter().enumerate() {
-            let led = [ui.led1, ui.led2, ui.led3][index.min(2)];
-            logo.push(cell(*dot, led, ui.surface, false));
-        }
-        logo.push(cell(strings::AFTER_LOGO, ui.text_muted, ui.surface, false));
-        spans.push(Span {
-            x: 0,
-            cells: logo,
-            action: None,
-        });
-        let mut x = spans[0].cells.len() as u16;
-
-        // The tab strip. The last column is the new-tab button, so tabs stop before it.
-        let room = width.saturating_sub(1);
-        for (index, tab) in mux.tabs().iter().enumerate() {
-            if x >= room {
-                break;
-            }
-            let name = title(tab.focus);
-            let title = if name.is_empty() {
-                strings::FALLBACK_TITLE
-            } else {
-                &name
-            };
-            let active = index == mux.active();
-            let (fg, bg) = if active {
-                (ui.accent_contrast, ui.accent)
-            } else {
-                (ui.text_muted, ui.surface)
-            };
-            // The label is cut to the room that is left, so a long title cannot hide the
-            // button or push a tab over the edge.
-            let label = format!("{}:{title}", index + 1);
-            let mut cells: Vec<Cell> = label
-                .chars()
-                .take((room - x) as usize)
-                .map(|ch| cell(ch, fg, bg, active))
-                .collect();
-            if cells.is_empty() {
-                break;
-            }
-            let whole = cells.len() == label.chars().count();
-            let at = x;
-            x += cells.len() as u16;
-            spans.push(Span {
-                x: at,
-                cells: std::mem::take(&mut cells),
-                action: Some(Action::FocusTab(index)),
-            });
-            // The cross answers a click on its own, so it gets its own span. It is drawn
-            // only when the whole label fits: half a label is no place for a button.
-            if active && whole && x < room {
-                spans.push(Span {
-                    x,
-                    cells: vec![cell(strings::CLOSE_TAB, fg, bg, true)],
-                    action: Some(Action::CloseTab(index)),
-                });
-                x += 1;
-            }
-            // One space after the tab, so two neighbouring labels do not run together.
-            if x < room {
-                spans.push(Span {
-                    x,
-                    cells: vec![cell(strings::BLANK, fg, bg, active)],
-                    action: Some(Action::FocusTab(index)),
-                });
-                x += 1;
-            }
-        }
-
-        Self {
-            spans,
-            width,
-            background: ui.surface,
-            muted: ui.text_muted,
-        }
+    /// The action a click at `pos` means, in the layout of the last frame.
+    pub fn hit(&self, pos: egui::Pos2) -> Option<Action> {
+        self.hits
+            .iter()
+            .find(|(rect, _)| rect.contains(pos))
+            .map(|(_, action)| *action)
     }
+}
 
-    /// The cells of the whole bar, `width` of them.
-    pub fn row(&self) -> Vec<Cell> {
-        let mut row =
-            vec![cell(strings::BLANK, self.muted, self.background, false); self.width as usize];
-        for span in &self.spans {
-            for (offset, drawn) in span.cells.iter().enumerate() {
-                let at = span.x as usize + offset;
-                if at < row.len() {
-                    row[at] = drawn.clone();
+fn colour(colour: Colour) -> Color32 {
+    Color32::from_rgb(colour.r, colour.g, colour.b)
+}
+
+/// The label of a tab: its number, a colon, then its title.
+fn label(index: usize, title: &str) -> String {
+    let title = if title.is_empty() {
+        strings::FALLBACK_TITLE
+    } else {
+        title
+    };
+    format!("{}{}{}", index + 1, strings::TAB_NUMBER, title)
+}
+
+/// Draws the bar for one frame and answers what a click did, if one landed.
+pub fn show(ctx: &egui::Context, theme: &Theme, tabs: &[Tab], bar: &mut Bar) -> Option<Action> {
+    bar.hits.clear();
+    bar.tabs.clear();
+    let ui_theme = &theme.ui;
+    let mut action = None;
+
+    let frame = egui::Frame::NONE.fill(colour(ui_theme.surface));
+    egui::TopBottomPanel::top("title-bar")
+        .exact_height(HEIGHT)
+        .frame(frame)
+        .show(ctx, |ui| {
+            let font = FontId::proportional(FONT_SIZE);
+            let full = ui.max_rect();
+            let middle = full.center().y;
+            let mut x = full.left() + PADDING;
+
+            // The logo: three dots in the brand colours.
+            for led in [ui_theme.led1, ui_theme.led2, ui_theme.led3] {
+                ui.painter()
+                    .circle_filled(egui::pos2(x + DOT, middle), DOT, colour(led));
+                x += DOT * 2.0 + DOT_GAP;
+            }
+            x += AFTER_LOGO;
+
+            // The new-tab button sits at the right end and never moves.
+            let plus = Rect::from_center_size(
+                egui::pos2(full.right() - PADDING - BUTTON / 2.0, middle),
+                Vec2::splat(BUTTON),
+            );
+            let room = plus.left() - BEFORE_BUTTON;
+
+            for (index, tab) in tabs.iter().enumerate() {
+                let name = label(index, &tab.title);
+                let text_width = ui
+                    .painter()
+                    .layout_no_wrap(name.clone(), font.clone(), Color32::WHITE)
+                    .size()
+                    .x;
+                let labels = text_width + TAB_PAD * 2.0;
+                let wanted = labels + if tab.active { CLOSE } else { 0.0 };
+                let left = room - x;
+                if left < TAB_PAD * 2.0 + CLOSE {
+                    break;
+                }
+                let width = wanted.min(left);
+                let rect = Rect::from_min_size(
+                    egui::pos2(x, full.top() + INSET),
+                    Vec2::new(width, HEIGHT - INSET * 2.0),
+                );
+                x += width + TAB_GAP;
+                // The label fits only when the close button did not take its room.
+                let closable = tab.active && width >= wanted;
+
+                let response = ui
+                    .interact(rect, ui.id().with(("tab", index)), Sense::click())
+                    .on_hover_cursor(egui::CursorIcon::PointingHand);
+                let hovered = response.hovered();
+                let (fill, text) = if tab.active {
+                    (colour(ui_theme.accent), colour(ui_theme.accent_contrast))
+                } else if hovered {
+                    (colour(ui_theme.surface_2), colour(ui_theme.text))
+                } else {
+                    (Color32::TRANSPARENT, colour(ui_theme.text_muted))
+                };
+                if fill != Color32::TRANSPARENT {
+                    ui.painter()
+                        .rect_filled(rect, CornerRadius::same(RADIUS), fill);
+                }
+                ui.painter().text(
+                    egui::pos2(rect.left() + TAB_PAD, middle),
+                    Align2::LEFT_CENTER,
+                    &name,
+                    font.clone(),
+                    text,
+                );
+                if closable {
+                    let cross = Rect::from_center_size(
+                        egui::pos2(rect.right() - CLOSE / 2.0 - 1.0, middle),
+                        Vec2::splat(CLOSE),
+                    );
+                    let close = ui
+                        .interact(cross, ui.id().with(("close", index)), Sense::click())
+                        .on_hover_cursor(egui::CursorIcon::PointingHand);
+                    // A red square is the one signal this bar has, and it uses the
+                    // danger token, so a theme still decides it.
+                    if close.hovered() {
+                        ui.painter().rect_filled(
+                            cross.shrink(2.0),
+                            CornerRadius::same(RADIUS - 2),
+                            colour(ui_theme.danger),
+                        );
+                    }
+                    ui.painter().text(
+                        cross.center(),
+                        Align2::CENTER_CENTER,
+                        strings::CLOSE_TAB.to_string(),
+                        font.clone(),
+                        if close.hovered() {
+                            colour(ui_theme.accent_contrast)
+                        } else {
+                            text
+                        },
+                    );
+                    bar.hits.push((cross, Action::CloseTab(index)));
+                    if close.clicked() {
+                        action = Some(Action::CloseTab(index));
+                    }
+                }
+                bar.tabs.push(Drawn {
+                    rect,
+                    label: name,
+                    fill,
+                    text,
+                    hovered,
+                    active: tab.active,
+                    closable,
+                });
+                bar.hits.push((rect, Action::FocusTab(index)));
+                if response.clicked() && action.is_none() {
+                    action = Some(Action::FocusTab(index));
                 }
             }
-        }
-        // The new-tab button sits in the last column, so it never moves with the tabs.
-        if let Some(last) = row.last_mut() {
-            *last = cell(strings::NEW_TAB, self.muted, self.background, false);
-        }
-        row
-    }
 
-    /// What a click at column `x` does, if anything.
-    pub fn hit(&self, x: u16) -> Option<Action> {
-        if self.width == 0 {
-            return None;
-        }
-        if x >= self.width - 1 {
-            return Some(Action::NewTab);
-        }
-        self.spans
-            .iter()
-            .find(|span| x >= span.x && x < span.x + span.cells.len() as u16)
-            .and_then(|span| span.action)
-    }
+            // The new-tab button.
+            let response = ui
+                .interact(plus, ui.id().with("new-tab"), Sense::click())
+                .on_hover_cursor(egui::CursorIcon::PointingHand);
+            if response.hovered() {
+                ui.painter().rect_filled(
+                    plus.shrink(2.0),
+                    CornerRadius::same(RADIUS),
+                    colour(ui_theme.surface_2),
+                );
+            }
+            ui.painter().text(
+                plus.center(),
+                Align2::CENTER_CENTER,
+                strings::NEW_TAB.to_string(),
+                FontId::proportional(FONT_SIZE + 2.0),
+                if response.hovered() {
+                    colour(ui_theme.text)
+                } else {
+                    colour(ui_theme.text_muted)
+                },
+            );
+            bar.hits.push((plus, Action::NewTab));
+            if response.clicked() {
+                action = Some(Action::NewTab);
+            }
+
+            // One line under the bar, so it reads as its own band.
+            ui.painter().hline(
+                full.x_range(),
+                full.bottom() - 0.5,
+                Stroke::new(1.0_f32, colour(ui_theme.border)),
+            );
+        });
+
+    action
 }
