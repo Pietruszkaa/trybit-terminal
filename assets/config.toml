@@ -7,8 +7,8 @@ theme = "trybit-dark"
 
 # The font the grid is drawn with, and its size in pixels. A name the system does not
 # have falls back to its monospace face.
-font_family = "Adwaita Mono"
-font_size = 15.0
+font_family = "LiterationMono Nerd Font Mono"
+font_size = 14.0
 
 # Lines kept above the screen.
 scrollback = 3500
@@ -27,3 +27,6 @@ memory = true
 disk = true
 network = true
 progress = true
+# The disks the band measures, one row each. A second path on the same filesystem shows
+# the same number, because it is the same filesystem: name only the ones you watch.
+disk_mounts = ["/"]

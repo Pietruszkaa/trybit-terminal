@@ -448,8 +448,7 @@ struct Cached {
 
 impl Chain {
     fn load(family: &str) -> Result<(Self, String), String> {
-        let mut db = fontdb::Database::new();
-        db.load_system_fonts();
+        let db = crate::font::database();
         let families: &[fontdb::Family] = if family.trim().is_empty() {
             &[fontdb::Family::Monospace]
         } else {

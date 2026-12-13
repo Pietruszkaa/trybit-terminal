@@ -170,7 +170,10 @@ impl Painter {
                 compilation_options: Default::default(),
                 targets: &[Some(wgpu::ColorTargetState {
                     format,
-                    blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+                    // The shader returns the tint already multiplied by the glyph's coverage, so
+                    // a premultiplied blend draws the edge once. The plain alpha blend
+                    // would multiply it twice and every edge came out too dark.
+                    blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
                     write_mask: wgpu::ColorWrites::ALL,
                 })],
             }),

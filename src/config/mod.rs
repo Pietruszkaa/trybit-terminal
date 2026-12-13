@@ -29,6 +29,9 @@ pub struct Config {
     pub font_family: String,
     pub font_size: f32,
     pub scrollback: usize,
+    /// The mounts the status bar measures. One entry is one disk, so `/home` on the
+    /// same filesystem as `/` is not a second, identical row unless it is named here.
+    pub disk_mounts: Vec<String>,
     /// One off switch for the tab bar; false gives the panes the whole window.
     pub tab_bar: bool,
     /// One off switch for the status bar at the bottom, and one per number it shows.
@@ -65,9 +68,10 @@ impl Default for Config {
         Self {
             theme_name: "trybit-dark".to_string(),
             theme: Theme::default(),
-            font_family: "Adwaita Mono".to_string(),
-            font_size: 15.0,
+            font_family: crate::font::BUNDLED_FAMILY.to_string(),
+            font_size: 14.0,
             scrollback: 3500,
+            disk_mounts: vec!["/".to_string()],
             tab_bar: true,
             status_bar: true,
             status: Status::default(),
@@ -121,12 +125,28 @@ impl Config {
                 SCROLLBACK.end()
             ));
         }
+        let disk_mounts = raw
+            .status
+            .disk_mounts
+            .unwrap_or(defaults.disk_mounts)
+            .into_iter()
+            .map(|mount| mount.trim().to_string())
+            .filter(|mount| !mount.is_empty())
+            .collect::<Vec<_>>();
+        for mount in &disk_mounts {
+            if !mount.starts_with('/') {
+                return Err(format!(
+                    "disk_mounts: {mount} is not a path from the root, so it names no mount"
+                ));
+            }
+        }
         Ok(Self {
             theme_name,
             theme,
             font_family: raw.font_family.unwrap_or(defaults.font_family),
             font_size,
             scrollback,
+            disk_mounts,
             tab_bar: raw.ui.tab_bar.unwrap_or(defaults.tab_bar),
             status_bar: raw.ui.status_bar.unwrap_or(defaults.status_bar),
             status: Status {
@@ -216,4 +236,5 @@ struct RawStatus {
     disk: Option<bool>,
     network: Option<bool>,
     progress: Option<bool>,
+    disk_mounts: Option<Vec<String>>,
 }

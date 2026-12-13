@@ -6,7 +6,6 @@
 //! between two samples. The parsers are pure, so a sample file can be tested without the
 //! machine that wrote it.
 
-use std::collections::HashSet;
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
@@ -39,7 +38,12 @@ pub struct Sampler {
     net: Option<(u64, u64)>,
     at: Option<Instant>,
     period: Duration,
+    /// The mounts the config names, measured once a period.
+    mounts: Vec<String>,
 }
+
+/// The disk a fresh window watches before the config says otherwise.
+pub const DEFAULT_MOUNT: &str = "/";
 
 impl Default for Sampler {
     fn default() -> Self {
@@ -55,7 +59,19 @@ impl Sampler {
             net: None,
             at: None,
             period: Duration::from_millis(1000),
+            mounts: vec![DEFAULT_MOUNT.to_string()],
         }
+    }
+
+    /// Watches these mounts from the next sample on. An empty list is kept as it is:
+    /// the owner asked for no disks.
+    pub fn set_mounts(&mut self, mounts: Vec<String>) {
+        if mounts == self.mounts {
+            return;
+        }
+        self.mounts = mounts;
+        // Read again on the next frame, so the band shows the new disks at once.
+        self.at = None;
     }
 
     /// The numbers, read again at most once a period. Reading them costs a few small
@@ -94,9 +110,7 @@ impl Sampler {
             self.stats.memory_total = total;
         }
 
-        if let Some(text) = read("/proc/mounts") {
-            self.stats.disks = disks(&text, disk_usage);
-        }
+        self.stats.disks = disks(&self.mounts, disk_usage);
 
         if let Some((rx, tx)) = read("/proc/net/dev").and_then(|text| net_totals(&text)) {
             if let (Some((rx_before, tx_before)), true) = (self.net, since > 0.0) {
@@ -175,69 +189,25 @@ pub fn net_totals(text: &str) -> Option<(u64, u64)> {
     Some((rx, tx))
 }
 
-/// The filesystems in `/proc/mounts` that hold data, measured with `usage`. Pseudo
-/// filesystems are left out, one device is counted once, and a filesystem under a
-/// gigabyte (a boot partition, a snap) is not a disk a terminal user watches.
-pub fn disks(text: &str, usage: impl Fn(&str) -> Option<(u64, u64)>) -> Vec<Disk> {
-    let pseudo = [
-        "proc",
-        "sysfs",
-        "devtmpfs",
-        "devpts",
-        "tmpfs",
-        "ramfs",
-        "cgroup",
-        "cgroup2",
-        "overlay",
-        "squashfs",
-        "nsfs",
-        "mqueue",
-        "hugetlbfs",
-        "debugfs",
-        "tracefs",
-        "securityfs",
-        "configfs",
-        "pstore",
-        "bpf",
-        "fusectl",
-        "efivarfs",
-        "autofs",
-        "binfmt_misc",
-        "rpc_pipefs",
-        "fuse.portal",
-        "fuse.gvfsd-fuse",
-    ];
-    let mut seen = HashSet::new();
+/// The disks the owner watches, measured with `usage`: one entry per mount the config
+/// names, in that order. A mount that cannot be measured is left out, so a disk that is
+/// not plugged in is not a row of zeroes.
+pub fn disks(mounts: &[String], usage: impl Fn(&str) -> Option<(u64, u64)>) -> Vec<Disk> {
     let mut out = Vec::new();
-    for line in text.lines() {
-        let fields: Vec<&str> = line.split_whitespace().collect();
-        if fields.len() < 3 {
+    for mount in mounts {
+        if out.iter().any(|disk: &Disk| &disk.mount == mount) {
             continue;
         }
-        let (device, mount, kind) = (fields[0], fields[1], fields[2]);
-        if pseudo.contains(&kind) || !device.starts_with('/') {
-            continue;
-        }
-        let mount = unescape(mount);
-        if !seen.insert(mount.clone()) {
-            continue;
-        }
-        let Some((used, total)) = usage(&mount) else {
+        let Some((used, total)) = usage(mount) else {
             continue;
         };
-        if total < 1 << 30 {
-            continue;
-        }
-        out.push(Disk { mount, used, total });
+        out.push(Disk {
+            mount: mount.clone(),
+            used,
+            total,
+        });
     }
     out
-}
-
-/// `/proc/mounts` writes a space as `\040`, a tab as `\011` and a backslash as `\134`.
-fn unescape(text: &str) -> String {
-    text.replace("\\040", " ")
-        .replace("\\011", "\t")
-        .replace("\\134", "\\")
 }
 
 /// How full `mount` is, from `statvfs`.
@@ -314,27 +284,22 @@ mod tests {
     }
 
     #[test]
-    fn disks_keep_real_filesystems_once_and_large_enough() {
-        let text = "/dev/nvme0n1p2 / ext4 rw 0 0\n\
-                    /dev/nvme0n1p2 /home ext4 rw 0 0\n\
-                    proc /proc proc rw 0 0\n\
-                    tmpfs /run tmpfs rw 0 0\n\
-                    /dev/nvme0n1p1 /boot/efi vfat rw 0 0\n\
-                    /dev/mapper/data /mnt/my\\040data btrfs rw 0 0\n";
+    fn the_disks_are_the_mounts_the_owner_named() {
+        let mounts = ["/", "/data", "/missing", "/"].map(str::to_string);
         let usage = |mount: &str| match mount {
             "/" => Some((100, 500 << 30)),
-            "/boot/efi" => Some((10, 100 << 20)),
-            "/mnt/my data" => Some((1, 2 << 40)),
+            "/data" => Some((1, 2 << 40)),
             _ => None,
         };
-        let disks = disks(text, usage);
-        let mounts: Vec<&str> = disks.iter().map(|disk| disk.mount.as_str()).collect();
+        let disks = super::disks(&mounts, usage);
+        let named: Vec<&str> = disks.iter().map(|disk| disk.mount.as_str()).collect();
         assert_eq!(
-            mounts,
-            ["/", "/mnt/my data"],
-            "one device once, no boot partition"
+            named,
+            ["/", "/data"],
+            "in order, once, and only if it answers"
         );
         assert_eq!(disks[0].total, 500 << 30);
+        assert!(super::disks(&[], usage).is_empty(), "no disk asked for");
     }
 
     #[test]

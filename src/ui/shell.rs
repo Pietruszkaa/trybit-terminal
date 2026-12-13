@@ -169,8 +169,7 @@ pub fn context(font_family: &str) -> egui::Context {
 /// The bytes of the terminal's own face, found the same way the atlas finds it: the
 /// family the config names, else the system's monospace face.
 fn face(family: &str) -> Option<Vec<u8>> {
-    let mut db = fontdb::Database::new();
-    db.load_system_fonts();
+    let db = crate::font::database();
     let families: &[fontdb::Family] = if family.trim().is_empty() {
         &[fontdb::Family::Monospace]
     } else {

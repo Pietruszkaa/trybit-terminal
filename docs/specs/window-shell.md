@@ -79,17 +79,19 @@ as `#5b626c`), which is what the first version of the bar did before the test ex
 ## The status bar
 
 A band of 22 points at the bottom (`ui.status_bar`, default on), drawn in the same egui
-frame as the title bar:
+frame as the title bar. Each number carries an icon from the Lucide set (ADR 0009), drawn
+as strokes rather than a font:
 
 ```
-CPU 16%  RAM 4.9 GB / 16.6 GB  DISK / 85%  DISK /home 85%      ↓ 661 B/s   ↑ 759 B/s
+[cpu] 16%  [memory] 4.9 GB / 16.6 GB  [disk] / 85%      [down] 661 B/s  [up] 759 B/s
 ```
 
 - The numbers are the machine's own, read at most once a second: processor load from the
   change in `/proc/stat`, memory as used and total from `/proc/meminfo`, one entry per
-  real mounted filesystem from `/proc/mounts` and `statvfs`, and network speed from the
-  change in `/proc/net/dev` over every interface but the loopback. A filesystem under a
-  gigabyte and a pseudo filesystem are left out; two disks are named.
+  mount named by `[status] disk_mounts` (default `["/"]`) measured with `statvfs`, and
+  network speed from the change in `/proc/net/dev` over every interface but the loopback.
+  The band does not look for disks by itself: two paths on one filesystem would show the
+  same number twice, and only the owner knows which disks are worth a row.
 - Every number has a switch in `[status]` (`cpu`, `memory`, `disk`, `network`, `progress`),
   and `ui.status_bar` takes the whole band away. With the band off the terminal gets those
   22 points back.
@@ -99,3 +101,12 @@ CPU 16%  RAM 4.9 GB / 16.6 GB  DISK / 85%  DISK /home 85%      ↓ 661 B/s   ↑
   guesses at progress from the text on the screen.
 - The tab of a pane that has set no title of its own reads `user@host`, the name of the
   login and of the machine, so a tab says where the session is.
+
+## The face
+
+The window brings its own: `assets/fonts/LiterationMonoNerdFontMono-Regular.ttf`, the
+Liberation Mono outlines with the Nerd Fonts patches, under the SIL Open Font Licence in
+`LICENSES/liberation-mono-nerd-font.txt`. `font_family` names it by default
+(`LiterationMono Nerd Font Mono`), and `font_size` is 14 pixels. The face is loaded into the
+same font database as the system's faces, so the grid and the shell ask one place for a
+glyph, and a character the bundled face does not have still comes from the system.

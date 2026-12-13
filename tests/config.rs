@@ -50,6 +50,21 @@ fn a_font_that_did_not_build_is_not_recorded() {
 }
 
 #[test]
+fn the_disks_are_the_ones_the_file_names() {
+    let config = parse("[status]\ndisk_mounts = [\"/\", \"/data\"]\n").expect("two disks");
+    assert_eq!(config.disk_mounts, ["/", "/data"]);
+    assert_eq!(
+        Config::default().disk_mounts,
+        ["/"],
+        "one disk until the file says otherwise"
+    );
+    let empty = parse("[status]\ndisk_mounts = []\n").expect("no disks is a choice");
+    assert!(empty.disk_mounts.is_empty());
+    let err = parse("[status]\ndisk_mounts = [\"data\"]\n").unwrap_err();
+    assert!(err.contains("disk_mounts"), "{err}");
+}
+
+#[test]
 fn a_partial_file_keeps_the_defaults_for_the_rest() {
     let config = parse("font_size = 13.0\n").expect("a partial file is valid");
     assert_eq!(config.font_size, 13.0);

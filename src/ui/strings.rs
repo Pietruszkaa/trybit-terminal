@@ -24,14 +24,7 @@ pub const AFTER_LOGO: char = ' ';
 /// Fills the bar where no tab is.
 pub const BLANK: char = ' ';
 
-/// The status bar's words. The numbers ride beside them.
-pub const CPU: &str = "CPU";
-pub const MEMORY: &str = "RAM";
-pub const DISK: &str = "DISK";
-pub const RECEIVED: &str = "\u{2193}";
-pub const SENT: &str = "\u{2191}";
-/// How many disks the status bar names before it stops.
-pub const DISKS_SHOWN: usize = 2;
-/// A byte count's units, smallest first.
+/// A byte count's units, smallest first. The status bar's numbers ride beside an icon
+/// rather than a word, so the words it shows are this list, the mounts and the rates.
 pub const BYTE_UNITS: [&str; 5] = ["B", "kB", "MB", "GB", "TB"];
 pub const PER_SECOND: &str = "/s";

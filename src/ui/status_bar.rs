@@ -11,6 +11,7 @@ use crate::emulator::Progress;
 use crate::stats::Stats;
 use crate::theme::Theme;
 
+use super::icons::Icon;
 use super::strings;
 
 /// The band's height in logical points.
@@ -19,51 +20,73 @@ pub const HEIGHT: f32 = 22.0;
 const LINE: f32 = 2.0;
 const PADDING: f32 = 10.0;
 const FONT_SIZE: f32 = 11.0;
+/// The icon's box, square, in points.
+const ICON: f32 = 13.0;
+/// Between an icon and its number.
+const ICON_GAP: f32 = 5.0;
+/// Between two segments.
 const GAP: f32 = 14.0;
 
 fn colour(colour: crate::colour::Colour) -> Color32 {
     Color32::from_rgb(colour.r, colour.g, colour.b)
 }
 
-/// The left group's words, one per switch that is on: processor, memory, then the first
-/// few disks. Pure, so the switches can be checked without a window.
-pub fn segments(stats: &Stats, status: &Status) -> Vec<String> {
+/// One icon and its number, as the band draws them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Segment {
+    pub icon: Icon,
+    pub text: String,
+}
+
+impl Segment {
+    fn new(icon: Icon, text: String) -> Self {
+        Self { icon, text }
+    }
+}
+
+/// The left group: one segment per switch that is on, in a fixed order. Pure, so the
+/// switches can be checked without a window.
+pub fn segments(stats: &Stats, status: &Status) -> Vec<Segment> {
     let mut out = Vec::new();
     if status.cpu {
-        out.push(format!("{} {:.0}%", strings::CPU, stats.cpu));
+        out.push(Segment::new(Icon::Cpu, format!("{:.0}%", stats.cpu)));
     }
     if status.memory && stats.memory_total > 0 {
-        out.push(format!(
-            "{} {} / {}",
-            strings::MEMORY,
-            bytes(stats.memory_used),
-            bytes(stats.memory_total)
+        out.push(Segment::new(
+            Icon::Memory,
+            format!(
+                "{} / {}",
+                bytes(stats.memory_used),
+                bytes(stats.memory_total)
+            ),
         ));
     }
     if status.disk {
-        for disk in stats.disks.iter().take(strings::DISKS_SHOWN) {
+        for disk in &stats.disks {
             let share = if disk.total > 0 {
                 disk.used as f64 / disk.total as f64 * 100.0
             } else {
                 0.0
             };
-            out.push(format!("{} {} {share:.0}%", strings::DISK, disk.mount));
+            out.push(Segment::new(
+                Icon::Disk,
+                format!("{} {share:.0}%", disk.mount),
+            ));
         }
     }
     out
 }
 
-/// The right group's words: what the network did since the sample before.
-pub fn network(stats: &Stats, status: &Status) -> Option<String> {
-    status.network.then(|| {
-        format!(
-            "{} {}   {} {}",
-            strings::RECEIVED,
-            rate(stats.rx),
-            strings::SENT,
-            rate(stats.tx)
-        )
-    })
+/// The right group: what the network did since the sample before. Empty when the
+/// network switch is off.
+pub fn network(stats: &Stats, status: &Status) -> Vec<Segment> {
+    if !status.network {
+        return Vec::new();
+    }
+    vec![
+        Segment::new(Icon::Down, rate(stats.rx)),
+        Segment::new(Icon::Up, rate(stats.tx)),
+    ]
 }
 
 /// `5.2 GB`: a byte count as a person reads it.
@@ -89,6 +112,15 @@ fn rate(value: f64) -> String {
         bytes(value.round().max(0.0) as u64),
         strings::PER_SECOND
     )
+}
+
+/// How wide one segment is, icon and number together.
+fn width(segment: &Segment, painter: &egui::Painter, font: &FontId) -> f32 {
+    let text = painter
+        .layout_no_wrap(segment.text.clone(), font.clone(), Color32::WHITE)
+        .size()
+        .x;
+    ICON + ICON_GAP + text
 }
 
 /// Draws the band for one frame: the numbers on the left, the network on the right, and
@@ -118,33 +150,36 @@ pub fn show(
                 Stroke::new(1.0_f32, colour(ui_theme.border)),
             );
 
-            // The left group: one segment per switch that is on, in a fixed order.
-            let segments = segments(stats, status);
-            let mut x = full.left() + PADDING;
-            for segment in &segments {
+            let icon_at = |x: f32| {
+                Rect::from_center_size(egui::pos2(x + ICON / 2.0, middle), Vec2::splat(ICON))
+            };
+            let draw = |segment: &Segment, x: f32, colour: Color32| {
+                for shape in segment.icon.shapes(icon_at(x), colour) {
+                    painter.add(shape);
+                }
                 painter.text(
-                    egui::pos2(x, middle),
+                    egui::pos2(x + ICON + ICON_GAP, middle),
                     Align2::LEFT_CENTER,
-                    segment,
+                    &segment.text,
                     font.clone(),
-                    muted,
+                    colour,
                 );
-                x += painter
-                    .layout_no_wrap(segment.clone(), font.clone(), muted)
-                    .size()
-                    .x
-                    + GAP;
+            };
+
+            // The left group: one segment per switch that is on, in a fixed order.
+            let mut x = full.left() + PADDING;
+            for segment in &segments(stats, status) {
+                draw(segment, x, muted);
+                x += width(segment, painter, &font) + GAP;
             }
 
-            // The right group: what the network did since the sample before.
-            if let Some(right) = network(stats, status) {
-                painter.text(
-                    egui::pos2(full.right() - PADDING, middle),
-                    Align2::RIGHT_CENTER,
-                    right,
-                    font,
-                    text,
-                );
+            // The right group: what the network did since the sample before, right to left.
+            let mut right = full.right() - PADDING;
+            for segment in network(stats, status).iter().rev() {
+                let w = width(segment, painter, &font);
+                right -= w;
+                draw(segment, right, text);
+                right -= GAP;
             }
 
             // The progress line: 2 points along the bottom edge, only while a program

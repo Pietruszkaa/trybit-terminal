@@ -97,6 +97,7 @@ impl App {
         if let Some(message) = message {
             eprintln!("config: {message}");
         }
+        let disk_mounts = config.disk_mounts.clone();
         let watch = config_path
             .as_ref()
             .map(|path| watch_files(config::watch_paths(path, &config), proxy.clone()));
@@ -117,7 +118,11 @@ impl App {
             scale: 1.0,
             ui: None,
             pending: None,
-            sampler: Sampler::new(),
+            sampler: {
+                let mut sampler = Sampler::new();
+                sampler.set_mounts(disk_mounts.clone());
+                sampler
+            },
             name: stats::user_at_host(),
             mods: ModifiersState::empty(),
             shell: std::env::var("SHELL").unwrap_or_else(|_| "sh".to_string()),
@@ -281,6 +286,7 @@ impl App {
                     config.font_size != old.font_size || config.font_family != old.font_family;
                 eprintln!("config: reloaded {}", path.display());
                 self.config = config;
+                self.sampler.set_mounts(self.config.disk_mounts.clone());
                 // A font that does not build stays out of the config, so the file and the
                 // window never disagree about the font that is on screen.
                 if font_changed && !self.apply_font() {
@@ -611,8 +617,12 @@ impl Drop for App {
 
 impl ApplicationHandler<Wake> for App {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+        // The window's bar is the one this program draws, so the desktop's is off. The
+        // desktop still moves the window with its own modifier, and resizes it from the
+        // edges on a compositor that offers that to a frameless window.
         let attributes = Window::default_attributes()
             .with_title("TryBit Terminal")
+            .with_decorations(false)
             .with_inner_size(winit::dpi::LogicalSize::new(960, 640));
         let window = match event_loop.create_window(attributes) {
             Ok(window) => Arc::new(window),

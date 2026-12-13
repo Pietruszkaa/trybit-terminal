@@ -8,6 +8,7 @@ pub mod app;
 pub mod colour;
 pub mod config;
 pub mod emulator;
+pub mod font;
 pub mod mux;
 pub mod pty;
 pub mod render;

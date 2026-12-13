@@ -260,24 +260,24 @@ fn a_tab_without_a_title_shows_the_fallback_word() {
 
 #[test]
 fn the_bar_off_switch_gives_the_whole_window_to_the_terminal() {
-    assert_eq!(bar_height(1.0, true), 34);
+    assert_eq!(bar_height(1.0, true), HEIGHT as u32);
     assert_eq!(bar_height(1.0, false), 0, "the switch takes the band away");
     assert_eq!(
         bar_height(2.0, true),
-        68,
+        HEIGHT as u32 * 2,
         "the bar follows the display scale"
     );
-    // A 2560x1440 window with a 9x20 cell: 70 rows below the bar, 72 without it.
-    assert_eq!(grid_for((2560, 1440), (9, 20), 34, 0).1, 70);
+    // A 2560x1440 window with a 9x20 cell: 69 rows below a 38 point bar, 72 without it.
+    assert_eq!(grid_for((2560, 1440), (9, 20), 38, 0).1, 70);
     assert_eq!(grid_for((2560, 1440), (9, 20), 0, 0).1, 72);
-    assert_eq!(grid_for((2560, 1440), (9, 20), 34, 0).0, 284);
+    assert_eq!(grid_for((2560, 1440), (9, 20), 38, 0).0, 284);
     // A window shorter than the bar still asks for one row, never zero.
-    assert_eq!(grid_for((2560, 20), (9, 20), 34, 0).1, 1);
+    assert_eq!(grid_for((2560, 20), (9, 20), 38, 0).1, 1);
     // The status bar takes its own band: 22 points, 44 at scale 2, nothing when off.
     assert_eq!(status_height(1.0, true), 22);
     assert_eq!(status_height(1.0, false), 0);
     assert_eq!(status_height(2.0, true), 44);
-    assert_eq!(grid_for((2560, 1440), (9, 20), 34, 22).1, 69);
+    assert_eq!(grid_for((2560, 1440), (9, 20), 38, 22).1, 69);
 }
 
 fn many(count: usize, active: usize) -> Vec<Tab> {
@@ -364,4 +364,16 @@ fn the_active_tab_is_kept_in_view() {
         active.rect,
         drawn.bar.strip
     );
+}
+
+#[test]
+fn a_tab_stands_on_the_floor_of_the_bar() {
+    let ctx = context();
+    let frame = frame_with(&ctx, &tabs(), Vec::new(), 800.0);
+    assert_eq!(frame.bar.tabs.len(), 2);
+    for tab in &frame.bar.tabs {
+        assert_eq!(tab.rect.bottom(), HEIGHT, "the tab reaches the bar's floor");
+        assert!(tab.rect.top() > 0.0, "and not past its top");
+    }
+    assert_eq!(frame.bar.strip.bottom(), HEIGHT);
 }

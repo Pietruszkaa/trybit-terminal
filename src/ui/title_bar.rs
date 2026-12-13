@@ -16,7 +16,7 @@ use crate::theme::Theme;
 use super::strings;
 
 /// The bar's height in logical points.
-pub const HEIGHT: f32 = 34.0;
+pub const HEIGHT: f32 = 38.0;
 
 /// Left and right edge of the bar.
 const PADDING: f32 = 10.0;
@@ -32,9 +32,17 @@ const CLOSE: f32 = 18.0;
 /// Between the tab strip and the new-tab button.
 const BEFORE_BUTTON: f32 = 8.0;
 const BUTTON: f32 = 24.0;
-/// How far the tab's fill is inset from the top and bottom of the bar.
-const INSET: f32 = 4.0;
+/// How far the tab's fill is inset from the top of the bar. A tab stands on the bar's
+/// floor, so its two lower corners are square.
+const INSET: f32 = 5.0;
 const RADIUS: u8 = 6;
+/// A tab is rounded at its two upper corners and square where it meets the bar's floor.
+const TAB_CORNERS: CornerRadius = CornerRadius {
+    nw: RADIUS,
+    ne: RADIUS,
+    sw: 0,
+    se: 0,
+};
 /// The radius of one dot of the logo, in points. The chevron is two and a half dots tall
 /// on each side, so the whole logo stands 27 points high in a 34 point bar.
 const DOT: f32 = 2.6;
@@ -154,6 +162,14 @@ pub fn show(ctx: &egui::Context, theme: &Theme, tabs: &[Tab], bar: &mut Bar) -> 
             let middle = full.center().y;
             let mut x = full.left() + PADDING;
 
+            // One line under the bar, so it reads as its own band. It goes first: a tab
+            // stands on the bar's floor and covers the line where it is.
+            ui.painter().hline(
+                full.x_range(),
+                full.bottom() - 0.5,
+                Stroke::new(1.0_f32, colour(ui_theme.border)),
+            );
+
             // The logo: a chevron in `chev`, then three dots in `led1` to `led3`, at the
             // proportions of the brand's own drawing.
             let chevron = x + CHEVRON_STROKE / 2.0;
@@ -246,7 +262,7 @@ pub fn show(ctx: &egui::Context, theme: &Theme, tabs: &[Tab], bar: &mut Bar) -> 
                 let left = strip.left() + index as f32 * (width + TAB_GAP) - bar.scroll;
                 let rect = Rect::from_min_size(
                     egui::pos2(left, full.top() + INSET),
-                    Vec2::new(width, HEIGHT - INSET * 2.0),
+                    Vec2::new(width, HEIGHT - INSET),
                 );
                 if !rect.intersects(strip) {
                     continue;
@@ -266,7 +282,7 @@ pub fn show(ctx: &egui::Context, theme: &Theme, tabs: &[Tab], bar: &mut Bar) -> 
                     (Color32::TRANSPARENT, colour(ui_theme.text_muted))
                 };
                 if fill != Color32::TRANSPARENT {
-                    painter.rect_filled(rect, CornerRadius::same(RADIUS), fill);
+                    painter.rect_filled(rect, TAB_CORNERS, fill);
                 }
                 // The text may be longer than a narrow tab: it is cut at the tab's edge.
                 let text_rect = Rect::from_min_max(
@@ -277,7 +293,7 @@ pub fn show(ctx: &egui::Context, theme: &Theme, tabs: &[Tab], bar: &mut Bar) -> 
                     ),
                 );
                 painter.with_clip_rect(text_rect).text(
-                    egui::pos2(text_rect.left(), middle),
+                    egui::pos2(text_rect.left(), rect.center().y),
                     Align2::LEFT_CENTER,
                     &name,
                     font.clone(),
@@ -285,7 +301,7 @@ pub fn show(ctx: &egui::Context, theme: &Theme, tabs: &[Tab], bar: &mut Bar) -> 
                 );
                 if closable {
                     let cross = Rect::from_center_size(
-                        egui::pos2(rect.right() - CLOSE / 2.0 - 1.0, middle),
+                        egui::pos2(rect.right() - CLOSE / 2.0 - 1.0, rect.center().y),
                         Vec2::splat(CLOSE),
                     );
                     let close = ui
@@ -356,13 +372,6 @@ pub fn show(ctx: &egui::Context, theme: &Theme, tabs: &[Tab], bar: &mut Bar) -> 
             if response.clicked() {
                 action = Some(Action::NewTab);
             }
-
-            // One line under the bar, so it reads as its own band.
-            ui.painter().hline(
-                full.x_range(),
-                full.bottom() - 0.5,
-                Stroke::new(1.0_f32, colour(ui_theme.border)),
-            );
         });
 
     action

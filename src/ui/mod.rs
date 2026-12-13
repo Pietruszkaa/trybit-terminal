@@ -5,6 +5,7 @@
 //! pass and one frame. See ADR 0008. Every colour comes from the theme tokens and every
 //! word from `strings`.
 
+pub mod icons;
 pub mod layout;
 pub mod shell;
 pub mod status_bar;
