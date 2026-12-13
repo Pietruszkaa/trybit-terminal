@@ -69,7 +69,8 @@ impl Shell {
         let output = self.context.run(input, |ctx| {
             action = title_bar::show(ctx, theme, tabs, &mut self.bar);
         });
-        self.state.handle_platform_output(window, output.platform_output);
+        self.state
+            .handle_platform_output(window, output.platform_output);
         self.pixels_per_point = output.pixels_per_point;
         self.jobs = self
             .context

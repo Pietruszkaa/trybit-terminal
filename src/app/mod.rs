@@ -271,7 +271,9 @@ impl App {
                 }
                 self.retarget_watch();
                 if let Some(renderer) = self.renderer.as_mut() {
-                    renderer.set_background(self.config.theme.ui.bg);
+                    // The leftover strip below the last whole row takes the terminal's own
+                    // background, so the window ends where the grid ends.
+                    renderer.set_background(self.config.theme.terminal.background);
                 }
                 for session in self.sessions.values_mut() {
                     session.set_theme(&self.config.theme);
@@ -592,7 +594,7 @@ impl ApplicationHandler<Wake> for App {
         let renderer = match Renderer::new(
             window.clone(),
             wgpu::Backends::all(),
-            self.config.theme.ui.bg,
+            self.config.theme.terminal.background,
             font_pixels(self.config.font_size, self.scale),
             &self.config.font_family,
         ) {

@@ -14,7 +14,10 @@ A band of 34 points at the top of the window, above the panes (`ui.tab_bar`, def
  ●●● [1:sh] [2:vim ×]        +
 ```
 
-- The three dots are the logo, in the `led1`, `led2` and `led3` tokens, on `ui.surface`.
+- The logo is the brand's own drawing, `docs/logo/trybit-dark.svg`, in one place: a
+  chevron in `ui.chev`, then three dots in `ui.led1`, `ui.led2` and `ui.led3`. Its
+  proportions are the drawing's, so the dots and the chevron keep their ratio at any size,
+  and the whole logo stands 27 points high in the 34 point bar.
 - A tab reads `N:title`, the pane's title, or `shell` when the pane has none. The active
   tab is a rounded fill in `ui.accent` with `ui.accent_contrast` text; the others are
   `ui.text_muted`, and `ui.text` on `ui.surface_2` while the pointer is over them.
@@ -27,7 +30,11 @@ A band of 34 points at the top of the window, above the panes (`ui.tab_bar`, def
 - One line in `ui.border` under the band, so the bar reads as its own row.
 
 The band is 34 points tall, so at scale 1 it takes 34 physical pixels: the grid below it
-is `(height - 34) / cell_height` rows, and the whole window when the bar is off.
+is `(height - 34) / cell_height` rows, and the whole window when the bar is off. The grid
+is drawn 1:1 inside that band: the shader turns pixels into clip space against the band's
+height, and the pass viewport puts the band below the bar. A whole window height would
+squeeze every row by the bar's share. What is left below the last whole row takes the
+terminal's background, so the window ends where the grid ends.
 
 ## Clicks
 

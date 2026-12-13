@@ -32,8 +32,15 @@ const BUTTON: f32 = 24.0;
 /// How far the tab's fill is inset from the top and bottom of the bar.
 const INSET: f32 = 4.0;
 const RADIUS: u8 = 6;
-const DOT: f32 = 3.5;
-const DOT_GAP: f32 = 4.0;
+/// The radius of one dot of the logo, in points. The chevron is two and a half dots tall
+/// on each side, so the whole logo stands 27 points high in a 34 point bar.
+const DOT: f32 = 2.6;
+/// The logo's own proportions come from `docs/logo/trybit-dark.svg`: a 120x80 box, a
+/// chevron from 17 to 46 across and 15 to 65 down with a stroke of 12, and three dots of
+/// radius 6 at 63, 80 and 97 across. This is the one scale that fits them together, with
+/// the dots at `DOT`.
+const LOGO: f32 = DOT / 6.0;
+const CHEVRON_STROKE: f32 = 12.0 * LOGO;
 const AFTER_LOGO: f32 = 12.0;
 const FONT_SIZE: f32 = 13.0;
 
@@ -70,10 +77,21 @@ pub struct Drawn {
 
 /// What the last frame drew and where, so a test can aim a click at it. The frame
 /// keeps it, and the click of the next frame lands on it.
-#[derive(Default)]
 pub struct Bar {
     pub hits: Vec<(Rect, Action)>,
     pub tabs: Vec<Drawn>,
+    /// Where the logo was drawn, so a test can check the tabs clear it.
+    pub logo: Rect,
+}
+
+impl Default for Bar {
+    fn default() -> Self {
+        Self {
+            hits: Vec::new(),
+            tabs: Vec::new(),
+            logo: Rect::NOTHING,
+        }
+    }
 }
 
 impl Bar {
@@ -117,13 +135,41 @@ pub fn show(ctx: &egui::Context, theme: &Theme, tabs: &[Tab], bar: &mut Bar) -> 
             let middle = full.center().y;
             let mut x = full.left() + PADDING;
 
-            // The logo: three dots in the brand colours.
-            for led in [ui_theme.led1, ui_theme.led2, ui_theme.led3] {
+            // The logo: a chevron in `chev`, then three dots in `led1` to `led3`, at the
+            // proportions of the brand's own drawing.
+            let chevron = x + CHEVRON_STROKE / 2.0;
+            let half = 25.0 * LOGO;
+            let wide = 29.0 * LOGO;
+            // Two thick segments and a circle at each end and at the point: the drawing
+            // has round caps and a round join, and this layer's stroke has neither.
+            let ink = colour(ui_theme.chev);
+            let tip = egui::pos2(chevron, middle - half);
+            let elbow = egui::pos2(chevron + wide, middle);
+            let foot = egui::pos2(chevron, middle + half);
+            for (from, to) in [(tip, elbow), (elbow, foot)] {
                 ui.painter()
-                    .circle_filled(egui::pos2(x + DOT, middle), DOT, colour(led));
-                x += DOT * 2.0 + DOT_GAP;
+                    .line_segment([from, to], Stroke::new(CHEVRON_STROKE, ink));
             }
-            x += AFTER_LOGO;
+            for at in [tip, elbow, foot] {
+                ui.painter().circle_filled(at, CHEVRON_STROKE / 2.0, ink);
+            }
+            for (index, led) in [ui_theme.led1, ui_theme.led2, ui_theme.led3]
+                .into_iter()
+                .enumerate()
+            {
+                let at = chevron + (63.0 - 17.0 + 17.0 * index as f32) * LOGO;
+                ui.painter()
+                    .circle_filled(egui::pos2(at, middle), DOT, colour(led));
+            }
+            let logo = egui::Rect::from_min_max(
+                egui::pos2(x, middle - half - CHEVRON_STROKE / 2.0),
+                egui::pos2(
+                    chevron + (103.0 - 17.0) * LOGO + CHEVRON_STROKE / 2.0,
+                    middle + half + CHEVRON_STROKE / 2.0,
+                ),
+            );
+            bar.logo = logo;
+            x = logo.right() + AFTER_LOGO;
 
             // The new-tab button sits at the right end and never moves.
             let plus = Rect::from_center_size(

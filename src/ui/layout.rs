@@ -22,8 +22,5 @@ pub fn grid_for(size: (u32, u32), cell: (u32, u32), top: u32) -> (u16, u16) {
         return (1, 1);
     }
     let rows = size.1.saturating_sub(top) / cell.1;
-    (
-        (size.0 / cell.0).max(1) as u16,
-        rows.max(1) as u16,
-    )
+    ((size.0 / cell.0).max(1) as u16, rows.max(1) as u16)
 }

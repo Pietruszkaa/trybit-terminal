@@ -43,7 +43,7 @@ fn frame_with(ctx: &Context, tabs: &[Tab], events: Vec<Event>, width: f32) -> Fr
         events,
         ..Default::default()
     };
-    ctx.run(input, |ctx| {
+    let _ = ctx.run(input, |ctx| {
         action = show(ctx, &theme(), tabs, &mut bar);
     });
     Frame { action, bar }
@@ -72,7 +72,12 @@ fn centre(bar: &Bar, wanted: Action) -> Pos2 {
 fn the_bar_carries_a_numbered_tab_per_tab_and_the_new_tab_button() {
     let ctx = context();
     let drawn = frame_with(&ctx, &tabs(), vec![], 800.0);
-    let labels: Vec<&str> = drawn.bar.tabs.iter().map(|tab| tab.label.as_str()).collect();
+    let labels: Vec<&str> = drawn
+        .bar
+        .tabs
+        .iter()
+        .map(|tab| tab.label.as_str())
+        .collect();
     assert_eq!(labels, ["1:sh", "2:sh"]);
     let width = drawn.bar.tabs[0].rect.width();
     assert!(
@@ -80,7 +85,20 @@ fn the_bar_carries_a_numbered_tab_per_tab_and_the_new_tab_button() {
         "the label is measured with a real font: {width} points"
     );
     assert_eq!(drawn.bar.hits.len(), 4, "two tabs, one cross, one button");
-    assert!(drawn.bar.hits.iter().any(|(_, a)| *a == Action::FocusTab(1)));
+    assert!(
+        drawn.bar.tabs[0].rect.left() > drawn.bar.logo.right(),
+        "the tabs start after the logo, chevron and dots"
+    );
+    assert!(
+        drawn.bar.logo.height() <= HEIGHT,
+        "the logo fits the bar: {:?}",
+        drawn.bar.logo
+    );
+    assert!(drawn
+        .bar
+        .hits
+        .iter()
+        .any(|(_, a)| *a == Action::FocusTab(1)));
     assert!(drawn.bar.hits.iter().any(|(_, a)| *a == Action::NewTab));
 }
 
@@ -93,11 +111,7 @@ fn the_active_tab_carries_the_accent_and_the_others_stay_plain() {
     let second = &drawn.bar.tabs[1];
     assert_eq!(
         second.fill,
-        egui::Color32::from_rgb(
-            theme.ui.accent.r,
-            theme.ui.accent.g,
-            theme.ui.accent.b
-        ),
+        egui::Color32::from_rgb(theme.ui.accent.r, theme.ui.accent.g, theme.ui.accent.b),
         "the active tab takes the accent token"
     );
     assert_eq!(
@@ -178,13 +192,22 @@ fn a_click_on_the_empty_part_of_the_bar_does_nothing() {
     let first = frame_with(&ctx, &tabs(), vec![], 800.0);
     // Right of the last tab and left of the button.
     let last = first.bar.tabs[1].rect.right();
-    let plus = first.bar.hits.iter().find(|(_, a)| *a == Action::NewTab).map(|(r, _)| r.left()).expect("button");
+    let plus = first
+        .bar
+        .hits
+        .iter()
+        .find(|(_, a)| *a == Action::NewTab)
+        .map(|(r, _)| r.left())
+        .expect("button");
     assert!(plus > last, "there is an empty gap to click");
     let at = pos2((last + plus) / 2.0, HEIGHT / 2.0);
     assert_eq!(first.bar.hit(at), None);
     assert_eq!(frame_with(&ctx, &tabs(), press(at), 800.0).action, None);
     // The logo is not a button either.
-    assert_eq!(frame_with(&ctx, &tabs(), press(pos2(4.0, HEIGHT / 2.0)), 800.0).action, None);
+    assert_eq!(
+        frame_with(&ctx, &tabs(), press(pos2(4.0, HEIGHT / 2.0)), 800.0).action,
+        None
+    );
 }
 
 #[test]
@@ -224,7 +247,11 @@ fn a_tab_without_a_title_shows_the_fallback_word() {
 fn the_bar_off_switch_gives_the_whole_window_to_the_terminal() {
     assert_eq!(bar_height(1.0, true), 34);
     assert_eq!(bar_height(1.0, false), 0, "the switch takes the band away");
-    assert_eq!(bar_height(2.0, true), 68, "the bar follows the display scale");
+    assert_eq!(
+        bar_height(2.0, true),
+        68,
+        "the bar follows the display scale"
+    );
     // A 2560x1440 window with a 9x20 cell: 70 rows below the bar, 72 without it.
     assert_eq!(grid_for((2560, 1440), (9, 20), 34).1, 70);
     assert_eq!(grid_for((2560, 1440), (9, 20), 0).1, 72);

@@ -88,8 +88,7 @@ impl Renderer {
             .unwrap_or(caps.formats[0]);
         let capture = std::env::var_os("TRYBIT_CAPTURE").map(std::path::PathBuf::from);
         let config = wgpu::SurfaceConfiguration {
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT
-                | wgpu::TextureUsages::COPY_SRC,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
             format,
             width: size.width.max(1),
             height: size.height.max(1),
@@ -188,13 +187,12 @@ impl Renderer {
         drawn: &mut dyn FnMut(),
     ) -> Result<Timing, String> {
         let build_start = std::time::Instant::now();
-        self.painter.prepare(
-            &self.device,
-            &self.queue,
-            self.config.width,
-            self.config.height,
-            screen,
-        );
+        // The shader turns a pixel into clip space against the band the grid owns, and the
+        // pass viewport then maps that band onto the window below the bar. Passing the
+        // whole window here would squeeze every row by the bar's share.
+        let band = self.config.height.saturating_sub(top).max(1);
+        self.painter
+            .prepare(&self.device, &self.queue, self.config.width, band, screen);
 
         let frame = self
             .surface
@@ -227,7 +225,14 @@ impl Renderer {
             let (width, height) = (self.config.width, self.config.height);
             let top = top.min(height.saturating_sub(1));
             if top > 0 {
-                pass.set_viewport(0.0, top as f32, width as f32, (height - top) as f32, 0.0, 1.0);
+                pass.set_viewport(
+                    0.0,
+                    top as f32,
+                    width as f32,
+                    (height - top) as f32,
+                    0.0,
+                    1.0,
+                );
             }
             self.painter.record(&mut pass);
         }
@@ -299,7 +304,8 @@ impl Renderer {
             let mut out = Vec::with_capacity((width * height * 4) as usize);
             for row in 0..height {
                 let start = (row * padded) as usize;
-                for pixel in data[start..start + (width * 4) as usize].chunks_exact(4) {
+                let (pixels, _) = data[start..start + (width * 4) as usize].as_chunks::<4>();
+                for pixel in pixels {
                     let (r, b) = if rgba {
                         (pixel[0], pixel[2])
                     } else {
