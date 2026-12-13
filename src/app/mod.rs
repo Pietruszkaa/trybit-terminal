@@ -275,11 +275,8 @@ impl App {
             width: width as u16,
             height: height as u16,
         };
-        if let Some(window) = &self.window {
-            let size = window.inner_size();
-            let cols = (size.width / u32::from(self.cell.width)).max(1) as u16;
-            let rows = (size.height / u32::from(self.cell.height)).max(1) as u16;
-            self.grid = (cols, rows);
+        if let Some(size) = self.window.as_ref().map(|window| window.inner_size()) {
+            self.grid = grid_for(size, self.cell);
         }
         eprintln!(
             "config: font {} at {} gave a {}x{} cell, grid {}x{}",
@@ -413,12 +410,11 @@ impl App {
         if let Some(renderer) = &mut self.renderer {
             renderer.resize(width, height);
         }
-        let cols = (width / u32::from(self.cell.width)).max(1) as u16;
-        let rows = (height / u32::from(self.cell.height)).max(1) as u16;
-        if (cols, rows) == self.grid {
+        let grid = grid_for(winit::dpi::PhysicalSize::new(width, height), self.cell);
+        if grid == self.grid {
             return;
         }
-        self.grid = (cols, rows);
+        self.grid = grid;
         self.relayout();
     }
 
@@ -510,11 +506,7 @@ impl ApplicationHandler<Wake> for App {
             width: cell_w as u16,
             height: cell_h as u16,
         };
-        let size = window.inner_size();
-        self.grid = (
-            (size.width / cell_w).max(1) as u16,
-            (size.height / cell_h).max(1) as u16,
-        );
+        self.grid = grid_for(window.inner_size(), self.cell);
         eprintln!(
             "config: scale {}, font {} px ({} x {}) gave a {cell_w}x{cell_h} cell, grid {}x{}",
             self.scale,
@@ -656,6 +648,14 @@ fn translate(key: &WinitKey) -> Option<Key> {
 /// display with scale 2 needs twice the pixels for the same apparent size.
 pub fn font_pixels(font_size: f32, scale: f64) -> f32 {
     (f64::from(font_size) * scale) as f32
+}
+
+/// The cell grid a window of `size` holds, given the size of one cell.
+fn grid_for(size: winit::dpi::PhysicalSize<u32>, cell: CellSize) -> (u16, u16) {
+    (
+        (size.width / u32::from(cell.width)).max(1) as u16,
+        (size.height / u32::from(cell.height)).max(1) as u16,
+    )
 }
 
 /// Starts a watcher over `paths` that wakes the loop for a reload.
