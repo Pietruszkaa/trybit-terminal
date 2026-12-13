@@ -20,24 +20,20 @@ impl Colour {
         b: 255,
     };
 
-    /// The colour as a clear value: 0.0 to 1.0 per channel, opaque.
+    /// The colour as a clear value: 0.0 to 1.0 per channel, opaque, linear.
     pub fn rgba_f64(self) -> [f64; 4] {
-        [
-            self.r as f64 / 255.0,
-            self.g as f64 / 255.0,
-            self.b as f64 / 255.0,
-            1.0,
-        ]
+        let linear = |c: u8| linear(f64::from(c) / 255.0);
+        [linear(self.r), linear(self.g), linear(self.b), 1.0]
     }
 
-    /// The colour as the renderer wants it: 0.0 to 1.0 per channel, opaque.
+    /// The colour as the renderer wants it: 0.0 to 1.0 per channel, opaque, linear.
+    ///
+    /// The surface and the offscreen target are both sRGB, so the GPU encodes what the
+    /// shader writes. The value it writes must be linear, or every colour comes out
+    /// lighter than the theme file says: `#1b1f26` written as it is showed as `#5b626c`.
     pub fn rgba(self) -> [f32; 4] {
-        [
-            self.r as f32 / 255.0,
-            self.g as f32 / 255.0,
-            self.b as f32 / 255.0,
-            1.0,
-        ]
+        let linear = |c: u8| linear(f64::from(c) / 255.0) as f32;
+        [linear(self.r), linear(self.g), linear(self.b), 1.0]
     }
 
     /// Parses `#rrggbb`. The error names the caller's token, not the hex.
@@ -81,6 +77,15 @@ impl Colour {
             g: channel(self.g, other.g),
             b: channel(self.b, other.b),
         }
+    }
+}
+
+/// One sRGB channel of 0.0 to 1.0 taken to linear, as an sRGB target expects.
+fn linear(channel: f64) -> f64 {
+    if channel <= 0.04045 {
+        channel / 12.92
+    } else {
+        ((channel + 0.055) / 1.055).powf(2.4)
     }
 }
 

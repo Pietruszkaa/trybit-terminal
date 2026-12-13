@@ -76,15 +76,18 @@ fn no_colour_literal_lives_outside_the_colour_type() {
 
 /// WCAG relative luminance of a colour, for the contrast check below.
 fn luminance(colour: trybit_terminal::emulator::Colour) -> f64 {
-    let [r, g, b, _] = colour.rgba_f64();
-    let channel = |value: f64| {
+    // The bytes are sRGB, and WCAG contrast is defined on sRGB, so the transfer function
+    // is applied here. `rgba_f64` is already linear for the renderer and would apply it
+    // twice.
+    let channel = |value: u8| {
+        let value = f64::from(value) / 255.0;
         if value <= 0.03928 {
             value / 12.92
         } else {
             ((value + 0.055) / 1.055).powf(2.4)
         }
     };
-    0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b)
+    0.2126 * channel(colour.r) + 0.7152 * channel(colour.g) + 0.0722 * channel(colour.b)
 }
 
 fn contrast(a: trybit_terminal::emulator::Colour, b: trybit_terminal::emulator::Colour) -> f64 {
