@@ -13,7 +13,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use winit::application::ApplicationHandler;
-use winit::event::{ElementState, KeyEvent, WindowEvent};
+use winit::event::{ElementState, KeyEvent, MouseButton, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
 use winit::keyboard::{Key as WinitKey, ModifiersState, NamedKey};
 use winit::window::{Window, WindowId};
@@ -24,6 +24,7 @@ use crate::mux::{Axis, Close, Direction, Mux, PaneId, Rect};
 use crate::pty::CellSize;
 use crate::render::Renderer;
 use crate::session::Session;
+use crate::ui::title_bar::{Action as BarAction, Bar};
 use compose::{compose, pane_area, PaneView};
 use latency::Latency;
 use present::Present;
@@ -63,6 +64,9 @@ struct App {
     /// The window's scale factor: the config's font size is in logical points, and
     /// the atlas is rasterised at `font_size * scale` physical pixels.
     scale: f64,
+    /// Where the pointer last was, in physical pixels, so a click can be placed in the
+    /// grid.
+    pointer: (f64, f64),
     mods: ModifiersState,
     shell: String,
     latency: Latency,
@@ -101,6 +105,7 @@ impl App {
             },
             grid: (80, 24),
             scale: 1.0,
+            pointer: (0.0, 0.0),
             mods: ModifiersState::empty(),
             shell: std::env::var("SHELL").unwrap_or_else(|_| "sh".to_string()),
             latency: Latency::from_env(),
@@ -392,6 +397,74 @@ impl App {
         }
     }
 
+    /// The title bar as the last frame drew it. A click means what the picture says,
+    /// because the picture and the hit test are built by the same function.
+    fn title_bar(&self) -> Option<Bar> {
+        let mux = self.mux.as_ref()?;
+        if !self.config.tab_bar || self.grid.0 == 0 {
+            return None;
+        }
+        Some(Bar::new(mux, self.grid.0, &self.config.theme, |pane| {
+            self.sessions
+                .get(&pane)
+                .map(|session| session.title())
+                .unwrap_or_default()
+        }))
+    }
+
+    /// A click: on the title bar it picks a tab, closes one, or opens a new one. A click
+    /// anywhere else is not an action yet.
+    fn on_click(&mut self, event_loop: &ActiveEventLoop) {
+        if !self.config.tab_bar || self.cell.width == 0 || self.cell.height == 0 {
+            return;
+        }
+        let (x, y) = self.pointer;
+        let column = (x.max(0.0) / f64::from(self.cell.width)) as u16;
+        let row = (y.max(0.0) / f64::from(self.cell.height)) as u16;
+        if row != 0 {
+            return;
+        }
+        let Some(action) = self.title_bar().and_then(|bar| bar.hit(column)) else {
+            return;
+        };
+        match action {
+            BarAction::FocusTab(index) => {
+                let changed = self.mux.as_mut().is_some_and(|mux| mux.select_tab(index));
+                if changed {
+                    self.relayout();
+                }
+            }
+            BarAction::CloseTab(index) => self.close_tab(event_loop, index),
+            BarAction::NewTab => self.new_tab(),
+        }
+    }
+
+    /// Closes a tab and every pane in it. The window closes with the last pane of the
+    /// last tab, the same as a closed pane does.
+    fn close_tab(&mut self, event_loop: &ActiveEventLoop, index: usize) {
+        let Some(panes) = self
+            .mux
+            .as_ref()
+            .and_then(|mux| mux.tabs().get(index))
+            .map(|tab| tab.panes())
+        else {
+            return;
+        };
+        for pane in panes {
+            if let Some(mut session) = self.sessions.remove(&pane) {
+                session.close();
+            }
+            let Some(outcome) = self.mux.as_mut().and_then(|mux| mux.close_pane(pane)) else {
+                continue;
+            };
+            if outcome == Close::Window {
+                event_loop.exit();
+                return;
+            }
+        }
+        self.relayout();
+    }
+
     /// Takes the new scale: the font is rasterised again at the new size and the grid
     /// is recomputed, so text keeps its logical size when the window moves to a display
     /// with another scale.
@@ -599,6 +672,12 @@ impl ApplicationHandler<Wake> for App {
                 }
             }
             WindowEvent::ModifiersChanged(modifiers) => self.mods = modifiers.state(),
+            WindowEvent::CursorMoved { position, .. } => self.pointer = (position.x, position.y),
+            WindowEvent::MouseInput {
+                state: ElementState::Pressed,
+                button: MouseButton::Left,
+                ..
+            } => self.on_click(event_loop),
             WindowEvent::Resized(size) => self.on_resized(size.width, size.height),
             WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
                 self.on_scale_changed(scale_factor);

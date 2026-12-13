@@ -37,17 +37,28 @@ fn the_tab_bar_shows_every_tab_and_reverses_the_active_one() {
         Some(view("", "sh", None))
     });
     let bar = line(&screen, 0);
-    assert!(bar.starts_with(" 1:sh  2:sh "), "the bar reads {bar:?}");
-    // The active tab is tab 2, so its cells are reversed. Each label is six cells.
+    // The logo takes the first five columns, then two tabs, then the new-tab button last.
+    assert!(bar.starts_with(" ●●● 1:sh 2:sh× "), "the bar reads {bar:?}");
+    assert!(
+        bar.ends_with('+'),
+        "the button sits at the right end: {bar:?}"
+    );
+    // The active tab is tab 2, so its cells are reversed.
     let theme = theme();
-    let active = &screen[0][7];
+    let active = &screen[0][10];
     assert_eq!(active.ch, '2');
     assert_eq!(active.fg, theme.ui.accent_contrast);
     assert_eq!(active.bg, theme.ui.accent);
-    let inactive = &screen[0][1];
+    let inactive = &screen[0][5];
     assert_eq!(inactive.ch, '1');
     assert_eq!(inactive.fg, theme.ui.text_muted);
     assert_eq!(inactive.bg, theme.ui.surface);
+    // The logo dots carry the three brand tokens, on the bar's surface.
+    for (index, dot) in screen[0][1..4].iter().enumerate() {
+        assert_eq!(dot.ch, '●');
+        assert_eq!(dot.bg, theme.ui.surface);
+        assert_eq!(dot.fg, [theme.ui.led1, theme.ui.led2, theme.ui.led3][index]);
+    }
 }
 
 #[test]
@@ -142,9 +153,9 @@ fn a_second_theme_changes_the_chrome_colours() {
         Some(view("", "sh", None))
     });
     // Two tabs: the first one is inactive, so it carries the surface and muted text.
-    assert_eq!(screen[0][1].bg, classic.ui.surface);
-    assert_eq!(screen[0][1].fg, classic.ui.text_muted);
-    assert_eq!(screen[0][7].bg, classic.ui.accent);
+    assert_eq!(screen[0][5].bg, classic.ui.surface);
+    assert_eq!(screen[0][5].fg, classic.ui.text_muted);
+    assert_eq!(screen[0][10].bg, classic.ui.accent);
     assert_ne!(classic.ui.surface, theme().ui.surface);
 }
 

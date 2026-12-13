@@ -7,9 +7,7 @@
 use crate::emulator::Cell;
 use crate::mux::{Mux, PaneId, Rect};
 use crate::theme::Theme;
-
-/// The rows the tab bar takes at the top of the window.
-pub const TAB_BAR_ROWS: u16 = 1;
+use crate::ui::title_bar::{Bar, HEIGHT as TAB_BAR_ROWS};
 
 /// What one pane shows: its cells, where its cursor is, and its title.
 pub struct PaneView {
@@ -41,7 +39,10 @@ pub fn compose(
         return screen;
     }
     if tab_bar {
-        paint_tab_bar(&mut screen, mux, theme, &view);
+        let bar = Bar::new(mux, cols, theme, |pane| {
+            view(pane).map(|pane| pane.title).unwrap_or_default()
+        });
+        screen[0] = bar.row();
     }
 
     let area = pane_area(grid, tab_bar);
@@ -84,47 +85,6 @@ pub fn compose(
 pub fn pane_area(grid: (u16, u16), tab_bar: bool) -> Rect {
     let top = if tab_bar { TAB_BAR_ROWS } else { 0 };
     Rect::new(0, top, grid.0, grid.1.saturating_sub(top))
-}
-
-fn paint_tab_bar(
-    screen: &mut [Vec<Cell>],
-    mux: &Mux,
-    theme: &Theme,
-    view: &impl Fn(PaneId) -> Option<PaneView>,
-) {
-    // The bar is a surface, not a strip of terminal: fill the row before the labels.
-    for cell in screen[0].iter_mut() {
-        cell.fg = theme.ui.text_muted;
-        cell.bg = theme.ui.surface;
-    }
-    let mut x = 0usize;
-    for (index, tab) in mux.tabs().iter().enumerate() {
-        let title = view(tab.focus)
-            .map(|pane| pane.title)
-            .filter(|title| !title.is_empty())
-            .unwrap_or_else(|| "shell".to_string());
-        let label = format!(" {}:{} ", index + 1, title);
-        let active = index == mux.active();
-        for ch in label.chars() {
-            if x >= screen[0].len() {
-                return;
-            }
-            let (fg, bg) = if active {
-                (theme.ui.accent_contrast, theme.ui.accent)
-            } else {
-                (theme.ui.text_muted, theme.ui.surface)
-            };
-            screen[0][x] = Cell {
-                ch,
-                fg,
-                bg,
-                bold: active,
-                italic: false,
-                underline: false,
-            };
-            x += 1;
-        }
-    }
 }
 
 /// Paints the cells between panes, so a split is visible.

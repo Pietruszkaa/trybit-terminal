@@ -16,6 +16,9 @@ knows nothing about sessions or layout.
 | `src/colour.rs` | The program's only colour type: hex, blends. | nothing | `docs/modules/config-and-theme.md` |
 | `src/config/mod.rs` | The TOML config: defaults, validation, first-run file. | `theme`, `serde`, `toml` | `docs/modules/config-and-theme.md` |
 | `src/config/watch.rs` | Wakes the app when the config or theme file changes. | nothing | `docs/modules/config-and-theme.md` |
+| `src/ui/mod.rs` | The window shell drawn into the cell grid: the title bar now, the sidebar and the panels next. | `emulator`, `mux`, `theme` | `docs/specs/window-shell.md` |
+| `src/ui/title_bar.rs` | The logo dots, the tabs, the close cross and the new-tab button, with the click each one takes. | `mux`, `theme` | `docs/specs/window-shell.md` |
+| `src/ui/strings.rs` | Every user-facing string, in one place. | nothing | `docs/specs/window-shell.md` |
 | `src/theme/mod.rs` | The colour tokens, the built-in themes, the ANSI table. | `colour`, `serde`, `toml` | `docs/modules/config-and-theme.md` |
 | `src/emulator/mod.rs` | The only place that names a `wezterm-term` type. | upstream | `docs/modules/emulator.md` |
 | `src/session/mod.rs` | One pane's terminal: pty, emulator and the reader thread. | `emulator`, `pty` | `docs/modules/session.md` |

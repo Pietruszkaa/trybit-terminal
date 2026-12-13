@@ -13,3 +13,4 @@ pub mod pty;
 pub mod render;
 pub mod session;
 pub mod theme;
+pub mod ui;
