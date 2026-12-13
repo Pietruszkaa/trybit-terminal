@@ -58,7 +58,13 @@ impl Shell {
     /// Gives the event to egui and says whether egui used it. What it used does not reach
     /// the terminal, which is what a text field in the settings panel will need.
     pub fn on_event(&mut self, window: &Window, event: &WindowEvent) -> bool {
-        self.state.on_window_event(window, event).consumed
+        let response = self.state.on_window_event(window, event);
+        if response.repaint {
+            // A hover that moved, or a wheel over the strip, needs the next frame even
+            // when egui did not use the event: the bar's own reading of it is the picture.
+            self.context.request_repaint();
+        }
+        response.consumed
     }
 
     /// Runs one frame of the bar and answers what a click there did.

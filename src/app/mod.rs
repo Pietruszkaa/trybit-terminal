@@ -726,6 +726,10 @@ impl ApplicationHandler<Wake> for App {
             WindowEvent::KeyboardInput { event, .. } => self.on_key(event_loop, &event),
             _ => {}
         }
+        // egui asked for a frame: a hover moved, or the wheel scrolled the tab strip.
+        if self.ui.as_ref().is_some_and(|shell| shell.wants_repaint()) {
+            self.redraw();
+        }
     }
 }
 

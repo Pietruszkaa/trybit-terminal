@@ -24,6 +24,9 @@ const PADDING: f32 = 10.0;
 const TAB_PAD: f32 = 10.0;
 /// Between two tabs.
 const TAB_GAP: f32 = 4.0;
+/// The widest a tab gets, and the narrowest before the strip scrolls instead.
+const TAB_MAX: f32 = 180.0;
+const TAB_MIN: f32 = 90.0;
 /// Room for the close button on the active tab.
 const CLOSE: f32 = 18.0;
 /// Between the tab strip and the new-tab button.
@@ -82,6 +85,16 @@ pub struct Bar {
     pub tabs: Vec<Drawn>,
     /// Where the logo was drawn, so a test can check the tabs clear it.
     pub logo: Rect,
+    /// The band the tabs live in, and the width each one was drawn at.
+    pub strip: Rect,
+    pub tab_width: f32,
+    /// How far the strip can scroll, and how far it has: both 0 while the tabs fit.
+    pub scroll_max: f32,
+    pub scroll: f32,
+    /// What the wheel said over the strip this frame, after the pointer's share.
+    pub wheel: f32,
+    /// The tab that was active on the frame before, so a change can bring it into view.
+    pub active: Option<usize>,
 }
 
 impl Default for Bar {
@@ -90,6 +103,12 @@ impl Default for Bar {
             hits: Vec::new(),
             tabs: Vec::new(),
             logo: Rect::NOTHING,
+            strip: Rect::NOTHING,
+            tab_width: 0.0,
+            scroll_max: 0.0,
+            scroll: 0.0,
+            wheel: 0.0,
+            active: None,
         }
     }
 }
@@ -176,29 +195,64 @@ pub fn show(ctx: &egui::Context, theme: &Theme, tabs: &[Tab], bar: &mut Bar) -> 
                 egui::pos2(full.right() - PADDING - BUTTON / 2.0, middle),
                 Vec2::splat(BUTTON),
             );
-            let room = plus.left() - BEFORE_BUTTON;
+            // The strip: every tab the same width, which shrinks as the tabs multiply,
+            // down to `TAB_MIN`, and then the strip scrolls under the pointer's wheel.
+            let strip = Rect::from_min_max(
+                egui::pos2(x, full.top()),
+                egui::pos2(plus.left() - BEFORE_BUTTON, full.bottom()),
+            );
+            let count = tabs.len() as f32;
+            let width = if count > 0.0 {
+                let fits = (strip.width() - TAB_GAP * (count - 1.0)) / count;
+                fits.clamp(TAB_MIN, TAB_MAX)
+            } else {
+                TAB_MAX
+            };
+            let total = width * count + TAB_GAP * (count - 1.0).max(0.0);
+            let over = (total - strip.width()).max(0.0);
+            bar.scroll = bar.scroll.clamp(0.0, over);
+            // The wheel scrolls the strip while the pointer is over it.
+            bar.wheel = 0.0;
+            if ui.rect_contains_pointer(strip) {
+                let wheel = ui.input(|input| input.raw_scroll_delta.y);
+                bar.wheel = wheel;
+                if wheel != 0.0 {
+                    // A wheel down moves the strip towards the later tabs.
+                    bar.scroll = (bar.scroll - wheel).clamp(0.0, over);
+                }
+            }
+            // A new active tab is brought into view. The wheel then has its way: the
+            // strip stays where it was pushed, as a browser's does.
+            if let Some(index) = tabs.iter().position(|tab| tab.active) {
+                if bar.active != Some(index) {
+                    let left = index as f32 * (width + TAB_GAP);
+                    let right = left + width;
+                    if left < bar.scroll {
+                        bar.scroll = left;
+                    } else if right > bar.scroll + strip.width() {
+                        bar.scroll = right - strip.width();
+                    }
+                    bar.scroll = bar.scroll.clamp(0.0, over);
+                }
+                bar.active = Some(index);
+            }
+            bar.strip = strip;
+            bar.tab_width = width;
+            bar.scroll_max = over;
+            let painter = ui.painter().with_clip_rect(strip);
 
             for (index, tab) in tabs.iter().enumerate() {
                 let name = label(index, &tab.title);
-                let text_width = ui
-                    .painter()
-                    .layout_no_wrap(name.clone(), font.clone(), Color32::WHITE)
-                    .size()
-                    .x;
-                let labels = text_width + TAB_PAD * 2.0;
-                let wanted = labels + if tab.active { CLOSE } else { 0.0 };
-                let left = room - x;
-                if left < TAB_PAD * 2.0 + CLOSE {
-                    break;
-                }
-                let width = wanted.min(left);
+                let left = strip.left() + index as f32 * (width + TAB_GAP) - bar.scroll;
                 let rect = Rect::from_min_size(
-                    egui::pos2(x, full.top() + INSET),
+                    egui::pos2(left, full.top() + INSET),
                     Vec2::new(width, HEIGHT - INSET * 2.0),
                 );
-                x += width + TAB_GAP;
-                // The label fits only when the close button did not take its room.
-                let closable = tab.active && width >= wanted;
+                if !rect.intersects(strip) {
+                    continue;
+                }
+                // The label fits only when the close button has room beside it.
+                let closable = tab.active && width >= TAB_PAD * 2.0 + CLOSE;
 
                 let response = ui
                     .interact(rect, ui.id().with(("tab", index)), Sense::click())
@@ -212,11 +266,18 @@ pub fn show(ctx: &egui::Context, theme: &Theme, tabs: &[Tab], bar: &mut Bar) -> 
                     (Color32::TRANSPARENT, colour(ui_theme.text_muted))
                 };
                 if fill != Color32::TRANSPARENT {
-                    ui.painter()
-                        .rect_filled(rect, CornerRadius::same(RADIUS), fill);
+                    painter.rect_filled(rect, CornerRadius::same(RADIUS), fill);
                 }
-                ui.painter().text(
-                    egui::pos2(rect.left() + TAB_PAD, middle),
+                // The text may be longer than a narrow tab: it is cut at the tab's edge.
+                let text_rect = Rect::from_min_max(
+                    egui::pos2(rect.left() + TAB_PAD, rect.top()),
+                    egui::pos2(
+                        rect.right() - if closable { CLOSE + TAB_PAD } else { TAB_PAD },
+                        rect.bottom(),
+                    ),
+                );
+                painter.with_clip_rect(text_rect).text(
+                    egui::pos2(text_rect.left(), middle),
                     Align2::LEFT_CENTER,
                     &name,
                     font.clone(),
@@ -230,16 +291,15 @@ pub fn show(ctx: &egui::Context, theme: &Theme, tabs: &[Tab], bar: &mut Bar) -> 
                     let close = ui
                         .interact(cross, ui.id().with(("close", index)), Sense::click())
                         .on_hover_cursor(egui::CursorIcon::PointingHand);
-                    // A red square is the one signal this bar has, and it uses the
-                    // danger token, so a theme still decides it.
+                    // The cross turns red under the pointer, in the danger token.
                     if close.hovered() {
-                        ui.painter().rect_filled(
+                        painter.rect_filled(
                             cross.shrink(2.0),
                             CornerRadius::same(RADIUS - 2),
                             colour(ui_theme.danger),
                         );
                     }
-                    ui.painter().text(
+                    painter.text(
                         cross.center(),
                         Align2::CENTER_CENTER,
                         strings::CLOSE_TAB.to_string(),

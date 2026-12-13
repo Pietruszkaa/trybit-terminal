@@ -2,7 +2,9 @@
 //! what a click and a hover on each of them do. No window is needed: an egui context
 //! takes raw input, so a click can be aimed at the rect the last frame drew.
 
-use egui::{pos2, vec2, Context, Event, Modifiers, PointerButton, Pos2, RawInput, Rect};
+use egui::{
+    pos2, vec2, Context, Event, Modifiers, MouseWheelUnit, PointerButton, Pos2, RawInput, Rect,
+};
 use trybit_terminal::theme::Theme;
 use trybit_terminal::ui::layout::{bar_height, grid_for};
 use trybit_terminal::ui::title_bar::{show, Action, Bar, Tab, HEIGHT};
@@ -37,6 +39,19 @@ struct Frame {
 /// Runs one frame of the bar at `width` points with the events given.
 fn frame_with(ctx: &Context, tabs: &[Tab], events: Vec<Event>, width: f32) -> Frame {
     let mut bar = Bar::default();
+    let action = run(ctx, tabs, events, width, &mut bar);
+    Frame { action, bar }
+}
+
+/// One more frame on the bar of the frame before, as the window does: the strip keeps
+/// where it was pushed across frames.
+fn run(
+    ctx: &Context,
+    tabs: &[Tab],
+    events: Vec<Event>,
+    width: f32,
+    bar: &mut Bar,
+) -> Option<Action> {
     let mut action = None;
     let input = RawInput {
         screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(width, HEIGHT))),
@@ -44,9 +59,9 @@ fn frame_with(ctx: &Context, tabs: &[Tab], events: Vec<Event>, width: f32) -> Fr
         ..Default::default()
     };
     let _ = ctx.run(input, |ctx| {
-        action = show(ctx, &theme(), tabs, &mut bar);
+        action = show(ctx, &theme(), tabs, bar);
     });
-    Frame { action, bar }
+    action
 }
 
 fn press(at: Pos2) -> Vec<Event> {
@@ -258,4 +273,90 @@ fn the_bar_off_switch_gives_the_whole_window_to_the_terminal() {
     assert_eq!(grid_for((2560, 1440), (9, 20), 34).0, 284);
     // A window shorter than the bar still asks for one row, never zero.
     assert_eq!(grid_for((2560, 20), (9, 20), 34).1, 1);
+}
+
+fn many(count: usize, active: usize) -> Vec<Tab> {
+    (0..count)
+        .map(|index| Tab {
+            title: "sh".to_string(),
+            active: index == active,
+        })
+        .collect()
+}
+
+#[test]
+fn a_few_tabs_are_wide_and_all_the_same() {
+    let ctx = context();
+    let drawn = frame_with(&ctx, &many(3, 0), vec![], 800.0);
+    assert_eq!(drawn.bar.tabs.len(), 3);
+    assert_eq!(
+        drawn.bar.tab_width, 180.0,
+        "three tabs have the room to be wide"
+    );
+    assert_eq!(drawn.bar.scroll_max, 0.0, "nothing to scroll");
+}
+
+#[test]
+fn tabs_narrow_as_they_multiply_and_stop_at_the_minimum() {
+    let ctx = context();
+    let six = frame_with(&ctx, &many(6, 0), vec![], 800.0);
+    assert!(
+        six.bar.tab_width < 180.0 && six.bar.tab_width > 90.0,
+        "six tabs share the strip: {}",
+        six.bar.tab_width
+    );
+    assert_eq!(six.bar.scroll_max, 0.0, "six still fit at that width");
+    let many = frame_with(&ctx, &many(30, 0), vec![], 800.0);
+    assert_eq!(many.bar.tab_width, 90.0, "no tab is narrower than 90");
+    assert!(many.bar.scroll_max > 0.0, "thirty are past the room");
+}
+
+#[test]
+fn the_strip_scrolls_under_the_wheel_when_the_tabs_do_not_fit() {
+    let ctx = context();
+    let first = frame_with(&ctx, &many(30, 0), vec![], 800.0);
+    assert_eq!(first.bar.scroll, 0.0, "the first tab is in view first");
+    let at = first.bar.strip.center();
+    let wheel = Event::MouseWheel {
+        unit: MouseWheelUnit::Point,
+        delta: vec2(0.0, -120.0),
+        modifiers: Modifiers::default(),
+    };
+    let mut bar = first.bar;
+    let _ = run(
+        &ctx,
+        &many(30, 0),
+        vec![Event::PointerMoved(at), wheel],
+        800.0,
+        &mut bar,
+    );
+    let scrolled = Frame { action: None, bar };
+    assert!(
+        scrolled.bar.scroll > 0.0,
+        "a wheel over the strip moves it: scroll {} wheel {} over {:?}",
+        scrolled.bar.scroll,
+        scrolled.bar.wheel,
+        scrolled.bar.strip
+    );
+    assert!(scrolled.bar.scroll <= scrolled.bar.scroll_max);
+}
+
+#[test]
+fn the_active_tab_is_kept_in_view() {
+    let ctx = context();
+    let drawn = frame_with(&ctx, &many(30, 29), vec![], 800.0);
+    assert!(drawn.bar.scroll > 0.0, "the strip moved to the last tab");
+    let active = drawn
+        .bar
+        .tabs
+        .iter()
+        .find(|tab| tab.active)
+        .expect("the active tab is drawn");
+    assert!(
+        active.rect.left() >= drawn.bar.strip.left() - 1.0
+            && active.rect.right() <= drawn.bar.strip.right() + 1.0,
+        "the active tab is inside the strip: {:?} in {:?}",
+        active.rect,
+        drawn.bar.strip
+    );
 }

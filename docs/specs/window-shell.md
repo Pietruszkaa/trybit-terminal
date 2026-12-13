@@ -26,7 +26,12 @@ A band of 34 points at the top of the window, above the panes (`ui.tab_bar`, def
   never shows half a button.
 - `+` sits at the right end and opens a tab. It never moves, so it is always in the same
   place whatever the titles are.
-- A long title takes the room that is left and no more, so the button stays visible.
+- Every tab has the same width, as a browser's do: 180 points while they fit, then less as
+  they multiply, down to 90. A label longer than its tab is cut at the tab's edge.
+- Past 90 points each the strip scrolls instead. The wheel over the strip moves it, and a
+  new active tab is brought into view; the wheel then keeps its own place, so a tab can be
+  scrolled out of sight on purpose.
+- The cross is left out when a tab is too narrow for a label and a button together.
 - One line in `ui.border` under the band, so the bar reads as its own row.
 
 The band is 34 points tall, so at scale 1 it takes 34 physical pixels: the grid below it
