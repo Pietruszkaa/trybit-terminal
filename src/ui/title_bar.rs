@@ -8,11 +8,12 @@
 //! No colour and no word lives here: the colours come from the theme tokens, the words
 //! from `strings`.
 
-use egui::{Align2, Color32, CornerRadius, FontId, Rect, Sense, Stroke, Vec2};
+use egui::{Align2, Color32, CornerRadius, CursorIcon, FontId, Rect, Sense, Stroke, Vec2};
 
 use crate::colour::Colour;
 use crate::theme::Theme;
 
+use super::icons::Icon;
 use super::strings;
 
 /// The bar's height in logical points.
@@ -29,9 +30,17 @@ const TAB_MAX: f32 = 180.0;
 const TAB_MIN: f32 = 90.0;
 /// Room for the close button on the active tab.
 const CLOSE: f32 = 18.0;
-/// Between the tab strip and the new-tab button.
-const BEFORE_BUTTON: f32 = 8.0;
+/// Between the tab strip and the window buttons.
+const BEFORE_BUTTON: f32 = 6.0;
+/// The new-tab button, a square beside the last tab.
 const BUTTON: f32 = 24.0;
+/// The width of one window button at the right end of the bar.
+const CONTROL: f32 = 34.0;
+/// The box the window button's icon is drawn in.
+const CONTROL_ICON: f32 = 16.0;
+/// How far a tab's cross sits from the tab's right edge: it is centered in the corner of
+/// the tab, not pinned to its edge.
+const CROSS_INSET: f32 = 6.0;
 /// How far the tab's fill is inset from the top of the bar. A tab stands on the bar's
 /// floor, so its two lower corners are square.
 const INSET: f32 = 5.0;
@@ -64,6 +73,17 @@ pub enum Action {
     CloseTab(usize),
     /// Add a tab.
     NewTab,
+    /// A press on the bar itself: the window follows the pointer, because it has no frame
+    /// of its own to drag.
+    MoveWindow,
+    /// A drag on the grip: the window resizes from its bottom right corner.
+    ResizeWindow,
+    /// The window goes to the task bar.
+    Minimize,
+    /// The window fills the screen, or gives the screen back.
+    Maximize,
+    /// The window closes.
+    CloseWindow,
 }
 
 /// One tab as the bar shows it.
@@ -206,30 +226,39 @@ pub fn show(ctx: &egui::Context, theme: &Theme, tabs: &[Tab], bar: &mut Bar) -> 
             bar.logo = logo;
             x = logo.right() + AFTER_LOGO;
 
-            // The new-tab button sits at the right end and never moves.
-            let plus = Rect::from_center_size(
-                egui::pos2(full.right() - PADDING - BUTTON / 2.0, middle),
-                Vec2::splat(BUTTON),
+            // The window buttons own the right end of the bar: three of them, flush with
+            // its edge, the way a title bar's are.
+            let controls = Rect::from_min_max(
+                egui::pos2(full.right() - 3.0 * CONTROL, full.top()),
+                egui::pos2(full.right(), full.bottom()),
             );
             // The strip: every tab the same width, which shrinks as the tabs multiply,
             // down to `TAB_MIN`, and then the strip scrolls under the pointer's wheel.
             let strip = Rect::from_min_max(
                 egui::pos2(x, full.top()),
-                egui::pos2(plus.left() - BEFORE_BUTTON, full.bottom()),
+                egui::pos2((controls.left() - BEFORE_BUTTON).max(x), full.bottom()),
+            );
+            // The tabs live in the strip's left part, and the new-tab button keeps the
+            // slot at its right end: a tab never runs under the button, however many
+            // there are.
+            let tabs_width = (strip.width() - BUTTON - TAB_GAP).max(0.0);
+            let tab_area = Rect::from_min_max(
+                strip.min,
+                egui::pos2(strip.left() + tabs_width, strip.bottom()),
             );
             let count = tabs.len() as f32;
             let width = if count > 0.0 {
-                let fits = (strip.width() - TAB_GAP * (count - 1.0)) / count;
+                let fits = (tabs_width - TAB_GAP * (count - 1.0)) / count;
                 fits.clamp(TAB_MIN, TAB_MAX)
             } else {
                 TAB_MAX
             };
             let total = width * count + TAB_GAP * (count - 1.0).max(0.0);
-            let over = (total - strip.width()).max(0.0);
+            let over = (total - tabs_width).max(0.0);
             bar.scroll = bar.scroll.clamp(0.0, over);
             // The wheel scrolls the strip while the pointer is over it.
             bar.wheel = 0.0;
-            if ui.rect_contains_pointer(strip) {
+            if ui.rect_contains_pointer(tab_area) {
                 let wheel = ui.input(|input| input.raw_scroll_delta.y);
                 bar.wheel = wheel;
                 if wheel != 0.0 {
@@ -245,8 +274,8 @@ pub fn show(ctx: &egui::Context, theme: &Theme, tabs: &[Tab], bar: &mut Bar) -> 
                     let right = left + width;
                     if left < bar.scroll {
                         bar.scroll = left;
-                    } else if right > bar.scroll + strip.width() {
-                        bar.scroll = right - strip.width();
+                    } else if right > bar.scroll + tabs_width {
+                        bar.scroll = right - tabs_width;
                     }
                     bar.scroll = bar.scroll.clamp(0.0, over);
                 }
@@ -255,25 +284,40 @@ pub fn show(ctx: &egui::Context, theme: &Theme, tabs: &[Tab], bar: &mut Bar) -> 
             bar.strip = strip;
             bar.tab_width = width;
             bar.scroll_max = over;
-            let painter = ui.painter().with_clip_rect(strip);
+
+            // The new-tab button follows the last tab, as a browser's does: at the strip's
+            // left end while there is no tab, and never past the strip's own edge.
+            let tab_middle = (full.top() + INSET + HEIGHT) / 2.0;
+            let plus_left = if count > 0.0 {
+                (tab_area.left() + total - bar.scroll + TAB_GAP).min(strip.right() - BUTTON)
+            } else {
+                strip.left()
+            };
+            let plus = Rect::from_center_size(
+                egui::pos2(plus_left + BUTTON / 2.0, tab_middle),
+                Vec2::splat(BUTTON),
+            );
+
+            let painter = ui.painter().with_clip_rect(tab_area);
 
             for (index, tab) in tabs.iter().enumerate() {
                 let name = label(index, &tab.title);
-                let left = strip.left() + index as f32 * (width + TAB_GAP) - bar.scroll;
+                let left = tab_area.left() + index as f32 * (width + TAB_GAP) - bar.scroll;
                 let rect = Rect::from_min_size(
                     egui::pos2(left, full.top() + INSET),
                     Vec2::new(width, HEIGHT - INSET),
                 );
-                if !rect.intersects(strip) {
+                if !rect.intersects(tab_area) {
                     continue;
                 }
-                // The label fits only when the close button has room beside it.
-                let closable = tab.active && width >= TAB_PAD * 2.0 + CLOSE;
-
                 let response = ui
                     .interact(rect, ui.id().with(("tab", index)), Sense::click())
-                    .on_hover_cursor(egui::CursorIcon::PointingHand);
+                    .on_hover_cursor(CursorIcon::PointingHand);
                 let hovered = response.hovered();
+                // The cross belongs to the tab under the pointer, and to the active one:
+                // a tab the pointer is not on keeps its whole width for its name. The
+                // label makes room for the cross only when there is room for both.
+                let closable = (hovered || tab.active) && width >= TAB_PAD * 2.0 + CLOSE;
                 let (fill, text) = if tab.active {
                     (colour(ui_theme.accent), colour(ui_theme.accent_contrast))
                 } else if hovered {
@@ -288,7 +332,12 @@ pub fn show(ctx: &egui::Context, theme: &Theme, tabs: &[Tab], bar: &mut Bar) -> 
                 let text_rect = Rect::from_min_max(
                     egui::pos2(rect.left() + TAB_PAD, rect.top()),
                     egui::pos2(
-                        rect.right() - if closable { CLOSE + TAB_PAD } else { TAB_PAD },
+                        rect.right()
+                            - if closable {
+                                CLOSE + CROSS_INSET
+                            } else {
+                                TAB_PAD
+                            },
                         rect.bottom(),
                     ),
                 );
@@ -301,7 +350,7 @@ pub fn show(ctx: &egui::Context, theme: &Theme, tabs: &[Tab], bar: &mut Bar) -> 
                 );
                 if closable {
                     let cross = Rect::from_center_size(
-                        egui::pos2(rect.right() - CLOSE / 2.0 - 1.0, rect.center().y),
+                        egui::pos2(rect.right() - CROSS_INSET - CLOSE / 2.0, rect.center().y),
                         Vec2::splat(CLOSE),
                     );
                     let close = ui
@@ -371,6 +420,63 @@ pub fn show(ctx: &egui::Context, theme: &Theme, tabs: &[Tab], bar: &mut Bar) -> 
             bar.hits.push((plus, Action::NewTab));
             if response.clicked() {
                 action = Some(Action::NewTab);
+            }
+
+            // The window buttons: a line, a square and a cross, at the bar's right end.
+            // The close one turns red under the pointer, as a tab's cross does.
+            let buttons = [
+                (Icon::Minimize, Action::Minimize, false),
+                (Icon::Maximize, Action::Maximize, false),
+                (Icon::Close, Action::CloseWindow, true),
+            ];
+            for (index, (icon, wanted, danger)) in buttons.into_iter().enumerate() {
+                let rect = Rect::from_min_max(
+                    egui::pos2(controls.left() + index as f32 * CONTROL, controls.top()),
+                    egui::pos2(
+                        controls.left() + (index as f32 + 1.0) * CONTROL,
+                        controls.bottom(),
+                    ),
+                );
+                let response = ui
+                    .interact(rect, ui.id().with(("window", index)), Sense::click())
+                    .on_hover_cursor(CursorIcon::PointingHand);
+                let hovered = response.hovered();
+                if hovered {
+                    ui.painter().rect_filled(
+                        rect,
+                        CornerRadius::ZERO,
+                        colour(if danger {
+                            ui_theme.danger
+                        } else {
+                            ui_theme.surface_2
+                        }),
+                    );
+                }
+                let tint = if hovered && danger {
+                    colour(ui_theme.accent_contrast)
+                } else {
+                    colour(ui_theme.text_muted)
+                };
+                let boxed = Rect::from_center_size(rect.center(), Vec2::splat(CONTROL_ICON));
+                for shape in icon.shapes(boxed, tint) {
+                    ui.painter().add(shape);
+                }
+                bar.hits.push((rect, wanted));
+                if response.clicked() {
+                    action = Some(wanted);
+                }
+            }
+
+            // A press anywhere on the bar that is not on a tab or a button moves the
+            // window, the way a title bar's does: the press goes to the desktop at once,
+            // so the window follows the hand with no threshold and no delay. It is asked
+            // last, so every widget above has already said whether the press was its.
+            if ui.input(|input| input.pointer.primary_pressed()) {
+                if let Some(pos) = ui.input(|input| input.pointer.interact_pos()) {
+                    if full.contains(pos) && bar.hit(pos).is_none() {
+                        action = Some(Action::MoveWindow);
+                    }
+                }
             }
         });
 

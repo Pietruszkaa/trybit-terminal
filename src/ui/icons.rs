@@ -24,6 +24,12 @@ pub enum Icon {
     Down,
     /// An arrow pointing up: what went out.
     Up,
+    /// A line: the window goes to the task bar.
+    Minimize,
+    /// A square: the window fills the screen.
+    Maximize,
+    /// A cross: the window closes.
+    Close,
 }
 
 /// The box the drawing was made in.
@@ -89,6 +95,12 @@ impl Icon {
                 line((12.0, 5.0), (12.0, 19.0)),
                 Shape::line(vec![at(19.0, 12.0), at(12.0, 19.0), at(5.0, 12.0)], stroke),
             ],
+            Icon::Minimize => vec![line((5.0, 12.0), (19.0, 12.0))],
+            Icon::Maximize => vec![boxed((3.0, 3.0), (21.0, 21.0), 2.0)],
+            Icon::Close => vec![
+                line((18.0, 6.0), (6.0, 18.0)),
+                line((6.0, 6.0), (18.0, 18.0)),
+            ],
             Icon::Up => vec![
                 line((12.0, 19.0), (12.0, 5.0)),
                 Shape::line(vec![at(5.0, 12.0), at(12.0, 5.0), at(19.0, 12.0)], stroke),
@@ -102,6 +114,7 @@ impl Icon {
         match self {
             Icon::Cpu | Icon::Memory | Icon::Disk => 22.0,
             Icon::Down | Icon::Up => 19.0,
+            Icon::Minimize | Icon::Maximize | Icon::Close => 18.0,
         }
     }
 }

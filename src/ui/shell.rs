@@ -84,10 +84,14 @@ impl Shell {
         let started = std::time::Instant::now();
         let input = self.state.take_egui_input(window);
         let mut action = None;
+        let mut resizing = false;
         let output = self.context.run(input, |ctx| {
             action = title_bar::show(ctx, theme, tabs, &mut self.bar);
-            status_bar::show(ctx, theme, stats, progress, status);
+            resizing = status_bar::show(ctx, theme, stats, progress, status);
         });
+        if resizing {
+            action = Some(Action::ResizeWindow);
+        }
         self.state
             .handle_platform_output(window, output.platform_output);
         self.pixels_per_point = output.pixels_per_point;

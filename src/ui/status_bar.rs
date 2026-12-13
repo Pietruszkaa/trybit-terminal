@@ -4,7 +4,7 @@
 //! it costs one more panel in a frame that already draws one. Every number has its own
 //! switch in the config, and `ui.status_bar` takes the whole band away. See ADR 0008.
 
-use egui::{Align2, Color32, FontId, Rect, Stroke, Vec2};
+use egui::{Align2, Color32, FontId, Rect, Sense, Stroke, Vec2};
 
 use crate::config::Status;
 use crate::emulator::Progress;
@@ -26,6 +26,9 @@ const ICON: f32 = 13.0;
 const ICON_GAP: f32 = 5.0;
 /// Between two segments.
 const GAP: f32 = 14.0;
+/// The corner grip: a drag there resizes the window from its bottom right corner. The
+/// window has no frame, so this band is where the handle lives.
+const GRIP: f32 = 16.0;
 
 fn colour(colour: crate::colour::Colour) -> Color32 {
     Color32::from_rgb(colour.r, colour.g, colour.b)
@@ -131,8 +134,9 @@ pub fn show(
     stats: &Stats,
     progress: Progress,
     status: &Status,
-) {
+) -> bool {
     let ui_theme = &theme.ui;
+    let mut resizing = false;
     let frame = egui::Frame::NONE.fill(colour(ui_theme.surface));
     egui::TopBottomPanel::bottom("status-bar")
         .exact_height(HEIGHT)
@@ -173,8 +177,9 @@ pub fn show(
                 x += width(segment, painter, &font) + GAP;
             }
 
-            // The right group: what the network did since the sample before, right to left.
-            let mut right = full.right() - PADDING;
+            // The right group: what the network did since the sample before, right to
+            // left. It stops short of the grip in the corner.
+            let mut right = full.right() - GRIP - PADDING / 2.0;
             for segment in network(stats, status).iter().rev() {
                 let w = width(segment, painter, &font);
                 right -= w;
@@ -220,5 +225,28 @@ pub fn show(
                     }
                 }
             }
+
+            // The corner grip: three short lines, and a drag that resizes the window.
+            let grip = Rect::from_min_size(
+                egui::pos2(full.right() - GRIP, full.bottom() - GRIP),
+                Vec2::splat(GRIP),
+            );
+            let response = ui
+                .interact(grip, ui.id().with("window-grip"), Sense::click_and_drag())
+                .on_hover_cursor(egui::CursorIcon::ResizeNwSe);
+            for step in 0..3 {
+                let offset = 4.0 + step as f32 * 4.0;
+                painter.line_segment(
+                    [
+                        egui::pos2(grip.right() - offset, grip.bottom() - 2.0),
+                        egui::pos2(grip.right() - 2.0, grip.bottom() - offset),
+                    ],
+                    Stroke::new(1.0_f32, muted),
+                );
+            }
+            if response.drag_started() {
+                resizing = true;
+            }
         });
+    resizing
 }

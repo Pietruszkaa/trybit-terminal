@@ -110,3 +110,23 @@ Liberation Mono outlines with the Nerd Fonts patches, under the SIL Open Font Li
 (`LiterationMono Nerd Font Mono`), and `font_size` is 14 pixels. The face is loaded into the
 same font database as the system's faces, so the grid and the shell ask one place for a
 glyph, and a character the bundled face does not have still comes from the system.
+
+## The title bar
+
+The window has no desktop frame (`with_decorations(false)`), so the bar is the frame, and it
+carries what a frame carries:
+
+- **The handle.** A press anywhere on the bar that is not on a tab or a button asks the
+  desktop to move the window (`Window::drag_window`), so the hand and the window move
+  together with no threshold. The bar is 38 points high, in `ui.tab_bar`'s band.
+- **The three buttons** at the right end, each 34 points wide and full height: minimize,
+  maximize (the same press again gives the screen back) and close. The close one turns
+  `ui.danger` under the pointer. They are drawn with the interface icons.
+- **The tabs**, one width for all, shrinking to 90 points and then scrolling under the
+  wheel. A tab stands on the bar's floor and is rounded at its two upper corners only. Its
+  cross shows on the tab under the pointer and on the active tab, centered in the tab's
+  right corner; a tab without a cross keeps its whole width for its name.
+- **The new-tab button** sits beside the last tab, as a browser's does, and keeps a slot of
+  its own at the strip's right end, so no tab can run under it.
+- **The resize grip** is the corner of the status bar: three short lines at its right end,
+  where a drag asks the desktop to resize the window from its bottom right corner.

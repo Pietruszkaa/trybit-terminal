@@ -474,6 +474,29 @@ impl App {
             }
             BarAction::CloseTab(index) => self.close_tab(event_loop, index),
             BarAction::NewTab => self.new_tab(),
+            // The window has no frame, so the bar hands the desktop the move and the
+            // resize itself, and the desktop does the rest.
+            BarAction::MoveWindow => {
+                if let Some(window) = &self.window {
+                    let _ = window.drag_window();
+                }
+            }
+            BarAction::ResizeWindow => {
+                if let Some(window) = &self.window {
+                    let _ = window.drag_resize_window(winit::window::ResizeDirection::SouthEast);
+                }
+            }
+            BarAction::Minimize => {
+                if let Some(window) = &self.window {
+                    window.set_minimized(true);
+                }
+            }
+            BarAction::Maximize => {
+                if let Some(window) = &self.window {
+                    window.set_maximized(!window.is_maximized());
+                }
+            }
+            BarAction::CloseWindow => event_loop.exit(),
         }
     }
 

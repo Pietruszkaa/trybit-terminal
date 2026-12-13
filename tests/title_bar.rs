@@ -99,7 +99,11 @@ fn the_bar_carries_a_numbered_tab_per_tab_and_the_new_tab_button() {
         width > 40.0,
         "the label is measured with a real font: {width} points"
     );
-    assert_eq!(drawn.bar.hits.len(), 4, "two tabs, one cross, one button");
+    assert_eq!(
+        drawn.bar.hits.len(),
+        7,
+        "two tabs, one cross, the new-tab button and three window buttons"
+    );
     assert!(
         drawn.bar.tabs[0].rect.left() > drawn.bar.logo.right(),
         "the tabs start after the logo, chevron and dots"
@@ -192,45 +196,126 @@ fn a_click_on_the_cross_closes_that_tab() {
 }
 
 #[test]
-fn a_click_on_the_button_at_the_right_end_asks_for_a_new_tab() {
+fn the_new_tab_button_follows_the_last_tab() {
     let ctx = context();
     let first = frame_with(&ctx, &tabs(), vec![], 800.0);
     let at = centre(&first.bar, Action::NewTab);
-    assert!(at.x > 700.0, "the button sits at the right end: {at:?}");
+    let last = first.bar.tabs[1].rect.right();
+    assert!(
+        at.x > last && at.x < last + 4.0 + 24.0,
+        "the button sits beside the last tab: {at:?}, tab ends at {last}"
+    );
     let clicked = frame_with(&ctx, &tabs(), press(at), 800.0);
     assert_eq!(clicked.action, Some(Action::NewTab));
 }
 
 #[test]
-fn a_click_on_the_empty_part_of_the_bar_does_nothing() {
+fn the_bar_carries_the_three_window_buttons_at_its_right_end() {
     let ctx = context();
     let first = frame_with(&ctx, &tabs(), vec![], 800.0);
-    // Right of the last tab and left of the button.
-    let last = first.bar.tabs[1].rect.right();
+    for (index, wanted) in [Action::Minimize, Action::Maximize, Action::CloseWindow]
+        .into_iter()
+        .enumerate()
+    {
+        let at = centre(&first.bar, wanted);
+        assert!(
+            at.x > 800.0 - 3.0 * 34.0 && at.x < 800.0,
+            "button {index} is at the right end: {at:?}"
+        );
+        let clicked = frame_with(&ctx, &tabs(), press(at), 800.0);
+        assert_eq!(clicked.action, Some(wanted));
+    }
+}
+
+#[test]
+fn a_press_on_the_bar_moves_the_window() {
+    let ctx = context();
+    let press_at = pos2(560.0, HEIGHT / 2.0);
+    let events = vec![
+        Event::PointerMoved(press_at),
+        Event::PointerButton {
+            pos: press_at,
+            button: PointerButton::Primary,
+            pressed: true,
+            modifiers: Modifiers::default(),
+        },
+    ];
+    assert_eq!(
+        frame_with(&ctx, &tabs(), events, 800.0).action,
+        Some(Action::MoveWindow),
+        "the press on the bar hands the move to the desktop"
+    );
+    // A press on a tab is the tab's, not the bar's.
+    let first = frame_with(&ctx, &tabs(), vec![], 800.0);
+    let on_tab = first.bar.tabs[0].rect.center();
+    let events = vec![
+        Event::PointerMoved(on_tab),
+        Event::PointerButton {
+            pos: on_tab,
+            button: PointerButton::Primary,
+            pressed: true,
+            modifiers: Modifiers::default(),
+        },
+    ];
+    assert_ne!(
+        frame_with(&ctx, &tabs(), events, 800.0).action,
+        Some(Action::MoveWindow),
+        "a press on a tab is the tab's, never the bar's"
+    );
+}
+
+#[test]
+fn the_cross_shows_on_the_tab_under_the_pointer() {
+    let ctx = context();
+    let first = frame_with(&ctx, &tabs(), vec![], 800.0);
+    assert!(first.bar.tabs[1].closable, "the active tab carries a cross");
+    assert!(
+        !first.bar.tabs[0].closable,
+        "an inactive tab keeps its width for its name"
+    );
+    let at = first.bar.tabs[0].rect.center();
+    let hovered = frame_with(&ctx, &tabs(), vec![Event::PointerMoved(at)], 800.0);
+    assert!(
+        hovered.bar.tabs[0].closable,
+        "the tab under the pointer carries a cross"
+    );
+}
+
+#[test]
+fn a_click_on_the_empty_part_of_the_bar_is_a_move_not_a_button() {
+    let ctx = context();
+    let first = frame_with(&ctx, &tabs(), vec![], 800.0);
+    // Right of the new-tab button, where the strip has no tab.
     let plus = first
         .bar
         .hits
         .iter()
         .find(|(_, a)| *a == Action::NewTab)
-        .map(|(r, _)| r.left())
+        .map(|(r, _)| *r)
         .expect("button");
-    assert!(plus > last, "there is an empty gap to click");
-    let at = pos2((last + plus) / 2.0, HEIGHT / 2.0);
-    assert_eq!(first.bar.hit(at), None);
-    assert_eq!(frame_with(&ctx, &tabs(), press(at), 800.0).action, None);
-    // The logo is not a button either.
+    let at = pos2(plus.right() + 40.0, HEIGHT / 2.0);
+    assert_eq!(first.bar.hit(at), None, "the empty bar is no button");
+    assert_eq!(
+        frame_with(&ctx, &tabs(), press(at), 800.0).action,
+        Some(Action::MoveWindow),
+        "the empty bar is the handle the window is dragged by"
+    );
+    // The logo is part of the handle too: a press there moves the window.
     assert_eq!(
         frame_with(&ctx, &tabs(), press(pos2(4.0, HEIGHT / 2.0)), 800.0).action,
-        None
+        Some(Action::MoveWindow)
     );
 }
 
 #[test]
 fn a_narrow_bar_keeps_the_new_tab_button_and_cuts_the_tabs() {
     let ctx = context();
-    let drawn = frame_with(&ctx, &tabs(), vec![], 160.0);
+    let drawn = frame_with(&ctx, &tabs(), vec![], 300.0);
     let at = centre(&drawn.bar, Action::NewTab);
-    assert!(at.x < 160.0 && at.x > 130.0, "the button stays at the end");
+    assert!(
+        at.x < drawn.bar.strip.right() && at.x > drawn.bar.strip.left(),
+        "the button stays inside the strip: {at:?}"
+    );
     let button = drawn
         .bar
         .hits
@@ -240,8 +325,8 @@ fn a_narrow_bar_keeps_the_new_tab_button_and_cuts_the_tabs() {
         .expect("the button");
     for tab in &drawn.bar.tabs {
         assert!(
-            tab.rect.right() <= button.left(),
-            "a tab never runs under the button: {:?}",
+            !tab.rect.contains(button.center()),
+            "a tab never covers the button: {:?}",
             tab.rect
         );
     }
