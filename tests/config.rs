@@ -27,6 +27,29 @@ fn the_written_default_file_is_the_defaults() {
 }
 
 #[test]
+fn a_font_that_did_not_build_is_not_recorded() {
+    // The window keeps the font it has when a new one does not build, so the config keeps
+    // it too; the rest of the new file still applies.
+    let old = parse("font_family = \"Adwaita Mono\"\nfont_size = 15.0\n").expect("the old file");
+    let new = parse("font_family = \"No Such Face\"\nfont_size = 20.0\ntheme = \"classic-dark\"\n")
+        .expect("the new file");
+    let kept = new.clone().keep_font_of(&old);
+    assert_eq!(
+        kept.font_family, "Adwaita Mono",
+        "the font on screen stays recorded"
+    );
+    assert_eq!(kept.font_size, 15.0);
+    assert_eq!(
+        kept.theme_name, new.theme_name,
+        "the rest of the file applies"
+    );
+    assert_eq!(
+        new.font_family, "No Such Face",
+        "the file itself is untouched"
+    );
+}
+
+#[test]
 fn a_partial_file_keeps_the_defaults_for_the_rest() {
     let config = parse("font_size = 13.0\n").expect("a partial file is valid");
     assert_eq!(config.font_size, 13.0);

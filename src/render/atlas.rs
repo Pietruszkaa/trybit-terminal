@@ -431,7 +431,11 @@ struct Chain {
 /// over several frames, and used only once all of it is in.
 struct Cached {
     id: fontdb::ID,
+    /// The bytes copied in so far: it grows one piece at a time, so a big collection is
+    /// never zeroed in one frame.
     data: Vec<u8>,
+    /// How many bytes the face holds.
+    len: usize,
     /// How many bytes are copied in so far. A face with less than all of them is not used.
     filled: usize,
     /// Which face inside the file, for a collection that holds several.
@@ -581,7 +585,7 @@ impl Chain {
         if let Some(pos) = self
             .cache
             .iter()
-            .position(|entry| entry.id == id && entry.filled == entry.data.len())
+            .position(|entry| entry.id == id && entry.filled == entry.len)
         {
             self.cache[pos].used = clock;
             let entry = &self.cache[pos];
@@ -607,7 +611,7 @@ impl Chain {
                 .enumerate()
                 .min_by_key(|(_, entry)| entry.used)
                 .expect("the cache is not empty");
-            self.cached_bytes -= self.cache[pos].data.len();
+            self.cached_bytes -= self.cache[pos].len;
             self.cache.remove(pos);
         }
         self.cached_bytes += len;
@@ -661,7 +665,8 @@ impl Chain {
         self.make_room(len);
         self.cache.push(Cached {
             id,
-            data: vec![0u8; len],
+            data: Vec::with_capacity(len),
+            len,
             filled: 0,
             index: face_index,
             used: self.clock,
@@ -676,23 +681,22 @@ impl Chain {
         if Instant::now() >= deadline {
             return;
         }
-        let Some(pos) = self
-            .cache
-            .iter()
-            .position(|entry| entry.filled < entry.data.len())
-        else {
+        let Some(pos) = self.cache.iter().position(|entry| entry.filled < entry.len) else {
             return;
         };
-        let (filled, len) = (self.cache[pos].filled, self.cache[pos].data.len());
+        let (filled, len) = (self.cache[pos].filled, self.cache[pos].len);
         let end = (filled + FILL_CHUNK).min(len);
         let entry = &mut self.cache[pos];
+        // Grown a piece at a time: the buffer of a 27 MB collection is not zeroed in one
+        // frame, which cost about 3 ms when a face was first kept.
+        entry.data.resize(end, 0);
         let copied = read_source(&entry.source, filled, &mut entry.data[filled..end]);
         match copied {
             Some(n) if n > 0 => self.cache[pos].filled += n,
             // The bytes cannot be read after all. The face is dropped, so it is read from
             // the system as before, instead of being tried again every frame.
             _ => {
-                self.cached_bytes -= self.cache[pos].data.len();
+                self.cached_bytes -= self.cache[pos].len;
                 self.cache.remove(pos);
             }
         }
@@ -700,16 +704,14 @@ impl Chain {
 
     /// True while a face is still being copied in.
     fn filling(&self) -> bool {
-        self.cache
-            .iter()
-            .any(|entry| entry.filled < entry.data.len())
+        self.cache.iter().any(|entry| entry.filled < entry.len)
     }
 
     /// How many faces are fully copied in, so a test can see the fill finish.
     fn ready_faces(&self) -> usize {
         self.cache
             .iter()
-            .filter(|entry| entry.filled == entry.data.len())
+            .filter(|entry| entry.filled == entry.len)
             .count()
     }
 

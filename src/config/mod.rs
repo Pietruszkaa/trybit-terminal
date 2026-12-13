@@ -102,6 +102,17 @@ impl Config {
         })
     }
 
+    /// This config, with the font of `old`. The caller uses it when a font change did not
+    /// build: the window still shows the old font, so the config must not record the new
+    /// one, and the file and the window say the same thing.
+    pub fn keep_font_of(self, old: &Config) -> Config {
+        Config {
+            font_family: old.font_family.clone(),
+            font_size: old.font_size,
+            ..self
+        }
+    }
+
     /// What the app starts with: the file if it is there and good, a written default
     /// on first run, and the defaults with a message otherwise.
     pub fn load_or_first_run(path: &Path) -> (Self, Option<String>) {

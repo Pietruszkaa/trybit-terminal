@@ -215,12 +215,15 @@ impl App {
         };
         match Config::load(&path) {
             Ok(config) => {
-                let font_changed = config.font_size != self.config.font_size
-                    || config.font_family != self.config.font_family;
+                let old = self.config.clone();
+                let font_changed =
+                    config.font_size != old.font_size || config.font_family != old.font_family;
                 eprintln!("config: reloaded {}", path.display());
                 self.config = config;
-                if font_changed {
-                    self.apply_font();
+                // A font that does not build stays out of the config, so the file and the
+                // window never disagree about the font that is on screen.
+                if font_changed && !self.apply_font() {
+                    self.config = self.config.clone().keep_font_of(&old);
                 }
                 self.retarget_watch();
                 if let Some(renderer) = self.renderer.as_mut() {
@@ -258,17 +261,17 @@ impl App {
 
     /// Rasterises the configured font again and takes the new cell size and grid.
     /// The window, the device and the surface stay. A font that does not build
-    /// leaves the old one in place, exactly as at start.
-    fn apply_font(&mut self) {
+    /// leaves the old one in place, exactly as at start, and answers false.
+    fn apply_font(&mut self) -> bool {
         let Some(renderer) = self.renderer.as_mut() else {
-            return;
+            return false;
         };
         let size = font_pixels(self.config.font_size, self.scale);
         let (width, height) = match renderer.set_font(size, &self.config.font_family) {
             Ok(cell) => cell,
             Err(message) => {
                 eprintln!("config: {message}; keeping the old font");
-                return;
+                return false;
             }
         };
         self.cell = CellSize {
@@ -291,6 +294,7 @@ impl App {
             self.grid.0,
             self.grid.1
         );
+        true
     }
 
     /// Builds the cell grid the window draws.
