@@ -54,3 +54,16 @@ fn a_window_smaller_than_two_strips_is_all_corner() {
     assert_eq!(edge_at((2.0, 2.0), (8, 8), 1.0), Some(Edge::TopLeft));
     assert_eq!(edge_at((6.0, 6.0), (8, 8), 1.0), Some(Edge::BottomRight));
 }
+
+#[test]
+fn the_bars_buttons_keep_their_corner() {
+    use trybit_terminal::app::chrome::over_controls;
+    // The three buttons take the last 102 points of the bar's top band.
+    assert!(over_controls((700.0, 2.0), SIZE, 1.0), "the close button");
+    assert!(over_controls((798.0, 19.0), SIZE, 1.0));
+    assert!(!over_controls((690.0, 2.0), SIZE, 1.0), "left of them");
+    assert!(!over_controls((798.0, 200.0), SIZE, 1.0), "below the bar");
+    // The same room in pixels on a dense display.
+    assert!(over_controls((1400.0, 4.0), (1600, 1200), 2.0));
+    assert!(!over_controls((1380.0, 4.0), (1600, 1200), 2.0));
+}

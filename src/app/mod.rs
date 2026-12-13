@@ -83,6 +83,8 @@ struct App {
     /// no frame, so the program answers for the edges itself.
     pointer: (f64, f64),
     edge: Option<chrome::Edge>,
+    /// `TRYBIT_FRAME_TIMING`: print what one frame costs. Off by default.
+    frame_timing: bool,
     shell: String,
     latency: Latency,
     /// Presentation feedback, present only when the latency probe is on.
@@ -132,6 +134,7 @@ impl App {
             mods: ModifiersState::empty(),
             pointer: (0.0, 0.0),
             edge: None,
+            frame_timing: std::env::var_os("TRYBIT_FRAME_TIMING").is_some(),
             shell: std::env::var("SHELL").unwrap_or_else(|_| "sh".to_string()),
             latency: Latency::from_env(),
             present: None,
@@ -500,6 +503,17 @@ impl App {
                     let _ = window.drag_window();
                 }
             }
+            // The desktop knows its window menu and every action in it, so it is asked
+            // for at the point of the bar the press was on.
+            BarAction::ShowMenu { x, y } => {
+                if let Some(window) = &self.window {
+                    let at = winit::dpi::PhysicalPosition::new(
+                        (f64::from(x) * self.scale).round() as i32,
+                        (f64::from(y) * self.scale).round() as i32,
+                    );
+                    window.show_window_menu(at);
+                }
+            }
             BarAction::Minimize => {
                 if let Some(window) = &self.window {
                     window.set_minimized(true);
@@ -565,7 +579,11 @@ impl App {
             return;
         };
         let size = window.inner_size();
-        let edge = chrome::edge_at(self.pointer, (size.width, size.height), self.scale);
+        // The bar's buttons keep their own presses, so their corner is not an edge.
+        let edge =
+            chrome::edge_at(self.pointer, (size.width, size.height), self.scale).filter(|_| {
+                !chrome::over_controls(self.pointer, (size.width, size.height), self.scale)
+            });
         if edge == self.edge {
             return;
         }
@@ -602,6 +620,7 @@ impl App {
         let Some(mut renderer) = self.renderer.take() else {
             return;
         };
+        let started = std::time::Instant::now();
         // The shell runs first: this frame's bar is decided before the frame is recorded,
         // and the click it answers is acted on once the frame is out.
         let mut shell = self.ui.take();
@@ -646,6 +665,12 @@ impl App {
         match rendered {
             Ok(_) => self.latency.on_present(present_at, presented),
             Err(message) => eprintln!("{message}"),
+        }
+        // `TRYBIT_FRAME_TIMING`: what one frame costs from the first shape to the
+        // present. Off by default, and it only prints, so the frame it measures is the
+        // frame the window draws.
+        if self.frame_timing {
+            eprintln!("frame: {:.2} ms", started.elapsed().as_secs_f64() * 1e3);
         }
         // A screen of new text is drawn over several frames, so the characters the atlas
         // did not reach this time get another frame straight away.
@@ -733,13 +758,17 @@ impl ApplicationHandler<Wake> for App {
         }
         // The shell shares the device and the frame loop of the grid, so it is built
         // from the renderer, one surface for both.
-        self.ui = Some(Shell::new(
+        let mut shell = Shell::new(
             &window,
             renderer.device(),
             renderer.format(),
             self.scale,
             &self.config.font_family,
-        ));
+        );
+        // A Wayland desktop shows its own window menu, with its own actions, and it is
+        // the one a right press should bring.
+        shell.set_system_menu(system_menu_available(&window));
+        self.ui = Some(shell);
         self.renderer = Some(renderer);
         // The measurement needs the window's own surface, so it is set up here.
         if self.latency.is_on() {
@@ -895,6 +924,21 @@ fn translate(key: &WinitKey) -> Option<Key> {
         }),
         WinitKey::Character(text) => text.chars().next().map(Key::Char),
         _ => None,
+    }
+}
+
+/// Whether this window's desktop has a window menu of its own to show. A Wayland desktop
+/// does; every other one gets the menu the bar draws.
+fn system_menu_available(window: &Window) -> bool {
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        use winit::platform::wayland::WindowExtWayland as _;
+        window.wayland_surface().is_some()
+    }
+    #[cfg(not(all(unix, not(target_os = "macos"))))]
+    {
+        let _ = window;
+        false
     }
 }
 

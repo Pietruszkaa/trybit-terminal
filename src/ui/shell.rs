@@ -105,6 +105,12 @@ impl Shell {
         action
     }
 
+    /// Says whether the desktop has a window menu of its own, which a right press on the
+    /// bar asks for instead of drawing ours.
+    pub fn set_system_menu(&mut self, on: bool) {
+        self.bar.system_menu = on;
+    }
+
     /// Rasterises the shell's text again in another family, after a config change.
     pub fn set_font(&mut self, font_family: &str) {
         set_font(&self.context, font_family);
@@ -189,9 +195,23 @@ fn face(family: &str) -> Option<Vec<u8>> {
     db.with_face_data(id, |data, _index| data.to_vec())
 }
 
-/// Gives egui one family: the terminal's. Without this the shell has no font at all,
-/// because egui's own fonts are switched off (ADR 0008), and the two layers would draw
-/// two different faces.
+/// The bytes of the desktop's own UI face, so the bar's words look like the rest of the
+/// desktop rather than like the terminal.
+fn ui_face() -> Option<Vec<u8>> {
+    let db = crate::font::database();
+    let query = fontdb::Query {
+        families: &[fontdb::Family::SansSerif],
+        weight: fontdb::Weight::NORMAL,
+        stretch: fontdb::Stretch::Normal,
+        style: fontdb::Style::Normal,
+    };
+    let id = db.query(&query)?;
+    db.with_face_data(id, |data, _index| data.to_vec())
+}
+
+/// Gives egui two families: the desktop's own face for the bar's words, and the
+/// terminal's for anything that must line up with the grid. Without this the shell has no
+/// font at all, because egui's own fonts are switched off (ADR 0008).
 fn set_font(context: &egui::Context, family: &str) {
     let Some(bytes) = face(family) else {
         eprintln!("config: no font face for the shell, its text stays off");
@@ -202,12 +222,25 @@ fn set_font(context: &egui::Context, family: &str) {
         "terminal".to_owned(),
         std::sync::Arc::new(egui::FontData::from_owned(bytes)),
     );
-    for family in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
-        fonts
-            .families
-            .entry(family)
-            .or_default()
-            .push("terminal".to_owned());
-    }
+    let ui = match ui_face() {
+        Some(bytes) => {
+            fonts.font_data.insert(
+                "ui".to_owned(),
+                std::sync::Arc::new(egui::FontData::from_owned(bytes)),
+            );
+            "ui"
+        }
+        None => "terminal",
+    };
+    fonts
+        .families
+        .entry(egui::FontFamily::Proportional)
+        .or_default()
+        .push(ui.to_owned());
+    fonts
+        .families
+        .entry(egui::FontFamily::Monospace)
+        .or_default()
+        .push("terminal".to_owned());
     context.set_fonts(fonts);
 }

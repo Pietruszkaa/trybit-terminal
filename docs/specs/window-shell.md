@@ -111,6 +111,12 @@ Liberation Mono outlines with the Nerd Fonts patches, under the SIL Open Font Li
 same font database as the system's faces, so the grid and the shell ask one place for a
 glyph, and a character the bundled face does not have still comes from the system.
 
+The bar's words are not the terminal's: the title bar and the status bar use the desktop's
+own UI face (the system's sans family), so the window reads like the rest of the desktop,
+while every cell of the grid stays in the terminal's monospace face. A machine with no sans
+family falls back to the terminal's face. When the family `font_family` names is not
+installed, the log says so once, with the face that was drawn instead.
+
 ## The title bar
 
 The window has no desktop frame (`with_decorations(false)`), so the bar is the frame, and it
@@ -128,10 +134,17 @@ carries what a frame carries:
   right corner; a tab without a cross keeps its whole width for its name.
 - **The new-tab button** sits beside the last tab, as a browser's does, and keeps a slot of
   its own at the strip's right end, so no tab can run under it.
+- **The menu.** A right press on the bar that is not on a tab or a button asks the desktop
+  for its own window menu (`Window::show_window_menu`), which on Wayland is the desk's
+  menu with its own actions, its own resize options and its own look. A desktop without a
+  window menu gets the bar's own: New tab, Minimize, Maximize, Close, closed by a press
+  outside it or Escape.
 - **The edges and corners** resize the window: a 6 point strip along each edge, twice as
   many pixels on a dense display so it looks the same size, with the corner winning where
-  two strips meet. The pointer over a strip gets the matching resize arrow, and a press
-  there asks the desktop to resize from that edge (`Window::drag_resize_window`). The
+  two strips meet. The room of the three window buttons is left out, so a press on the far
+  edge of the close button still closes the window. The pointer over a strip gets the
+  matching resize arrow, and a press there asks the desktop to resize from that edge
+  (`Window::drag_resize_window`). The
   strips belong to the window, not to a band, so they work with the status bar switched
   off.
 - **The menu** opens on a right press on the bar itself (not on a tab or a button): New tab,

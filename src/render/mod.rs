@@ -48,6 +48,8 @@ pub struct Renderer {
     /// pane has time to print what is to be looked at.
     capture_after: u32,
     frames: u32,
+    /// The size the last resize event asked for, which the next frame takes.
+    pending: Option<(u32, u32)>,
 }
 
 impl Renderer {
@@ -101,7 +103,9 @@ impl Renderer {
             width: size.width.max(1),
             height: size.height.max(1),
             present_mode: wgpu::PresentMode::AutoVsync,
-            desired_maximum_frame_latency: 2,
+            // One frame of queue rather than two: a window dragged by its edge is judged
+            // by how soon the new size is on the screen.
+            desired_maximum_frame_latency: 1,
             alpha_mode: caps.alpha_modes[0],
             view_formats: vec![],
         };
@@ -118,6 +122,7 @@ impl Renderer {
             capture,
             capture_after,
             frames: 0,
+            pending: None,
         })
     }
 
@@ -171,8 +176,22 @@ impl Renderer {
         self.painter.quads()
     }
 
+    /// Takes the new size, but leaves the surface alone: a drag sends many sizes before
+    /// one frame is drawn, and each configure throws the frames in flight away. The frame
+    /// that draws takes the last of them.
     pub fn resize(&mut self, width: u32, height: u32) {
         if width == 0 || height == 0 {
+            return;
+        }
+        self.pending = Some((width, height));
+    }
+
+    /// Gives the surface the size the last of the resize events asked for.
+    fn settle(&mut self) {
+        let Some((width, height)) = self.pending.take() else {
+            return;
+        };
+        if (width, height) == (self.config.width, self.config.height) {
             return;
         }
         self.config.width = width;
@@ -198,6 +217,7 @@ impl Renderer {
         drawn: &mut dyn FnMut(),
     ) -> Result<Timing, String> {
         let build_start = std::time::Instant::now();
+        self.settle();
         // The shader turns a pixel into clip space against the band the grid owns, and the
         // pass viewport then maps that band onto the window below the bar. Passing the
         // whole window here would squeeze every row by the bar's share.

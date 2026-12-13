@@ -5,11 +5,26 @@
 //! pointer is on, sets the matching cursor, and on a press asks the desktop to resize
 //! from that edge. The arithmetic is pure, so the strips can be checked without a window.
 
+use crate::ui::title_bar;
 use winit::window::CursorIcon;
 use winit::window::ResizeDirection;
 
 /// How thick the strip at an edge is, in points.
 pub const BORDER: f64 = 6.0;
+
+/// The bar draws three buttons in its top right. Their room is the buttons', not the
+/// edge's: a strip over the close button would resize the window when the person meant to
+/// close it.
+const BUTTONS: f64 = 3.0;
+
+/// Whether a pointer is over the bar's buttons, in a window of `size` pixels.
+pub fn over_controls(pos: (f64, f64), size: (u32, u32), scale: f64) -> bool {
+    let x = pos.0 / scale;
+    let y = pos.1 / scale;
+    let right = f64::from(size.0) / scale;
+    let room = BUTTONS * f64::from(title_bar::CONTROL);
+    y < f64::from(title_bar::HEIGHT) && x >= right - room
+}
 
 /// The edge a pointer is on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

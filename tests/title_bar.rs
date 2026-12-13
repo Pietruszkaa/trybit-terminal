@@ -508,3 +508,30 @@ fn a_right_press_on_a_tab_does_not_open_the_bar_menu() {
     let frame = frame_with(&ctx, &tabs(), events, 800.0);
     assert!(frame.bar.menu.is_none(), "a tab is not the bar");
 }
+
+#[test]
+fn a_desktop_with_a_window_menu_is_asked_for_it() {
+    let ctx = context();
+    let mut bar = Bar {
+        system_menu: true,
+        ..Bar::default()
+    };
+    let at = pos2(560.0, HEIGHT / 2.0);
+    let click = |pressed| Event::PointerButton {
+        pos: at,
+        button: PointerButton::Secondary,
+        pressed,
+        modifiers: Modifiers::default(),
+    };
+    let events = vec![Event::PointerMoved(at), click(true), click(false)];
+    let action = run(&ctx, &tabs(), events, 800.0, &mut bar);
+    assert_eq!(
+        action,
+        Some(Action::ShowMenu {
+            x: 560,
+            y: (HEIGHT / 2.0) as i32
+        }),
+        "the press goes to the desktop's own menu"
+    );
+    assert!(bar.menu.is_none(), "and no menu of ours is drawn");
+}

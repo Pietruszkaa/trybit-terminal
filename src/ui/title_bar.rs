@@ -35,7 +35,7 @@ const BEFORE_BUTTON: f32 = 6.0;
 /// The new-tab button, a square beside the last tab.
 const BUTTON: f32 = 24.0;
 /// The width of one window button at the right end of the bar.
-const CONTROL: f32 = 34.0;
+pub const CONTROL: f32 = 34.0;
 /// The box the window button's icon is drawn in.
 const CONTROL_ICON: f32 = 16.0;
 /// How far a tab's cross sits from the tab's right edge: it is centered in the corner of
@@ -84,6 +84,10 @@ pub enum Action {
     Maximize,
     /// The window closes.
     CloseWindow,
+    /// A right press on the bar, at this point of it: the desktop's own window menu, with
+    /// the desktop's own actions. It is asked for rather than copied, so a resize or a
+    /// move arrives with every other action the desktop knows.
+    ShowMenu { x: i32, y: i32 },
 }
 
 /// One tab as the bar shows it.
@@ -126,6 +130,9 @@ pub struct Bar {
     /// Where the menu is, while it is open, and the room it took when it was drawn.
     pub menu: Option<egui::Pos2>,
     pub menu_rect: Option<Rect>,
+    /// The desktop shows a window menu of its own, so a right press is handed to it. A
+    /// desktop without one gets the menu drawn here.
+    pub system_menu: bool,
 }
 
 impl Default for Bar {
@@ -142,6 +149,7 @@ impl Default for Bar {
             active: None,
             menu: None,
             menu_rect: None,
+            system_menu: false,
         }
     }
 }
@@ -506,11 +514,21 @@ pub fn show(ctx: &egui::Context, theme: &Theme, tabs: &[Tab], bar: &mut Bar) -> 
     if right_press {
         if let Some(pos) = pointer {
             // A right press on a tab or a button belongs to that widget, not to the bar.
-            // The menu is kept inside the window, however near its right edge it opens.
             if pos.y <= HEIGHT && bar.hit(pos).is_none() {
-                let room = ctx.screen_rect().right() - MENU_WIDTH - 4.0;
-                bar.menu = Some(egui::pos2(pos.x.min(room).max(0.0), pos.y));
-                just_opened = true;
+                if bar.system_menu {
+                    if action.is_none() {
+                        action = Some(Action::ShowMenu {
+                            x: pos.x.round() as i32,
+                            y: pos.y.round() as i32,
+                        });
+                    }
+                } else {
+                    // The menu is kept inside the window, however near its right edge it
+                    // opens.
+                    let room = ctx.screen_rect().right() - MENU_WIDTH - 4.0;
+                    bar.menu = Some(egui::pos2(pos.x.min(room).max(0.0), pos.y));
+                    just_opened = true;
+                }
             }
         }
     }
