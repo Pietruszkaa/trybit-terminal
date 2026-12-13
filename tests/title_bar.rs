@@ -462,3 +462,49 @@ fn a_tab_stands_on_the_floor_of_the_bar() {
     }
     assert_eq!(frame.bar.strip.bottom(), HEIGHT);
 }
+
+#[test]
+fn a_right_press_on_the_bar_opens_the_menu_and_escape_closes_it() {
+    let ctx = context();
+    let mut bar = Bar::default();
+    // Right of the tabs, where the bar is nothing but bar.
+    let at = pos2(560.0, HEIGHT / 2.0);
+    let click = |pressed| Event::PointerButton {
+        pos: at,
+        button: PointerButton::Secondary,
+        pressed,
+        modifiers: Modifiers::default(),
+    };
+    let events = vec![Event::PointerMoved(at), click(true), click(false)];
+    run(&ctx, &tabs(), events, 800.0, &mut bar);
+    assert!(bar.menu.is_some(), "the bar opens its menu");
+    run(&ctx, &tabs(), vec![], 800.0, &mut bar);
+    let rect = bar.menu_rect.expect("the menu is drawn on the next frame");
+    assert!(rect.width() >= 150.0, "the menu has room for its words");
+    assert!(rect.bottom() > HEIGHT, "it hangs below the bar");
+    let escape = vec![Event::Key {
+        key: egui::Key::Escape,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers::default(),
+    }];
+    run(&ctx, &tabs(), escape, 800.0, &mut bar);
+    assert!(bar.menu.is_none(), "escape closes it");
+}
+
+#[test]
+fn a_right_press_on_a_tab_does_not_open_the_bar_menu() {
+    let ctx = context();
+    let first = frame_with(&ctx, &tabs(), vec![], 800.0);
+    let at = first.bar.tabs[0].rect.center();
+    let click = |pressed| Event::PointerButton {
+        pos: at,
+        button: PointerButton::Secondary,
+        pressed,
+        modifiers: Modifiers::default(),
+    };
+    let events = vec![Event::PointerMoved(at), click(true), click(false)];
+    let frame = frame_with(&ctx, &tabs(), events, 800.0);
+    assert!(frame.bar.menu.is_none(), "a tab is not the bar");
+}

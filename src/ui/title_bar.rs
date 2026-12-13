@@ -41,6 +41,8 @@ const CONTROL_ICON: f32 = 16.0;
 /// How far a tab's cross sits from the tab's right edge: it is centered in the corner of
 /// the tab, not pinned to its edge.
 const CROSS_INSET: f32 = 6.0;
+/// The width of the menu a right press on the bar opens.
+const MENU_WIDTH: f32 = 150.0;
 /// How far the tab's fill is inset from the top of the bar. A tab stands on the bar's
 /// floor, so its two lower corners are square.
 const INSET: f32 = 5.0;
@@ -76,8 +78,6 @@ pub enum Action {
     /// A press on the bar itself: the window follows the pointer, because it has no frame
     /// of its own to drag.
     MoveWindow,
-    /// A drag on the grip: the window resizes from its bottom right corner.
-    ResizeWindow,
     /// The window goes to the task bar.
     Minimize,
     /// The window fills the screen, or gives the screen back.
@@ -123,6 +123,9 @@ pub struct Bar {
     pub wheel: f32,
     /// The tab that was active on the frame before, so a change can bring it into view.
     pub active: Option<usize>,
+    /// Where the menu is, while it is open, and the room it took when it was drawn.
+    pub menu: Option<egui::Pos2>,
+    pub menu_rect: Option<Rect>,
 }
 
 impl Default for Bar {
@@ -137,6 +140,8 @@ impl Default for Bar {
             scroll: 0.0,
             wheel: 0.0,
             active: None,
+            menu: None,
+            menu_rect: None,
         }
     }
 }
@@ -480,5 +485,80 @@ pub fn show(ctx: &egui::Context, theme: &Theme, tabs: &[Tab], bar: &mut Bar) -> 
             }
         });
 
-    action
+    // The menu: a right press on the bar itself opens it, as a title bar's does. It is
+    // drawn last, in front of everything, and the press that opened it never closes it.
+    let pointer = ctx.input(|input| input.pointer.interact_pos());
+    let mut just_opened = false;
+    // The press is read from the events, not from the pointer's state: a press and its
+    // release can arrive in the same frame, and then the pointer is no longer down.
+    let right_press = ctx.input(|input| {
+        input.events.iter().any(|event| {
+            matches!(
+                event,
+                egui::Event::PointerButton {
+                    button: egui::PointerButton::Secondary,
+                    pressed: true,
+                    ..
+                }
+            )
+        })
+    });
+    if right_press {
+        if let Some(pos) = pointer {
+            // A right press on a tab or a button belongs to that widget, not to the bar.
+            // The menu is kept inside the window, however near its right edge it opens.
+            if pos.y <= HEIGHT && bar.hit(pos).is_none() {
+                let room = ctx.screen_rect().right() - MENU_WIDTH - 4.0;
+                bar.menu = Some(egui::pos2(pos.x.min(room).max(0.0), pos.y));
+                just_opened = true;
+            }
+        }
+    }
+    let mut from_menu = None;
+    if let Some(at) = bar.menu {
+        let area = egui::Area::new(egui::Id::new("title-bar-menu"))
+            .order(egui::Order::Foreground)
+            .fixed_pos(at);
+        let inner = area.show(ctx, |ui| {
+            let frame = egui::Frame::popup(&ctx.style())
+                .fill(colour(theme.ui.surface_2))
+                .stroke(Stroke::new(1.0_f32, colour(theme.ui.border)));
+            frame.show(ui, |ui| {
+                ui.set_min_width(MENU_WIDTH);
+                for (word, wanted) in [
+                    (strings::MENU_NEW_TAB, Action::NewTab),
+                    (strings::MENU_MINIMIZE, Action::Minimize),
+                    (strings::MENU_MAXIMIZE, Action::Maximize),
+                    (strings::MENU_CLOSE, Action::CloseWindow),
+                ] {
+                    if ui.button(word).clicked() {
+                        from_menu = Some(wanted);
+                    }
+                }
+            });
+        });
+        let rect = inner.response.rect;
+        bar.menu_rect = Some(rect);
+        let outside = pointer.is_some_and(|pos| !rect.contains(pos));
+        let left_press = ctx.input(|input| {
+            input.events.iter().any(|event| {
+                matches!(
+                    event,
+                    egui::Event::PointerButton {
+                        button: egui::PointerButton::Primary,
+                        pressed: true,
+                        ..
+                    }
+                )
+            })
+        });
+        let dismissed = !just_opened
+            && (left_press && outside || ctx.input(|input| input.key_pressed(egui::Key::Escape)));
+        if from_menu.is_some() || dismissed {
+            bar.menu = None;
+            bar.menu_rect = None;
+        }
+    }
+
+    from_menu.or(action)
 }

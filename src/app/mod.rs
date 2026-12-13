@@ -4,6 +4,7 @@
 //! The window draws one cell grid. `compose` builds that grid from the tab bar and
 //! the panes, so the renderer needs to know nothing about tabs, splits or ptys.
 
+pub mod chrome;
 pub mod compose;
 pub mod latency;
 pub mod present;
@@ -78,6 +79,10 @@ struct App {
     /// `user@host`, the name a tab carries when its pane has none.
     name: String,
     mods: ModifiersState,
+    /// Where the pointer was, in physical pixels, and which edge it is on. The window has
+    /// no frame, so the program answers for the edges itself.
+    pointer: (f64, f64),
+    edge: Option<chrome::Edge>,
     shell: String,
     latency: Latency,
     /// Presentation feedback, present only when the latency probe is on.
@@ -125,6 +130,8 @@ impl App {
             },
             name: stats::user_at_host(),
             mods: ModifiersState::empty(),
+            pointer: (0.0, 0.0),
+            edge: None,
             shell: std::env::var("SHELL").unwrap_or_else(|_| "sh".to_string()),
             latency: Latency::from_env(),
             present: None,
@@ -343,6 +350,8 @@ impl App {
                 return false;
             }
         };
+        // The name in the config is a wish; this is the face on the screen.
+        let face = renderer.font_name().to_string();
         self.cell = CellSize {
             width: width as u16,
             height: height as u16,
@@ -367,6 +376,16 @@ impl App {
             self.grid.0,
             self.grid.1
         );
+        // Saying so once is the difference between "the font did not apply" and "that
+        // family is not installed".
+        if !self.config.font_family.trim().is_empty()
+            && !same_family(&face, &self.config.font_family)
+        {
+            eprintln!(
+                "config: the family '{}' is not installed, so '{face}' is drawn instead",
+                self.config.font_family
+            );
+        }
         true
     }
 
@@ -474,16 +493,11 @@ impl App {
             }
             BarAction::CloseTab(index) => self.close_tab(event_loop, index),
             BarAction::NewTab => self.new_tab(),
-            // The window has no frame, so the bar hands the desktop the move and the
-            // resize itself, and the desktop does the rest.
+            // The window has no frame, so the bar hands the desktop the move itself, and
+            // the desktop does the rest.
             BarAction::MoveWindow => {
                 if let Some(window) = &self.window {
                     let _ = window.drag_window();
-                }
-            }
-            BarAction::ResizeWindow => {
-                if let Some(window) = &self.window {
-                    let _ = window.drag_resize_window(winit::window::ResizeDirection::SouthEast);
                 }
             }
             BarAction::Minimize => {
@@ -543,17 +557,37 @@ impl App {
         self.relayout();
     }
 
+    /// Remembers where the pointer is and puts the resize cursor on an edge. Called for
+    /// every move, so the cursor follows the strips exactly.
+    fn on_pointer(&mut self, x: f64, y: f64) {
+        self.pointer = (x, y);
+        let Some(window) = &self.window else {
+            return;
+        };
+        let size = window.inner_size();
+        let edge = chrome::edge_at(self.pointer, (size.width, size.height), self.scale);
+        if edge == self.edge {
+            return;
+        }
+        self.edge = edge;
+        let cursor = edge.map_or(winit::window::CursorIcon::Default, chrome::Edge::cursor);
+        window.set_cursor(cursor);
+    }
+
     /// Recomputes the grid from the window size and resizes every pane.
     fn on_resized(&mut self, width: u32, height: u32) {
         if let Some(renderer) = &mut self.renderer {
             renderer.resize(width, height);
         }
         let grid = self.grid_for(winit::dpi::PhysicalSize::new(width, height));
-        if grid == self.grid {
-            return;
+        if grid != self.grid {
+            self.grid = grid;
+            self.relayout();
         }
-        self.grid = grid;
-        self.relayout();
+        // Every size needs a frame of its own, even when the grid did not change: the two
+        // bands are drawn to the window's own size, so a window that does not draw on
+        // every resize is a window that stays behind the pointer.
+        self.redraw();
     }
 
     /// Asks for one frame. The loop waits when nothing changes, so every path that
@@ -685,6 +719,18 @@ impl ApplicationHandler<Wake> for App {
             self.grid.0,
             self.grid.1
         );
+        // The name in the config is a wish; this is the face on the screen. Saying so
+        // once is the difference between "the font did not apply" and "that family is
+        // not installed".
+        let face = renderer.font_name();
+        if !self.config.font_family.trim().is_empty()
+            && !same_family(face, &self.config.font_family)
+        {
+            eprintln!(
+                "config: the family '{}' is not installed, so '{face}' is drawn instead",
+                self.config.font_family
+            );
+        }
         // The shell shares the device and the frame loop of the grid, so it is built
         // from the renderer, one surface for both.
         self.ui = Some(Shell::new(
@@ -765,6 +811,22 @@ impl ApplicationHandler<Wake> for App {
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
         // The shell sees the event first. What egui uses does not reach the terminal,
         // which is what a text field in the settings panel will need.
+        // The edges are the window's own: they answer the pointer before the shell or
+        // the terminal do, and a press on one is a resize and nothing else.
+        match &event {
+            WindowEvent::CursorMoved { position, .. } => self.on_pointer(position.x, position.y),
+            WindowEvent::MouseInput {
+                state: ElementState::Pressed,
+                button: winit::event::MouseButton::Left,
+                ..
+            } if self.edge.is_some() => {
+                if let (Some(window), Some(edge)) = (self.window.as_ref(), self.edge) {
+                    let _ = window.drag_resize_window(edge.direction());
+                }
+                return;
+            }
+            _ => {}
+        }
         let consumed = match (self.ui.as_mut(), self.window.as_ref()) {
             (Some(shell), Some(window)) => shell.on_event(window, &event),
             _ => false,
@@ -834,6 +896,18 @@ fn translate(key: &WinitKey) -> Option<Key> {
         WinitKey::Character(text) => text.chars().next().map(Key::Char),
         _ => None,
     }
+}
+
+/// Whether two family names name the same face, as far as a person is concerned: the case
+/// and the spacing do not matter.
+fn same_family(a: &str, b: &str) -> bool {
+    let normal = |name: &str| {
+        name.chars()
+            .filter(|c| !c.is_whitespace())
+            .flat_map(|c| c.to_lowercase())
+            .collect::<String>()
+    };
+    normal(a) == normal(b)
 }
 
 /// The font size in physical pixels: the config's size is in logical points, and a

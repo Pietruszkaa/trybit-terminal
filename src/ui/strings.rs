@@ -24,6 +24,12 @@ pub const AFTER_LOGO: char = ' ';
 /// Fills the bar where no tab is.
 pub const BLANK: char = ' ';
 
+/// The title bar's menu, which a right press on the bar opens.
+pub const MENU_NEW_TAB: &str = "New tab";
+pub const MENU_MINIMIZE: &str = "Minimize";
+pub const MENU_MAXIMIZE: &str = "Maximize";
+pub const MENU_CLOSE: &str = "Close";
+
 /// A byte count's units, smallest first. The status bar's numbers ride beside an icon
 /// rather than a word, so the words it shows are this list, the mounts and the rates.
 pub const BYTE_UNITS: [&str; 5] = ["B", "kB", "MB", "GB", "TB"];

@@ -10,6 +10,7 @@ knows nothing about sessions or layout.
 |---|---|---|---|
 | `src/main.rs` | Arguments, then the window. Nothing else. | `app` | — |
 | `src/app/mod.rs` | The event loop: window, keys, shortcuts, wiring. | `session`, `mux`, `render` | `docs/modules/app.md` |
+| `src/app/chrome.rs` | Which edge of the window a pointer is on, and the direction to resize in. | `winit` | `docs/specs/window-shell.md` |
 | `src/app/compose.rs` | The panes of the active tab as one cell grid. | `emulator`, `mux` | `docs/modules/app.md` |
 | `src/app/latency.rs` | The input-latency probe, off unless a variable names a file. | nothing | `docs/modules/app.md` |
 | `src/app/present.rs` | `wp_presentation` feedback for our own surface, only while the probe is on. | `wayland-client`, `wayland-protocols` | `docs/modules/app.md` |

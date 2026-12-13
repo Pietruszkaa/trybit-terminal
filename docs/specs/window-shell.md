@@ -128,5 +128,14 @@ carries what a frame carries:
   right corner; a tab without a cross keeps its whole width for its name.
 - **The new-tab button** sits beside the last tab, as a browser's does, and keeps a slot of
   its own at the strip's right end, so no tab can run under it.
-- **The resize grip** is the corner of the status bar: three short lines at its right end,
-  where a drag asks the desktop to resize the window from its bottom right corner.
+- **The edges and corners** resize the window: a 6 point strip along each edge, twice as
+  many pixels on a dense display so it looks the same size, with the corner winning where
+  two strips meet. The pointer over a strip gets the matching resize arrow, and a press
+  there asks the desktop to resize from that edge (`Window::drag_resize_window`). The
+  strips belong to the window, not to a band, so they work with the status bar switched
+  off.
+- **The menu** opens on a right press on the bar itself (not on a tab or a button): New tab,
+  Minimize, Maximize, Close. A left press outside it, or Escape, closes it.
+- **A resize always draws.** Every size the window takes is drawn at once, even when the
+  cell grid did not change: the bands are laid out to the window's own size, so a frame
+  that is skipped leaves the window behind the pointer.
