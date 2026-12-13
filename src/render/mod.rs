@@ -148,6 +148,11 @@ impl Renderer {
         self.painter.font_name()
     }
 
+    /// The grid's primary face, its cut and where it came from.
+    pub fn face(&self) -> &str {
+        self.painter.face()
+    }
+
     /// Rasterises another font and swaps the atlas in place. No surface, device or
     /// window is touched, so the change shows on the next frame. Returns the new
     /// cell size, which decides the grid.

@@ -241,6 +241,11 @@ impl Painter {
         &self.atlas.font_name
     }
 
+    /// The primary face as a sentence: the family, the cut, and where it came from.
+    pub fn face(&self) -> &str {
+        &self.atlas.face
+    }
+
     pub fn quads(&self) -> u32 {
         self.quads
     }

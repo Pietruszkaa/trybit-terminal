@@ -111,6 +111,10 @@ Liberation Mono outlines with the Nerd Fonts patches, under the SIL Open Font Li
 same font database as the system's faces, so the grid and the shell ask one place for a
 glyph, and a character the bundled face does not have still comes from the system.
 
+When the config names the bundle, the bytes in the binary are the ones drawn, found by
+their source and not by their name: a machine may keep another cut of the same family on
+its disk (an italic, a bold) and the database may hand that one over instead.
+
 An empty `font_family` means this bundle, not "whatever the desktop calls monospace". The
 generic family is answered from a set of faces that has no order, so asking it drew a
 different face on different runs of the same program, and the golden image could not stay
@@ -137,7 +141,12 @@ carries what a frame carries:
 - **The tabs**, one width for all, shrinking to 90 points and then scrolling under the
   wheel. A tab stands on the bar's floor and is rounded at its two upper corners only. Its
   cross shows on the tab under the pointer and on the active tab, centered in the tab's
-  right corner; a tab without a cross keeps its whole width for its name.
+  right corner; a tab without a cross keeps its whole width for its name. The cross owns
+  its corner: the tab's own press area stops before it, so one press on the cross closes
+  the tab, whatever tab it is on.
+- **A close holds the width.** The tabs close ranks at once, so the next tab comes under
+  the hand, but every tab keeps its width for 220 ms. A hand closing several therefore
+  finds the same cross where it left it, and the width takes the free room when it stops.
 - **The new-tab button** sits beside the last tab, as a browser's does, and keeps a slot of
   its own at the strip's right end, so no tab can run under it.
 - **The menu.** A right press on the bar that is not on a tab or a button asks the desktop

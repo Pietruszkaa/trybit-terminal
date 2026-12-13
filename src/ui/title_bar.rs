@@ -43,8 +43,9 @@ const CONTROL_ICON: f32 = 16.0;
 const CROSS_INSET: f32 = 6.0;
 /// The width of the menu a right press on the bar opens.
 const MENU_WIDTH: f32 = 150.0;
-/// How long a closed tab keeps its place, so the tabs beside it do not jump under a hand
-/// that is closing several. A browser holds the same beat.
+/// How long the tabs keep their width after one of them closed. They close ranks at once,
+/// so the next tab is under the hand; only their width waits, so a hand closing several
+/// finds the same cross where it left it.
 const HOLD: std::time::Duration = std::time::Duration::from_millis(220);
 /// How far the tab's fill is inset from the top of the bar. A tab stands on the bar's
 /// floor, so its two lower corners are square.
@@ -136,8 +137,9 @@ pub struct Bar {
     /// The desktop shows a window menu of its own, so a right press is handed to it. A
     /// desktop without one gets the menu drawn here.
     pub system_menu: bool,
-    /// The tab that just closed and when: it keeps its place until `HOLD` is up.
-    pub hold: Option<(usize, std::time::Instant)>,
+    /// The width the tabs had when one of them closed, and when: the width holds until
+    /// `HOLD` is up, the places do not.
+    pub width_hold: Option<(f32, std::time::Instant)>,
 }
 
 impl Default for Bar {
@@ -155,16 +157,16 @@ impl Default for Bar {
             menu: None,
             menu_rect: None,
             system_menu: false,
-            hold: None,
+            width_hold: None,
         }
     }
 }
 
 impl Bar {
-    /// Remembers that the tab at `index` just closed, so the tabs beside it hold their
-    /// places for a moment before they take the room.
-    pub fn note_closed(&mut self, index: usize) {
-        self.hold = Some((index, std::time::Instant::now()));
+    /// Remembers that a tab closed: the rest keep the width they have for a moment, so a
+    /// hand that is closing several is not moved off the cross it aimed at.
+    pub fn note_closed(&mut self) {
+        self.width_hold = Some((self.tab_width, std::time::Instant::now()));
     }
 
     /// The action a click at `pos` means, in the layout of the last frame.
@@ -272,26 +274,21 @@ pub fn show(ctx: &egui::Context, theme: &Theme, tabs: &[Tab], bar: &mut Bar) -> 
                 egui::pos2(strip.left() + tabs_width, strip.bottom()),
             );
             let count = tabs.len() as f32;
-            // A tab that has just closed keeps its place for `HOLD`, as an empty slot: the
-            // tabs beside it do not move, so a second press at the same point closes the
-            // tab that was under the hand a moment ago.
-            if bar.hold.is_some_and(|(_, at)| at.elapsed() >= HOLD) {
-                bar.hold = None;
+            // A tab that has just closed leaves the width alone for `HOLD`. The tabs close
+            // ranks at once, so the next tab comes under the hand, and the room that is
+            // left stays free at the strip's end until the hand stops.
+            if bar.width_hold.is_some_and(|(_, at)| at.elapsed() >= HOLD) {
+                bar.width_hold = None;
             }
-            let hold = bar.hold.filter(|(index, _)| *index < tabs.len() + 1);
-            let slots = count + if hold.is_some() { 1.0 } else { 0.0 };
-            let width = if slots > 0.0 {
-                let fits = (tabs_width - TAB_GAP * (slots - 1.0)) / slots;
+            let fit = if count > 0.0 {
+                let fits = (tabs_width - TAB_GAP * (count - 1.0)) / count;
                 fits.clamp(TAB_MIN, TAB_MAX)
             } else {
                 TAB_MAX
             };
-            let total = width * slots + TAB_GAP * (slots - 1.0).max(0.0);
-            // The place a tab draws in, with the held place left empty.
-            let slot_of = |index: usize| match hold {
-                Some((gap, _)) if index >= gap => index + 1,
-                _ => index,
-            };
+            // A held width larger than the room the tabs have is no use: the tabs must fit.
+            let width = bar.width_hold.map_or(fit, |(held, _)| held.min(fit));
+            let total = width * count + TAB_GAP * (count - 1.0).max(0.0);
             let over = (total - tabs_width).max(0.0);
             bar.scroll = bar.scroll.clamp(0.0, over);
             // The wheel scrolls the strip while the pointer is over it.
@@ -308,7 +305,7 @@ pub fn show(ctx: &egui::Context, theme: &Theme, tabs: &[Tab], bar: &mut Bar) -> 
             // strip stays where it was pushed, as a browser's does.
             if let Some(index) = tabs.iter().position(|tab| tab.active) {
                 if bar.active != Some(index) {
-                    let left = slot_of(index) as f32 * (width + TAB_GAP);
+                    let left = index as f32 * (width + TAB_GAP);
                     let right = left + width;
                     if left < bar.scroll {
                         bar.scroll = left;
@@ -340,7 +337,7 @@ pub fn show(ctx: &egui::Context, theme: &Theme, tabs: &[Tab], bar: &mut Bar) -> 
 
             for (index, tab) in tabs.iter().enumerate() {
                 let name = label(index, &tab.title);
-                let left = tab_area.left() + slot_of(index) as f32 * (width + TAB_GAP) - bar.scroll;
+                let left = tab_area.left() + index as f32 * (width + TAB_GAP) - bar.scroll;
                 let rect = Rect::from_min_size(
                     egui::pos2(left, full.top() + INSET),
                     Vec2::new(width, HEIGHT - INSET),
@@ -529,8 +526,8 @@ pub fn show(ctx: &egui::Context, theme: &Theme, tabs: &[Tab], bar: &mut Bar) -> 
             }
         });
 
-    // A held place is let go on its own, so the frame that lets it go needs no input.
-    if let Some((_, at)) = bar.hold {
+    // A held width is let go on its own, so the frame that lets it go needs no input.
+    if let Some((_, at)) = bar.width_hold {
         ctx.request_repaint_after(HOLD.saturating_sub(at.elapsed()));
     }
 

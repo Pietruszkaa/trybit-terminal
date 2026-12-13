@@ -115,10 +115,10 @@ impl Shell {
         (&self.faces.0, &self.faces.1)
     }
 
-    /// Tells the bar that the tab at `index` closed, so the rest hold their places for a
-    /// moment before they widen.
-    pub fn note_closed(&mut self, index: usize) {
-        self.bar.note_closed(index);
+    /// Tells the bar that a tab closed, so the rest keep their width for a moment rather
+    /// than widening under the hand that closed it.
+    pub fn note_closed(&mut self) {
+        self.bar.note_closed();
     }
 
     /// Says whether the desktop has a window menu of its own, which a right press on the
@@ -212,8 +212,11 @@ fn face(family: &str) -> Option<(String, Vec<u8>)> {
     };
     // The named family, then the generic ones, then any face at all: a display with no
     // monospace family still gets text in the bar rather than none.
-    let id = db
-        .query(&query)
+    // The bundle is the bytes in this binary, whatever else the disk calls that family.
+    let id = crate::font::is_bundled(family)
+        .then(|| crate::font::bundled_face(&db))
+        .flatten()
+        .or_else(|| db.query(&query))
         .or_else(|| db.faces().next().map(|face| face.id))?;
     named_face(&db, id)
 }

@@ -568,26 +568,39 @@ fn a_tab_that_is_only_hovered_closes_on_one_press() {
 }
 
 #[test]
-fn a_closed_tab_holds_its_place_so_the_rest_do_not_move() {
+fn a_closed_tab_moves_the_rest_at_once_and_waits_with_the_width() {
     let ctx = context();
-    let three = many(3, 0);
-    let before = frame_with(&ctx, &three, vec![], 800.0);
     let mut bar = Bar::default();
-    run(&ctx, &three, vec![], 800.0, &mut bar);
-    run(&ctx, &three, vec![], 800.0, &mut bar);
-    bar.note_closed(1);
-    // The middle tab is gone, but the place it held stays for a moment.
-    let two = many(2, 0);
-    run(&ctx, &two, vec![], 800.0, &mut bar);
-    run(&ctx, &two, vec![], 800.0, &mut bar);
+    let six = many(6, 0);
+    run(&ctx, &six, vec![], 900.0, &mut bar);
+    run(&ctx, &six, vec![], 900.0, &mut bar);
+    let width = bar.tab_width;
+    assert!(
+        width > 90.0 && width < 180.0,
+        "the strip is squished, so the width can grow: {width}"
+    );
+    let second = bar.tabs[1].rect.left();
+    let third = bar.tabs[2].rect.left();
+    bar.note_closed();
+    // The middle tab is gone: the tabs close ranks at once, and the width waits.
+    let five = many(5, 0);
+    run(&ctx, &five, vec![], 900.0, &mut bar);
     assert_eq!(
         bar.tabs[1].rect.left(),
-        before.bar.tabs[2].rect.left(),
-        "the tab after the closed one keeps its place"
+        second,
+        "the tab after the closed one comes under the hand at once"
     );
+    assert!(bar.tabs[1].rect.left() < third);
     assert_eq!(
-        bar.tabs[0].rect.left(),
-        before.bar.tabs[0].rect.left(),
-        "and the one before it keeps its own"
+        bar.tab_width, width,
+        "the width waits for the hand to stop closing tabs"
+    );
+    // The hold ends on its own, and the room the closed tab left is taken.
+    std::thread::sleep(std::time::Duration::from_millis(240));
+    run(&ctx, &five, vec![], 900.0, &mut bar);
+    assert!(
+        bar.tab_width > width,
+        "the tabs take the room after the hold: {} against {width}",
+        bar.tab_width
     );
 }

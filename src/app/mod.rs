@@ -541,10 +541,10 @@ impl App {
     /// Closes a tab and every pane in it. The window closes with the last pane of the
     /// last tab, the same as a closed pane does.
     fn close_tab(&mut self, event_loop: &ActiveEventLoop, index: usize) {
-        // The bar keeps the closed tab's place for a moment, so the tabs beside it do not
-        // move away from a hand that is closing several.
+        // The bar keeps the tabs' width for a moment, so a hand that is closing several
+        // does not lose the cross it aimed at.
         if let Some(shell) = &mut self.ui {
-            shell.note_closed(index);
+            shell.note_closed();
         }
         let Some(panes) = self
             .mux
@@ -806,7 +806,8 @@ impl ApplicationHandler<Wake> for App {
         shell.set_system_menu(system_menu_available(&window));
         // Two layers, two faces. The names are printed, so a machine that draws a face the
         // config did not name says which.
-        let (bar_face, grid_face) = shell.faces();
+        let (bar_face, _) = shell.faces();
+        let grid_face = renderer.face();
         eprintln!("config: the bar draws '{bar_face}', the grid draws '{grid_face}'");
         self.ui = Some(shell);
         self.renderer = Some(renderer);

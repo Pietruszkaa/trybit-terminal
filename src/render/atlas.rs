@@ -69,6 +69,10 @@ pub struct Atlas {
     pub box_h: u32,
     pub pad: u32,
     pub font_name: String,
+    /// The primary face as a sentence: its family, its cut, and where it came from. A
+    /// family can be regular on one machine and italic on the next, so a log line says
+    /// which cut is on the screen.
+    pub face: String,
     /// Moves whenever the pixels change. The painter uploads the texture again when it
     /// differs from the generation it last uploaded.
     pub generation: u64,
@@ -163,6 +167,7 @@ impl Atlas {
     /// `ensure` call does that, once the screen says which characters matter.
     pub fn build(font_size: f32, family: &str) -> Result<Self, String> {
         let (faces, name) = Chain::load(family)?;
+        let description = faces.description.clone();
         let primary = faces.candidates[0];
         let (data, index) = faces
             .db
@@ -204,6 +209,7 @@ impl Atlas {
             box_h,
             pad: PAD,
             font_name: name,
+            face: description,
             generation: 1,
             slots: HashMap::new(),
             missing: HashSet::new(),
@@ -421,6 +427,8 @@ struct Chain {
     cache: Vec<Cached>,
     /// The bytes the cache holds now, kept with the cache so the limit is never guessed.
     cached_bytes: usize,
+    /// The primary face as a sentence, for the log.
+    description: String,
     /// Moves on every lookup, to say which face was used least recently.
     clock: u64,
     /// How many times a face had to be read from the system, which is the slow part.
@@ -446,6 +454,30 @@ struct Cached {
     source: fontdb::Source,
 }
 
+/// What a face is, for the log: the family, the cut, and where it came from.
+fn describe(db: &fontdb::Database, id: fontdb::ID) -> String {
+    let Some(face) = db.face(id) else {
+        return "an unknown face".to_string();
+    };
+    let name = face
+        .families
+        .first()
+        .map(|(name, _)| name.clone())
+        .unwrap_or_default();
+    let style = match face.style {
+        fontdb::Style::Italic => "Italic",
+        fontdb::Style::Oblique => "Oblique",
+        _ => "Regular",
+    };
+    let place = match &face.source {
+        fontdb::Source::Binary(_) => "the binary".to_string(),
+        fontdb::Source::File(path) | fontdb::Source::SharedFile(path, _) => {
+            path.display().to_string()
+        }
+    };
+    format!("{name} {style}, from {place}")
+}
+
 impl Chain {
     fn load(family: &str) -> Result<(Self, String), String> {
         let db = crate::font::database();
@@ -468,8 +500,13 @@ impl Chain {
             stretch: fontdb::Stretch::Normal,
             style: fontdb::Style::Normal,
         };
-        let primary = db
-            .query(&query)
+        // The bundle, when the config names it, is the face in this binary: the same family
+        // on the disk can be another cut, and italic text from a font nobody asked for is
+        // worse than no fallback at all.
+        let primary = crate::font::is_bundled(family)
+            .then(|| crate::font::bundled_face(&db))
+            .flatten()
+            .or_else(|| db.query(&query))
             .or_else(|| db.faces().find(|face| face.monospaced).map(|face| face.id))
             .or_else(|| db.faces().next().map(|face| face.id))
             .ok_or_else(|| format!("no usable font among {} faces", db.len()))?;
@@ -477,6 +514,7 @@ impl Chain {
             .face(primary)
             .and_then(|face| face.families.first().map(|(name, _)| name.clone()))
             .unwrap_or_default();
+        let description = describe(&db, primary);
         let mut rest: Vec<fontdb::ID> = db
             .faces()
             .filter(|face| face.id != primary)
@@ -509,6 +547,7 @@ impl Chain {
                 recent: Vec::new(),
                 cache: Vec::new(),
                 cached_bytes: 0,
+                description,
                 clock: 0,
                 reads: 0,
             },
