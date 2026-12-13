@@ -168,6 +168,12 @@ carries what a frame carries:
   redraw, so the shell hears the input and not the frames. Before that rule the window drew
   at the display's rate for as long as it was open, and every one of those frames was time
   a resize waited for.
+- **Frames are paced by the desk.** Every frame calls `Window::pre_present_notify` before it
+  is handed over, which on Wayland asks for a frame callback and lets winit pace the next
+  redraw to it: one frame per refresh, drawn at the newest size, instead of a frame for
+  every size the pointer passed through. The present mode is pinned to `Fifo` rather than
+  `AutoVsync`, which prefers `FifoRelaxed` where the desk offers it: a mode that presents
+  faster than the desk shows is a queue of sizes waiting to be played back.
 - **A resize always draws.** Every size the window takes is drawn at once, even when the
   cell grid did not change: the bands are laid out to the window's own size, so a frame
   that is skipped leaves the window behind the pointer.

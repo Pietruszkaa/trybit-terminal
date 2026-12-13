@@ -8,7 +8,7 @@
 //!
 //! It is a measurement, not a feature: with no variable set it costs one branch.
 
-fn monotonic_ns() -> u64 {
+pub fn monotonic_ns() -> u64 {
     let mut now = libc::timespec {
         tv_sec: 0,
         tv_nsec: 0,

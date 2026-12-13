@@ -58,9 +58,11 @@ Two more switches print instead of recording a file, and both are off unless nam
 - `TRYBIT_FRAME_TIMING=1` prints one line per frame: the window's size, the surface's size
   and the milliseconds from the first shape to the frame being handed over.
 - `TRYBIT_RESIZE_LOG=1` prints every resize the window hears, with how long it was after
-  the last one, and then the frame it drew. It is how a slow resize is told apart from a
-  slow frame: if the window's size is already ahead of the surface's size in a line, that
-  frame was drawn for a size that had moved on.
+  the last one, and then the frame it drew: its cost, how old the last resize was, and how
+  long the desk took to show it (`shown`). It is how a slow resize is told apart from a
+  slow frame: a frame whose cost is small and whose `shown` is large was drawn on time and
+  shown late. This probe also binds `wp_presentation`, and it waits up to 20 ms for the
+  desk's word, which makes each frame slower while it runs.
 
 The probe prefix is `TRYBIT_`, while every setting in the config file uses
 `TRYBIT_TERMINAL_` (ADR 0003): a probe is not a setting and never appears in the file.

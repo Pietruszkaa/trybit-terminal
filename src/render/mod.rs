@@ -40,6 +40,9 @@ pub struct Renderer {
     config: wgpu::SurfaceConfiguration,
     painter: Painter,
     adapter_name: String,
+    /// What the surface says it can do, for the log: a mode the desk does not offer falls
+    /// back, and a fallback is worth knowing about.
+    present_modes: Vec<wgpu::PresentMode>,
     /// `TRYBIT_CAPTURE=<path>` writes the first frame that has a shell to that PNG and
     /// clears this. It is how the window is looked at on a compositor whose window
     /// position cannot be read.
@@ -92,6 +95,7 @@ impl Renderer {
             .copied()
             .find(|format| format.is_srgb())
             .unwrap_or(caps.formats[0]);
+        let present_modes = caps.present_modes.clone();
         let capture = std::env::var_os("TRYBIT_CAPTURE").map(std::path::PathBuf::from);
         let capture_after = std::env::var("TRYBIT_CAPTURE_AFTER")
             .ok()
@@ -102,9 +106,14 @@ impl Renderer {
             format,
             width: size.width.max(1),
             height: size.height.max(1),
-            present_mode: wgpu::PresentMode::AutoVsync,
-            // One frame of queue rather than two: a window dragged by its edge is judged
-            // by how soon the new size is on the screen.
+            // Fifo, and not `AutoVsync`: that mode prefers `FifoRelaxed`, which presents
+            // as fast as the program can draw. The compositor then shows one of those
+            // sizes per refresh, so a window dragged by its edge plays back where the
+            // pointer was a moment ago, and reads as lag. Fifo makes every present wait
+            // for the desk's next refresh, so the size on the screen is the newest one
+            // and there is never a queue of older ones behind it.
+            present_mode: wgpu::PresentMode::Fifo,
+            // One frame of queue rather than two.
             desired_maximum_frame_latency: 1,
             alpha_mode: caps.alpha_modes[0],
             view_formats: vec![],
@@ -119,6 +128,7 @@ impl Renderer {
             config,
             painter,
             adapter_name: format!("{} ({:?})", info.name, info.backend),
+            present_modes,
             capture,
             capture_after,
             frames: 0,
@@ -133,6 +143,11 @@ impl Renderer {
 
     pub fn adapter_name(&self) -> &str {
         &self.adapter_name
+    }
+
+    /// The present modes the surface offers, for the log.
+    pub fn present_modes(&self) -> &[wgpu::PresentMode] {
+        &self.present_modes
     }
 
     /// The device the shell must use, so both drawing paths share one queue.

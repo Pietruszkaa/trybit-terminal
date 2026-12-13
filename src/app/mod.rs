@@ -31,7 +31,7 @@ use crate::ui::layout;
 use crate::ui::shell::Shell;
 use crate::ui::title_bar::{Action as BarAction, Tab};
 use compose::{compose, pane_area, PaneView};
-use latency::Latency;
+use latency::{monotonic_ns, Latency};
 use present::Present;
 
 /// Why the event loop was woken: a pane has output, or the config file changed.
@@ -673,18 +673,29 @@ impl App {
         if let Some(present) = &mut self.present {
             present.request();
         }
+        // Tell the desk a frame is on its way. On Wayland this asks for a frame callback,
+        // and winit paces the next redraw to it: one frame per refresh, at the newest size,
+        // instead of a frame for every size the pointer passed through.
+        if let Some(window) = &self.window {
+            window.pre_present_notify();
+        }
         let rendered = {
             let latency = &mut self.latency;
             let mut drawn = || latency.on_drawn();
             renderer.render_marked(&screen, bar, status, shell.as_mut(), &mut drawn)
         };
         let present_at = std::time::Instant::now();
+        let present_ns = monotonic_ns();
         // One refresh at 60 Hz is up to 17 ms away; the wait is part of the
         // measurement run only and costs nothing when the probe is off.
         let presented = self
             .present
             .as_mut()
             .and_then(|present| present.wait(std::time::Duration::from_millis(20)));
+        // How long the desk took to show the frame, which is the number a slow resize is
+        // made of: our own work is the part before the commit.
+        let shown =
+            presented.map(|ns| std::time::Duration::from_nanos(ns.saturating_sub(present_ns)));
         match rendered {
             Ok(_) => self.latency.on_present(present_at, presented),
             Err(message) => eprintln!("{message}"),
@@ -701,11 +712,19 @@ impl App {
                 .as_ref()
                 .map(|window| window.inner_size())
                 .unwrap_or_default();
+            let age = self
+                .resized_at
+                .map(|at| started.saturating_duration_since(at).as_secs_f64() * 1e3);
+            let shown = shown
+                .map(|delay| format!("{:.1}", delay.as_secs_f64() * 1e3))
+                .unwrap_or_else(|| "unknown".to_string());
             eprintln!(
-                "frame: window {}x{}, surface {drawn_width}x{drawn_height}, {:.2} ms",
+                "frame: window {}x{}, surface {drawn_width}x{drawn_height}, {:.2} ms, resize age {}, shown {shown} ms",
                 window.width,
                 window.height,
-                started.elapsed().as_secs_f64() * 1e3
+                started.elapsed().as_secs_f64() * 1e3,
+                age.map(|age| format!("{age:.1} ms"))
+                    .unwrap_or_else(|| "none".to_string())
             );
         }
         // A screen of new text is drawn over several frames, so the characters the atlas
@@ -812,14 +831,22 @@ impl ApplicationHandler<Wake> for App {
         let (bar_face, _) = shell.faces();
         let grid_face = renderer.face();
         eprintln!("config: the bar draws '{bar_face}', the grid draws '{grid_face}'");
+        eprintln!(
+            "config: present mode Fifo, the surface offers {:?}",
+            renderer.present_modes()
+        );
         self.ui = Some(shell);
         self.renderer = Some(renderer);
-        // The measurement needs the window's own surface, so it is set up here.
-        if self.latency.is_on() {
+        // The measurement needs the window's own surface, so it is set up here. Both
+        // probes want it: the key one for the shown instant of a frame, the resize one to
+        // tell "we drew it late" from "the desk showed it late".
+        if self.latency.is_on() || self.resize_log {
             use winit::platform::wayland::WindowExtWayland as _;
-            // A driver sends keys to the focused window, and a window launched from a
-            // background process is only marked as demanding attention. Ask for it.
-            window.focus_window();
+            if self.latency.is_on() {
+                // A driver sends keys to the focused window, and a window launched from a
+                // background process is only marked as demanding attention. Ask for it.
+                window.focus_window();
+            }
             self.present = window.wayland_surface().and_then(Present::new);
             match &self.present {
                 Some(present) => eprintln!(
