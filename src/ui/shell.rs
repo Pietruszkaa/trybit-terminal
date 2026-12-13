@@ -7,8 +7,12 @@
 use winit::event::WindowEvent;
 use winit::window::Window;
 
+use crate::config::Status;
+use crate::emulator::Progress;
+use crate::stats::Stats;
 use crate::theme::Theme;
 
+use super::status_bar;
 use super::title_bar::{self, Action, Bar, Tab};
 
 pub struct Shell {
@@ -68,12 +72,21 @@ impl Shell {
     }
 
     /// Runs one frame of the bar and answers what a click there did.
-    pub fn run(&mut self, window: &Window, theme: &Theme, tabs: &[Tab]) -> Option<Action> {
+    pub fn run(
+        &mut self,
+        window: &Window,
+        theme: &Theme,
+        tabs: &[Tab],
+        stats: &Stats,
+        progress: Progress,
+        status: &Status,
+    ) -> Option<Action> {
         let started = std::time::Instant::now();
         let input = self.state.take_egui_input(window);
         let mut action = None;
         let output = self.context.run(input, |ctx| {
             action = title_bar::show(ctx, theme, tabs, &mut self.bar);
+            status_bar::show(ctx, theme, stats, progress, status);
         });
         self.state
             .handle_platform_output(window, output.platform_output);

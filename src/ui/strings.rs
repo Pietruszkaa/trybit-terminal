@@ -23,3 +23,15 @@ pub const AFTER_LOGO: char = ' ';
 
 /// Fills the bar where no tab is.
 pub const BLANK: char = ' ';
+
+/// The status bar's words. The numbers ride beside them.
+pub const CPU: &str = "CPU";
+pub const MEMORY: &str = "RAM";
+pub const DISK: &str = "DISK";
+pub const RECEIVED: &str = "\u{2193}";
+pub const SENT: &str = "\u{2191}";
+/// How many disks the status bar names before it stops.
+pub const DISKS_SHOWN: usize = 2;
+/// A byte count's units, smallest first.
+pub const BYTE_UNITS: [&str; 5] = ["B", "kB", "MB", "GB", "TB"];
+pub const PER_SECOND: &str = "/s";

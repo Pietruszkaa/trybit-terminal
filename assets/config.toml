@@ -16,3 +16,14 @@ scrollback = 3500
 [ui]
 # The tab bar. false gives the panes the whole window.
 tab_bar = true
+# The status bar at the bottom. false takes the band away, and every switch below with it.
+status_bar = true
+
+# What the status bar shows: the machine's processor, memory, disks and network, and the
+# progress a program reports with `OSC 9;4`. Each one is a switch of its own.
+[status]
+cpu = true
+memory = true
+disk = true
+network = true
+progress = true

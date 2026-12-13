@@ -6,7 +6,7 @@ use egui::{
     pos2, vec2, Context, Event, Modifiers, MouseWheelUnit, PointerButton, Pos2, RawInput, Rect,
 };
 use trybit_terminal::theme::Theme;
-use trybit_terminal::ui::layout::{bar_height, grid_for};
+use trybit_terminal::ui::layout::{bar_height, grid_for, status_height};
 use trybit_terminal::ui::title_bar::{show, Action, Bar, Tab, HEIGHT};
 
 /// A context with the terminal's face in it, so a tab is as wide as its text.
@@ -268,11 +268,16 @@ fn the_bar_off_switch_gives_the_whole_window_to_the_terminal() {
         "the bar follows the display scale"
     );
     // A 2560x1440 window with a 9x20 cell: 70 rows below the bar, 72 without it.
-    assert_eq!(grid_for((2560, 1440), (9, 20), 34).1, 70);
-    assert_eq!(grid_for((2560, 1440), (9, 20), 0).1, 72);
-    assert_eq!(grid_for((2560, 1440), (9, 20), 34).0, 284);
+    assert_eq!(grid_for((2560, 1440), (9, 20), 34, 0).1, 70);
+    assert_eq!(grid_for((2560, 1440), (9, 20), 0, 0).1, 72);
+    assert_eq!(grid_for((2560, 1440), (9, 20), 34, 0).0, 284);
     // A window shorter than the bar still asks for one row, never zero.
-    assert_eq!(grid_for((2560, 20), (9, 20), 34).1, 1);
+    assert_eq!(grid_for((2560, 20), (9, 20), 34, 0).1, 1);
+    // The status bar takes its own band: 22 points, 44 at scale 2, nothing when off.
+    assert_eq!(status_height(1.0, true), 22);
+    assert_eq!(status_height(1.0, false), 0);
+    assert_eq!(status_height(2.0, true), 44);
+    assert_eq!(grid_for((2560, 1440), (9, 20), 34, 22).1, 69);
 }
 
 fn many(count: usize, active: usize) -> Vec<Tab> {

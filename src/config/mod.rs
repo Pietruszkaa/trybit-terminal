@@ -31,6 +31,33 @@ pub struct Config {
     pub scrollback: usize,
     /// One off switch for the tab bar; false gives the panes the whole window.
     pub tab_bar: bool,
+    /// One off switch for the status bar at the bottom, and one per number it shows.
+    pub status_bar: bool,
+    pub status: Status,
+}
+
+/// What the status bar may show. Every field is a switch, so a slow machine can show
+/// only what its owner watches.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Status {
+    pub cpu: bool,
+    pub memory: bool,
+    pub disk: bool,
+    pub network: bool,
+    /// The line under a program's `OSC 9;4` progress report.
+    pub progress: bool,
+}
+
+impl Default for Status {
+    fn default() -> Self {
+        Self {
+            cpu: true,
+            memory: true,
+            disk: true,
+            network: true,
+            progress: true,
+        }
+    }
 }
 
 impl Default for Config {
@@ -42,6 +69,8 @@ impl Default for Config {
             font_size: 15.0,
             scrollback: 3500,
             tab_bar: true,
+            status_bar: true,
+            status: Status::default(),
         }
     }
 }
@@ -99,6 +128,14 @@ impl Config {
             font_size,
             scrollback,
             tab_bar: raw.ui.tab_bar.unwrap_or(defaults.tab_bar),
+            status_bar: raw.ui.status_bar.unwrap_or(defaults.status_bar),
+            status: Status {
+                cpu: raw.status.cpu.unwrap_or(defaults.status.cpu),
+                memory: raw.status.memory.unwrap_or(defaults.status.memory),
+                disk: raw.status.disk.unwrap_or(defaults.status.disk),
+                network: raw.status.network.unwrap_or(defaults.status.network),
+                progress: raw.status.progress.unwrap_or(defaults.status.progress),
+            },
         })
     }
 
@@ -160,10 +197,23 @@ struct RawConfig {
     scrollback: Option<usize>,
     #[serde(default)]
     ui: RawUi,
+    #[serde(default)]
+    status: RawStatus,
 }
 
 #[derive(Deserialize, Default)]
 #[serde(deny_unknown_fields)]
 struct RawUi {
     tab_bar: Option<bool>,
+    status_bar: Option<bool>,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+struct RawStatus {
+    cpu: Option<bool>,
+    memory: Option<bool>,
+    disk: Option<bool>,
+    network: Option<bool>,
+    progress: Option<bool>,
 }

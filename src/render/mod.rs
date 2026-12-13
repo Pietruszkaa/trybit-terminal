@@ -44,6 +44,10 @@ pub struct Renderer {
     /// clears this. It is how the window is looked at on a compositor whose window
     /// position cannot be read.
     capture: Option<std::path::PathBuf>,
+    /// `TRYBIT_CAPTURE_AFTER`: how many frames to draw before the picture is taken, so a
+    /// pane has time to print what is to be looked at.
+    capture_after: u32,
+    frames: u32,
 }
 
 impl Renderer {
@@ -87,6 +91,10 @@ impl Renderer {
             .find(|format| format.is_srgb())
             .unwrap_or(caps.formats[0]);
         let capture = std::env::var_os("TRYBIT_CAPTURE").map(std::path::PathBuf::from);
+        let capture_after = std::env::var("TRYBIT_CAPTURE_AFTER")
+            .ok()
+            .and_then(|value| value.parse().ok())
+            .unwrap_or(0);
         let config = wgpu::SurfaceConfiguration {
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
             format,
@@ -108,6 +116,8 @@ impl Renderer {
             painter,
             adapter_name: format!("{} ({:?})", info.name, info.backend),
             capture,
+            capture_after,
+            frames: 0,
         })
     }
 
@@ -171,7 +181,7 @@ impl Renderer {
     }
 
     pub fn render(&mut self, screen: &[Vec<crate::emulator::Cell>]) -> Result<Timing, String> {
-        self.render_marked(screen, 0, None, &mut || {})
+        self.render_marked(screen, 0, 0, None, &mut || {})
     }
 
     /// `render`, but the grid starts `top` pixels down and `shell` draws the bar in the
@@ -183,6 +193,7 @@ impl Renderer {
         &mut self,
         screen: &[Vec<crate::emulator::Cell>],
         top: u32,
+        bottom: u32,
         mut shell: Option<&mut crate::ui::shell::Shell>,
         drawn: &mut dyn FnMut(),
     ) -> Result<Timing, String> {
@@ -190,7 +201,12 @@ impl Renderer {
         // The shader turns a pixel into clip space against the band the grid owns, and the
         // pass viewport then maps that band onto the window below the bar. Passing the
         // whole window here would squeeze every row by the bar's share.
-        let band = self.config.height.saturating_sub(top).max(1);
+        let band = self
+            .config
+            .height
+            .saturating_sub(top)
+            .saturating_sub(bottom)
+            .max(1);
         self.painter
             .prepare(&self.device, &self.queue, self.config.width, band, screen);
 
@@ -249,10 +265,11 @@ impl Renderer {
         }
         // A picture of the frame, for looking at the shell on a compositor whose window
         // position cannot be read. It costs one copy and one wait, on that frame only.
+        self.frames = self.frames.saturating_add(1);
         let copy = self
             .capture
             .as_ref()
-            .filter(|_| shell.is_some())
+            .filter(|_| shell.is_some() && self.frames >= self.capture_after)
             .map(|path| {
                 let (width, height) = (self.config.width, self.config.height);
                 let padded = (width * 4).div_ceil(256) * 256;

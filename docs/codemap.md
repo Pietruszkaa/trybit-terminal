@@ -20,7 +20,9 @@ knows nothing about sessions or layout.
 | `src/ui/shell.rs` | The one egui context: events in, one frame of widgets, shapes drawn into the grid's render pass. | `egui`, `egui-winit`, `egui-wgpu`, `winit` | `docs/specs/window-shell.md` |
 | `src/ui/layout.rs` | The bar's band in pixels and the rows the terminal keeps below it. | nothing | `docs/specs/window-shell.md` |
 | `src/ui/title_bar.rs` | The logo dots, the tabs, the close cross and the new-tab button, and the action a click takes. | `egui`, `theme` | `docs/specs/window-shell.md` |
+| `src/ui/status_bar.rs` | The bottom band: the machine's numbers, and the progress line. | `egui`, `stats`, `config`, `theme` | `docs/specs/window-shell.md` |
 | `src/ui/strings.rs` | Every user-facing string, in one place. | nothing | `docs/specs/window-shell.md` |
+| `src/stats/mod.rs` | The machine's own numbers from `/proc` and `statvfs`, sampled once a second. | `libc` | `docs/specs/window-shell.md` |
 | `src/theme/mod.rs` | The colour tokens, the built-in themes, the ANSI table. | `colour`, `serde`, `toml` | `docs/modules/config-and-theme.md` |
 | `src/emulator/mod.rs` | The only place that names a `wezterm-term` type. | upstream | `docs/modules/emulator.md` |
 | `src/session/mod.rs` | One pane's terminal: pty, emulator and the reader thread. | `emulator`, `pty` | `docs/modules/session.md` |

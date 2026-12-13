@@ -7,5 +7,6 @@
 
 pub mod layout;
 pub mod shell;
+pub mod status_bar;
 pub mod strings;
 pub mod title_bar;

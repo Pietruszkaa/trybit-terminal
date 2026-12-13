@@ -143,6 +143,11 @@ impl Session {
         self.emulator.title()
     }
 
+    /// What the program last said about its progress, if anything.
+    pub fn progress(&self) -> crate::emulator::Progress {
+        self.emulator.progress()
+    }
+
     pub fn cursor_cell(&self) -> Option<(usize, usize)> {
         self.emulator.cursor_cell()
     }

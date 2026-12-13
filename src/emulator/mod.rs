@@ -112,6 +112,19 @@ pub struct Cell {
     pub underline: bool,
 }
 
+/// How far along the program says it is, in our own words.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Progress {
+    /// Nothing to report.
+    None,
+    /// A share of the work done, 0.0 to 1.0.
+    Value(f32),
+    /// A share of the work, failed.
+    Error(f32),
+    /// Busy, with no share to show.
+    Busy,
+}
+
 /// One key press, in our own words, so no other module names an upstream type.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Key {
@@ -209,6 +222,9 @@ fn palette_from(theme: &Theme) -> ColorPalette {
 pub struct Emulator {
     term: Terminal,
     palette: ColorPalette,
+    /// The title the emulator starts with. A pane that never set one must not read as
+    /// if it had, or the tab shows the emulator's own name.
+    default_title: String,
 }
 
 impl Emulator {
@@ -238,7 +254,12 @@ impl Emulator {
             env!("CARGO_PKG_VERSION"),
             writer,
         );
-        Self { term, palette }
+        let default_title = term.get_title().to_string();
+        Self {
+            term,
+            palette,
+            default_title,
+        }
     }
 
     /// Encodes one key press and writes it to the pty.
@@ -262,9 +283,28 @@ impl Emulator {
         });
     }
 
-    /// The title the program set with an escape sequence, if any.
+    /// The title the program set with an escape sequence, or nothing when it did not:
+    /// the emulator's own starting title is not the pane's title.
     pub fn title(&self) -> String {
-        self.term.get_title().to_string()
+        let title = self.term.get_title();
+        if title == self.default_title {
+            String::new()
+        } else {
+            title.to_string()
+        }
+    }
+
+    /// How far along the program says it is: `OSC 9;4`, which a build, a download or a
+    /// copy sets. Nothing else guesses at it.
+    pub fn progress(&self) -> Progress {
+        match self.term.get_progress() {
+            wezterm_term::Progress::None => Progress::None,
+            wezterm_term::Progress::Percentage(percent) => {
+                Progress::Value(f32::from(percent) / 100.0)
+            }
+            wezterm_term::Progress::Error(percent) => Progress::Error(f32::from(percent) / 100.0),
+            wezterm_term::Progress::Indeterminate => Progress::Busy,
+        }
     }
 
     /// Where the cursor is, in cells, or `None` when the program hid it.

@@ -19,11 +19,13 @@ use winit::keyboard::{Key as WinitKey, ModifiersState, NamedKey};
 use winit::window::{Window, WindowId};
 
 use crate::config::{self, Config};
+use crate::emulator::Progress;
 use crate::emulator::{Cell, Geometry, Key, Mods, Policy};
 use crate::mux::{Axis, Close, Direction, Mux, PaneId, Rect};
 use crate::pty::CellSize;
 use crate::render::Renderer;
 use crate::session::Session;
+use crate::stats::{self, Sampler};
 use crate::ui::layout;
 use crate::ui::shell::Shell;
 use crate::ui::title_bar::{Action as BarAction, Tab};
@@ -71,6 +73,10 @@ struct App {
     ui: Option<Shell>,
     /// What the bar answered last frame. It is acted on with the event loop in hand.
     pending: Option<BarAction>,
+    /// The machine's own numbers for the status bar, read at most once a second.
+    sampler: Sampler,
+    /// `user@host`, the name a tab carries when its pane has none.
+    name: String,
     mods: ModifiersState,
     shell: String,
     latency: Latency,
@@ -111,6 +117,8 @@ impl App {
             scale: 1.0,
             ui: None,
             pending: None,
+            sampler: Sampler::new(),
+            name: stats::user_at_host(),
             mods: ModifiersState::empty(),
             shell: std::env::var("SHELL").unwrap_or_else(|_| "sh".to_string()),
             latency: Latency::from_env(),
@@ -128,12 +136,18 @@ impl App {
         layout::bar_height(self.scale, self.config.tab_bar)
     }
 
-    /// The cell grid a window of `size` holds below the bar.
+    /// The status bar's height in physical pixels. Zero when it is switched off.
+    fn status_px(&self) -> u32 {
+        layout::status_height(self.scale, self.config.status_bar)
+    }
+
+    /// The cell grid a window of `size` holds between the two bars.
     fn grid_for(&self, size: winit::dpi::PhysicalSize<u32>) -> (u16, u16) {
         layout::grid_for(
             (size.width, size.height),
             (u32::from(self.cell.width), u32::from(self.cell.height)),
             self.bar_px(),
+            self.status_px(),
         )
     }
 
@@ -146,11 +160,14 @@ impl App {
             .iter()
             .enumerate()
             .map(|(index, tab)| Tab {
+                // A pane that set its own title keeps it; otherwise the tab says where
+                // this session is, as `user@host`.
                 title: self
                     .sessions
                     .get(&tab.focus)
                     .map(|session| session.title())
-                    .unwrap_or_default(),
+                    .filter(|title| !title.is_empty())
+                    .unwrap_or_else(|| self.name.clone()),
                 active: index == mux.active(),
             })
             .collect()
@@ -526,12 +543,27 @@ impl App {
         // and the click it answers is acted on once the frame is out.
         let mut shell = self.ui.take();
         if let (Some(shell), Some(window)) = (shell.as_mut(), self.window.as_ref()) {
-            if let Some(action) = shell.run(window, &self.config.theme, &self.tabs()) {
+            let stats = self.sampler.stats().clone();
+            let progress = self
+                .mux
+                .as_ref()
+                .and_then(|mux| self.sessions.get(&mux.focused()))
+                .map(Session::progress)
+                .unwrap_or(Progress::None);
+            if let Some(action) = shell.run(
+                window,
+                &self.config.theme,
+                &self.tabs(),
+                &stats,
+                progress,
+                &self.config.status,
+            ) {
                 self.pending = Some(action);
             }
         }
         let screen = self.compose();
         let bar = self.bar_px();
+        let status = self.status_px();
         // The feedback request has to leave before the commit does, so it goes first.
         if let Some(present) = &mut self.present {
             present.request();
@@ -539,7 +571,7 @@ impl App {
         let rendered = {
             let latency = &mut self.latency;
             let mut drawn = || latency.on_drawn();
-            renderer.render_marked(&screen, bar, shell.as_mut(), &mut drawn)
+            renderer.render_marked(&screen, bar, status, shell.as_mut(), &mut drawn)
         };
         let present_at = std::time::Instant::now();
         // One refresh at 60 Hz is up to 17 ms away; the wait is part of the
