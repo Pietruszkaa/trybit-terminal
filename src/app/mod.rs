@@ -716,6 +716,9 @@ impl App {
         let animating = shell.as_ref().is_some_and(|shell| shell.wants_repaint());
         self.ui = shell;
         if more || animating {
+            if self.frame_timing || self.resize_log {
+                eprintln!("again: atlas {more}, bar {animating}");
+            }
             self.redraw();
         }
     }
@@ -897,8 +900,17 @@ impl ApplicationHandler<Wake> for App {
             }
             _ => {}
         }
-        let consumed = match (self.ui.as_mut(), self.window.as_ref()) {
-            (Some(shell), Some(window)) => shell.on_event(window, &event),
+        // The shell hears the input, not the frames. egui asks for a repaint when it is
+        // told about `RedrawRequested`, and a frame that asks for the next frame is a
+        // window that never rests: it draws at the display's rate for as long as it is
+        // open, and a resize has to wait behind those frames.
+        let consumed = match (&event, self.ui.as_mut(), self.window.as_ref()) {
+            (
+                WindowEvent::RedrawRequested | WindowEvent::Moved(_) | WindowEvent::Occluded(_),
+                _,
+                _,
+            ) => false,
+            (_, Some(shell), Some(window)) => shell.on_event(window, &event),
             _ => false,
         };
         match event {

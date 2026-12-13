@@ -164,6 +164,10 @@ carries what a frame carries:
   off.
 - **The menu** opens on a right press on the bar itself (not on a tab or a button): New tab,
   Minimize, Maximize, Close. A left press outside it, or Escape, closes it.
+- **An idle window draws nothing.** egui asks for a repaint when it is told about a
+  redraw, so the shell hears the input and not the frames. Before that rule the window drew
+  at the display's rate for as long as it was open, and every one of those frames was time
+  a resize waited for.
 - **A resize always draws.** Every size the window takes is drawn at once, even when the
   cell grid did not change: the bands are laid out to the window's own size, so a frame
   that is skipped leaves the window behind the pointer.

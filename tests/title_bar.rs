@@ -604,3 +604,15 @@ fn a_closed_tab_moves_the_rest_at_once_and_waits_with_the_width() {
         bar.tab_width
     );
 }
+
+#[test]
+fn a_bar_that_did_not_change_asks_for_no_frame() {
+    let ctx = context();
+    let mut bar = Bar::default();
+    run(&ctx, &tabs(), vec![], 800.0, &mut bar);
+    run(&ctx, &tabs(), vec![], 800.0, &mut bar);
+    assert!(
+        !ctx.has_requested_repaint(),
+        "an idle bar must not ask for frame after frame"
+    );
+}

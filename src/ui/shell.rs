@@ -102,9 +102,13 @@ impl Shell {
         self.textures.append(output.textures_delta);
         if self.timing {
             eprintln!(
-                "shell: {:.0} us, {} shapes",
+                "shell: {:.0} us, {} shapes, {} textures in, {} out, repaint {}, time {:.3}",
                 started.elapsed().as_secs_f64() * 1e6,
-                self.jobs.len()
+                self.jobs.len(),
+                self.textures.set.len(),
+                self.textures.free.len(),
+                self.context.has_requested_repaint(),
+                self.context.input(|input| input.time),
             );
         }
         action
