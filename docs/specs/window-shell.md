@@ -111,6 +111,13 @@ Liberation Mono outlines with the Nerd Fonts patches, under the SIL Open Font Li
 same font database as the system's faces, so the grid and the shell ask one place for a
 glyph, and a character the bundled face does not have still comes from the system.
 
+The cell is the face's own line box: its ascent and its descent and the gap it asks
+between lines, rounded up. A made-up multiplier spaces the lines further apart than the
+face was drawn for, and the text then looks like another face. The cell is as wide as the
+face's advance for `M`, rounded up, so the columns never overlap. Glyphs are rasterised at
+the set size with the outline's own curves and no hinting, which gives the same letter
+height as a program that draws the same file through the system's font engine.
+
 When the config names the bundle, the bytes in the binary are the ones drawn, found by
 their source and not by their name: a machine may keep another cut of the same family on
 its disk (an italic, a bold) and the database may hand that one over instead.

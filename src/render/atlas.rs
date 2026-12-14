@@ -184,7 +184,13 @@ impl Atlas {
         let advance = font.glyph_metrics(&[]).advance_width(charmap.map('M')) * scale;
 
         let cell_w = advance.ceil().max(1.0) as u32;
-        let cell_h = (font_size * 1.3).ceil().max(1.0) as u32;
+        // The cell is the face's own line box: the ascent and the descent it declares, and
+        // the gap it asks between lines. A made-up multiplier puts the lines further apart
+        // than the face was drawn for, and the text then looks like another face.
+        // Swash gives the descent as a distance below the baseline, and a face that
+        // declares it the other way is squared here, so the cell is never too short.
+        let line = metrics.ascent + metrics.descent.abs() + metrics.leading;
+        let cell_h = (line * scale).ceil().max(font_size).max(1.0) as u32;
         let box_w = cell_w + 2 * PAD;
         let box_h = cell_h + 2 * PAD;
         let width = COLUMNS * box_w;
@@ -801,7 +807,7 @@ impl Chain {
             let mut scale = size;
             let mut ctx = ScaleContext::new();
             for _ in 0..3 {
-                let mut scaler = ctx.builder(font).size(scale).hint(true).build();
+                let mut scaler = ctx.builder(font).size(scale).hint(false).build();
                 let image = render.render(&mut scaler, glyph)?;
                 let width = image.placement.width;
                 if width as f32 <= fit || scale <= 1.0 {

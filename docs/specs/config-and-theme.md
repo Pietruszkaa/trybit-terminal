@@ -53,6 +53,9 @@ again in place, the cell size and the grid follow it, and the shell sees the new
 its next window-size report. The window, the device and the surface are not rebuilt. A
 family the system does not have falls back to the monospace face, the same as at start.
 
+The cell that `font_size` gives is the face's own line box (its ascent and descent and
+line gap), so the rows sit as close together as the face asks and no closer.
+
 `font_size` is in logical points, not pixels. The atlas is rasterised at
 `font_size * scale`, where `scale` is the window's scale factor, so the text keeps its
 apparent size on a display with scale 2. When the window moves to a display with another
