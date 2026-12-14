@@ -5,6 +5,7 @@
 //! tabs and splits are tested without a window.
 
 pub mod app;
+pub mod clipboard;
 pub mod colour;
 pub mod config;
 pub mod emulator;

@@ -55,9 +55,14 @@ be chosen before phase 6 goes further.
   `fontdb`, found with the same query the atlas uses, so both layers draw the same face.
 - Two of egui's default features are off. `default_fonts` would bring
   `epaint_default_fonts` with an OFL and an Ubuntu font licence, and egui-winit's clipboard
-  would bring `arboard` and `clipboard-win` with a BSL licence. The shell needs neither: it
-  draws with the terminal's face, and the terminal owns the clipboard. `deny.toml` keeps
+  is not wanted: the terminal owns the clipboard. The shell draws with the terminal's face.
+  The terminal's own clipboard talks to `arboard` directly, which is MIT or Apache-2.0
+  (checked in phase 6, the earlier note here said BSL and was wrong), so `deny.toml` keeps
   its permissive-only list with no new entry.
+- The keyboard stays the terminal's. The title bar is driven by the pointer, and egui's
+  window state is never given a key event: egui-winit consumes Tab always, because Tab
+  moves egui's own focus, and then every key is consumed because a widget holds it. A text
+  field in the settings panel is the change that hands keys over again.
 - Frame cost: the shell is one extra pass over a 34 px band plus the tessellation. The
   frame budget is checked after the change, on the same run that measures the live fill
   of a screen of new Chinese text, because a shell that eats the frame time is not worth

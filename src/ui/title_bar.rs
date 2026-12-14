@@ -29,11 +29,11 @@ const TAB_GAP: f32 = 4.0;
 const TAB_MAX: f32 = 180.0;
 const TAB_MIN: f32 = 90.0;
 /// Room for the close button on the active tab.
-const CLOSE: f32 = 18.0;
+const CLOSE: f32 = 22.0;
 /// Between the tab strip and the window buttons.
 const BEFORE_BUTTON: f32 = 6.0;
-/// The new-tab button, a square beside the last tab.
-const BUTTON: f32 = 24.0;
+/// The new-tab button: a small tab of its own beside the last tab.
+const BUTTON: f32 = 26.0;
 /// The width of one window button at the right end of the bar.
 pub const CONTROL: f32 = 34.0;
 /// The box the window button's icon is drawn in.
@@ -41,12 +41,12 @@ const CONTROL_ICON: f32 = 16.0;
 /// How far a tab's cross sits from the tab's right edge: it is centered in the corner of
 /// the tab, not pinned to its edge.
 const CROSS_INSET: f32 = 6.0;
-/// The width of the menu a right press on the bar opens.
-const MENU_WIDTH: f32 = 150.0;
+/// Room beside a word in the menu a right press on the bar opens.
+const MENU_PAD: f32 = 10.0;
 /// How long the tabs keep their width after one of them closed. They close ranks at once,
 /// so the next tab is under the hand; only their width waits, so a hand closing several
 /// finds the same cross where it left it.
-const HOLD: std::time::Duration = std::time::Duration::from_millis(220);
+const HOLD: std::time::Duration = std::time::Duration::from_millis(600);
 /// How far the tab's fill is inset from the top of the bar. A tab stands on the bar's
 /// floor, so its two lower corners are square.
 const INSET: f32 = 5.0;
@@ -167,6 +167,19 @@ impl Bar {
     /// hand that is closing several is not moved off the cross it aimed at.
     pub fn note_closed(&mut self) {
         self.width_hold = Some((self.tab_width, std::time::Instant::now()));
+    }
+
+    /// Closes the bar's own menu. Escape does this from the window, which is the only
+    /// place the key reaches now that the keyboard is the terminal's.
+    pub fn close_menu(&mut self) {
+        self.menu = None;
+        self.menu_rect = None;
+    }
+
+    /// True while the bar's own menu is open. A Wayland desk draws its own menu, so this
+    /// is false there.
+    pub fn menu_open(&self) -> bool {
+        self.menu.is_some()
     }
 
     /// The action a click at `pos` means, in the layout of the last frame.
@@ -322,15 +335,16 @@ pub fn show(ctx: &egui::Context, theme: &Theme, tabs: &[Tab], bar: &mut Bar) -> 
 
             // The new-tab button follows the last tab, as a browser's does: at the strip's
             // left end while there is no tab, and never past the strip's own edge.
-            let tab_middle = (full.top() + INSET + HEIGHT) / 2.0;
             let plus_left = if count > 0.0 {
                 (tab_area.left() + total - bar.scroll + TAB_GAP).min(strip.right() - BUTTON)
             } else {
                 strip.left()
             };
-            let plus = Rect::from_center_size(
-                egui::pos2(plus_left + BUTTON / 2.0, tab_middle),
-                Vec2::splat(BUTTON),
+            // The button is a small tab of its own: it stands on the bar's floor like a
+            // tab, only narrower, so it reads as the next tab and not as a loose glyph.
+            let plus = Rect::from_min_size(
+                egui::pos2(plus_left, full.top() + INSET),
+                Vec2::new(BUTTON, HEIGHT - INSET),
             );
 
             let painter = ui.painter().with_clip_rect(tab_area);
@@ -414,7 +428,7 @@ pub fn show(ctx: &egui::Context, theme: &Theme, tabs: &[Tab], bar: &mut Bar) -> 
                         cross.center(),
                         Align2::CENTER_CENTER,
                         strings::CLOSE_TAB.to_string(),
-                        font.clone(),
+                        FontId::proportional(FONT_SIZE + 2.0),
                         if close.hovered() {
                             colour(ui_theme.accent_contrast)
                         } else {
@@ -446,17 +460,14 @@ pub fn show(ctx: &egui::Context, theme: &Theme, tabs: &[Tab], bar: &mut Bar) -> 
                 .interact(plus, ui.id().with("new-tab"), Sense::click())
                 .on_hover_cursor(egui::CursorIcon::PointingHand);
             if response.hovered() {
-                ui.painter().rect_filled(
-                    plus.shrink(2.0),
-                    CornerRadius::same(RADIUS),
-                    colour(ui_theme.surface_2),
-                );
+                ui.painter()
+                    .rect_filled(plus, TAB_CORNERS, colour(ui_theme.surface_2));
             }
             ui.painter().text(
                 plus.center(),
                 Align2::CENTER_CENTER,
                 strings::NEW_TAB.to_string(),
-                FontId::proportional(FONT_SIZE + 2.0),
+                FontId::proportional(FONT_SIZE + 4.0),
                 if response.hovered() {
                     colour(ui_theme.text)
                 } else {
@@ -535,6 +546,26 @@ pub fn show(ctx: &egui::Context, theme: &Theme, tabs: &[Tab], bar: &mut Bar) -> 
     // drawn last, in front of everything, and the press that opened it never closes it.
     let pointer = ctx.input(|input| input.pointer.interact_pos());
     let mut just_opened = false;
+    // The menu is as wide as its widest word, so it never looks like an empty frame.
+    let menu_words = [
+        strings::MENU_NEW_TAB,
+        strings::MENU_MINIMIZE,
+        strings::MENU_MAXIMIZE,
+        strings::MENU_CLOSE,
+    ];
+    let menu_font = FontId::proportional(FONT_SIZE);
+    let menu_width = menu_words
+        .iter()
+        .map(|word| {
+            ctx.fonts(|fonts| {
+                fonts
+                    .layout_no_wrap((*word).to_string(), menu_font.clone(), Color32::WHITE)
+                    .size()
+                    .x
+            })
+        })
+        .fold(0.0_f32, f32::max)
+        + 2.0 * MENU_PAD;
     // The press is read from the events, not from the pointer's state: a press and its
     // release can arrive in the same frame, and then the pointer is no longer down.
     let right_press = ctx.input(|input| {
@@ -563,7 +594,7 @@ pub fn show(ctx: &egui::Context, theme: &Theme, tabs: &[Tab], bar: &mut Bar) -> 
                 } else {
                     // The menu is kept inside the window, however near its right edge it
                     // opens.
-                    let room = ctx.screen_rect().right() - MENU_WIDTH - 4.0;
+                    let room = ctx.screen_rect().right() - menu_width - 4.0;
                     bar.menu = Some(egui::pos2(pos.x.min(room).max(0.0), pos.y));
                     just_opened = true;
                 }
@@ -580,7 +611,7 @@ pub fn show(ctx: &egui::Context, theme: &Theme, tabs: &[Tab], bar: &mut Bar) -> 
                 .fill(colour(theme.ui.surface_2))
                 .stroke(Stroke::new(1.0_f32, colour(theme.ui.border)));
             frame.show(ui, |ui| {
-                ui.set_min_width(MENU_WIDTH);
+                ui.set_width(menu_width);
                 for (word, wanted) in [
                     (strings::MENU_NEW_TAB, Action::NewTab),
                     (strings::MENU_MINIMIZE, Action::Minimize),
@@ -608,8 +639,7 @@ pub fn show(ctx: &egui::Context, theme: &Theme, tabs: &[Tab], bar: &mut Bar) -> 
                 )
             })
         });
-        let dismissed = !just_opened
-            && (left_press && outside || ctx.input(|input| input.key_pressed(egui::Key::Escape)));
+        let dismissed = !just_opened && left_press && outside;
         if from_menu.is_some() || dismissed {
             bar.menu = None;
             bar.menu_rect = None;

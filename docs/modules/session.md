@@ -14,7 +14,8 @@ output, and the state the pane needs. `Pty` owns the child and the pseudo termin
 | `Session::spawn(program, args, geometry, cell, wake)` | Starts the child, the emulator and the reader thread. `wake` is called after every chunk. |
 | `Session::poll()` | Feeds everything the child wrote since the last call. Returns whether the screen may have changed. |
 | `Session::key(key, mods)` | Encodes one key press and writes it to the pty. |
-| `Session::paste(text)` | Writes text as it is, with no key encoding. |
+| `Session::paste(text)` | Writes text without key encoding, wrapped in the bracketed-paste markers when the program asked for them (DECSET 2004). |
+| `Session::cwd()` | The directory the child works in, read from `/proc/<pid>/cwd`. |
 | `Session::resize(geometry)` | Resizes the emulator and the pty, which sends `SIGWINCH`. |
 | `Session::cells()`, `cursor_cell()`, `title()` | What the pane shows. |
 | `Session::exit_code()`, `close()` | The child's end. `close` kills it and joins the reader. |

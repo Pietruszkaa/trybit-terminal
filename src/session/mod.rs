@@ -107,12 +107,30 @@ impl Session {
         self.emulator.key_down(key, mods)
     }
 
-    /// Writes text to the child as it is, without key encoding. Used for paste.
+    /// Writes text to the child without key encoding. Used for paste.
+    ///
+    /// A program that asked for a bracketed paste (DECSET 2004) gets the markers around
+    /// the text, so it can tell the paste from typing. Everything else gets the text as
+    /// it is.
     pub fn paste(&mut self, text: &str) -> Result<(), String> {
+        let wrapped;
+        let bytes = if self.emulator.bracketed_paste() {
+            wrapped = format!("\u{1b}[200~{text}\u{1b}[201~");
+            wrapped.as_bytes()
+        } else {
+            text.as_bytes()
+        };
         self.input
-            .write_all(text.as_bytes())
+            .write_all(bytes)
             .and_then(|()| self.input.flush())
             .map_err(|err| format!("cannot write to the pty: {err}"))
+    }
+
+    /// The directory the child is working in, when the system says: on Linux, the link
+    /// the kernel keeps for the process. `None` on a system that keeps no such link.
+    pub fn cwd(&self) -> Option<std::path::PathBuf> {
+        let pid = self.pty.pid()?;
+        std::fs::read_link(format!("/proc/{pid}/cwd")).ok()
     }
 
     /// Sets the grid size for both the emulator and the pty.

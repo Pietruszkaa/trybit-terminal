@@ -24,6 +24,15 @@ pub const AFTER_LOGO: char = ' ';
 /// Fills the bar where no tab is.
 pub const BLANK: char = ' ';
 
+/// The terminal's menu, which a right press on the grid opens.
+pub const MENU_COPY: &str = "Copy";
+pub const MENU_PASTE: &str = "Paste";
+pub const MENU_COPY_PATH: &str = "Copy current path";
+pub const MENU_EXPORT: &str = "Export to file";
+pub const MENU_NEW_TERMINAL: &str = "New terminal";
+pub const MENU_NEW_PROFILE: &str = "New terminal with profile";
+pub const MENU_CLOSE_TERMINAL: &str = "Close current terminal";
+
 /// The title bar's menu, which a right press on the bar opens.
 pub const MENU_NEW_TAB: &str = "New tab";
 pub const MENU_MINIMIZE: &str = "Minimize";

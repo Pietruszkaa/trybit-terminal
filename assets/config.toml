@@ -20,8 +20,17 @@ font_bold_weight = 700
 # The empty border around the grid, in pixels.
 margin = 0
 
+# Where "Export to file" writes. Empty means the program's own directory.
+export_dir = ""
+
 # Lines kept above the screen.
 scrollback = 3500
+
+# Commands a terminal can be started with, by name. A right press on the terminal offers
+# them under "New terminal with profile". Uncomment to add one:
+# [profiles]
+# work = "fish -l"
+# server = "ssh example.org"
 
 [ui]
 # The tab bar. false gives the panes the whole window.

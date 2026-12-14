@@ -467,7 +467,7 @@ fn a_tab_stands_on_the_floor_of_the_bar() {
 }
 
 #[test]
-fn a_right_press_on_the_bar_opens_the_menu_and_escape_closes_it() {
+fn a_right_press_on_the_bar_opens_the_menu_and_a_press_outside_closes_it() {
     let ctx = context();
     let mut bar = Bar::default();
     // Right of the tabs, where the bar is nothing but bar.
@@ -483,17 +483,43 @@ fn a_right_press_on_the_bar_opens_the_menu_and_escape_closes_it() {
     assert!(bar.menu.is_some(), "the bar opens its menu");
     run(&ctx, &tabs(), vec![], 800.0, &mut bar);
     let rect = bar.menu_rect.expect("the menu is drawn on the next frame");
-    assert!(rect.width() >= 150.0, "the menu has room for its words");
+    let widest = ["New tab", "Minimize", "Maximize", "Close"]
+        .iter()
+        .map(|word| {
+            ctx.fonts(|fonts| {
+                fonts
+                    .layout_no_wrap(
+                        (*word).to_string(),
+                        egui::FontId::proportional(13.0),
+                        egui::Color32::WHITE,
+                    )
+                    .size()
+                    .x
+            })
+        })
+        .fold(0.0_f32, f32::max);
+    assert!(
+        rect.width() > widest,
+        "the menu has room for its words: {} for {widest}",
+        rect.width()
+    );
+    assert!(
+        rect.width() < widest + 40.0,
+        "the menu is no wider than its words: {} for {widest}",
+        rect.width()
+    );
     assert!(rect.bottom() > HEIGHT, "it hangs below the bar");
-    let escape = vec![Event::Key {
-        key: egui::Key::Escape,
-        physical_key: None,
-        pressed: true,
-        repeat: false,
+    // A primary press right of the menu, and clear of the window buttons, closes it.
+    let away = pos2(680.0, HEIGHT / 2.0);
+    let press = |pressed| Event::PointerButton {
+        pos: away,
+        button: PointerButton::Primary,
+        pressed,
         modifiers: Modifiers::default(),
-    }];
-    run(&ctx, &tabs(), escape, 800.0, &mut bar);
-    assert!(bar.menu.is_none(), "escape closes it");
+    };
+    let events = vec![Event::PointerMoved(away), press(true), press(false)];
+    run(&ctx, &tabs(), events, 800.0, &mut bar);
+    assert!(bar.menu.is_none(), "a press outside the menu closes it");
 }
 
 #[test]
@@ -599,7 +625,7 @@ fn a_closed_tab_moves_the_rest_at_once_and_waits_with_the_width() {
         "the width waits for the hand to stop closing tabs"
     );
     // The hold ends on its own, and the room the closed tab left is taken.
-    std::thread::sleep(std::time::Duration::from_millis(240));
+    std::thread::sleep(std::time::Duration::from_millis(620));
     run(&ctx, &five, vec![], 900.0, &mut bar);
     assert!(
         bar.tab_width > width,

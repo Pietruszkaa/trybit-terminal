@@ -39,6 +39,12 @@ pub struct Config {
     pub font_bold_weight: u16,
     /// The empty border around the grid, in logical pixels.
     pub margin: u32,
+    /// The commands a new terminal can be started with, by name: `[profiles]` in the
+    /// config, one entry per profile. Empty when the file names none, and then the
+    /// menu starts the same shell as a new terminal.
+    pub profiles: Vec<(String, String)>,
+    /// The directory "Export to file" writes to. Empty means beside the program.
+    pub export_dir: String,
     pub scrollback: usize,
     /// The mounts the status bar measures. One entry is one disk, so `/home` on the
     /// same filesystem as `/` is not a second, identical row unless it is named here.
@@ -85,6 +91,8 @@ impl Default for Config {
             font_bold_family: String::new(),
             font_bold_weight: 700,
             margin: 0,
+            profiles: Vec::new(),
+            export_dir: String::new(),
             scrollback: 3500,
             disk_mounts: vec!["/".to_string()],
             tab_bar: true,
@@ -179,6 +187,27 @@ impl Config {
                 ));
             }
         }
+        let export_dir = raw
+            .export_dir
+            .unwrap_or(defaults.export_dir)
+            .trim()
+            .to_string();
+        if !export_dir.is_empty() && !export_dir.starts_with('/') && !export_dir.starts_with('~') {
+            return Err(format!(
+                "export_dir '{export_dir}' is not a path from the root or from ~"
+            ));
+        }
+        let mut profiles = Vec::with_capacity(raw.profiles.len());
+        for (name, command) in raw.profiles {
+            let name = name.trim().to_string();
+            let command = command.trim().to_string();
+            if name.is_empty() || command.is_empty() {
+                return Err(format!(
+                    "profiles: '{name}' names no command, so the profile would start nothing"
+                ));
+            }
+            profiles.push((name, command));
+        }
         Ok(Self {
             theme_name,
             theme,
@@ -188,6 +217,8 @@ impl Config {
             font_bold_family: raw.font_bold_family.unwrap_or(defaults.font_bold_family),
             font_bold_weight,
             margin,
+            profiles,
+            export_dir,
             scrollback,
             disk_mounts,
             tab_bar: raw.ui.tab_bar.unwrap_or(defaults.tab_bar),
@@ -274,7 +305,11 @@ struct RawConfig {
     font_bold_family: Option<String>,
     font_bold_weight: Option<u16>,
     margin: Option<u32>,
+    export_dir: Option<String>,
     scrollback: Option<usize>,
+    /// A name and the command it starts, per profile.
+    #[serde(default)]
+    profiles: std::collections::BTreeMap<String, String>,
     #[serde(default)]
     ui: RawUi,
     #[serde(default)]

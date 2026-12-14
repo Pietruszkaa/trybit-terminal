@@ -385,6 +385,12 @@ impl Emulator {
         self.term.advance_bytes(bytes);
     }
 
+    /// Whether the program asked for a bracketed paste (DECSET 2004). A paste is then
+    /// wrapped in the markers, so the program can tell it from typing.
+    pub fn bracketed_paste(&self) -> bool {
+        self.term.bracketed_paste_enabled()
+    }
+
     /// The visible rows, trailing spaces removed, one string per row.
     ///
     /// `Screen::visible_lines` is `#[cfg(test)]` upstream, so the adapter reads

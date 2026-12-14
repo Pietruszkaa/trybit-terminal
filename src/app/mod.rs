@@ -14,7 +14,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use winit::application::ApplicationHandler;
-use winit::event::{ElementState, KeyEvent, WindowEvent};
+use winit::event::{ElementState, KeyEvent, MouseButton, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
 use winit::keyboard::{Key as WinitKey, ModifiersState, NamedKey};
 use winit::window::{Window, WindowId};
@@ -27,9 +27,11 @@ use crate::pty::CellSize;
 use crate::render::Renderer;
 use crate::session::Session;
 use crate::stats::{self, Sampler};
+use crate::ui::context_menu::{self, Item as MenuItem};
 use crate::ui::layout;
 use crate::ui::shell::Shell;
 use crate::ui::title_bar::{Action as BarAction, Tab};
+use crate::ui::Chosen;
 use compose::{compose, pane_area, PaneView};
 use latency::{monotonic_ns, Latency};
 use present::Present;
@@ -72,8 +74,12 @@ struct App {
     /// The egui shell: the title bar now, the sidebar and the panels next. Held out of
     /// the renderer while a frame is drawn, so both can borrow it.
     ui: Option<Shell>,
-    /// What the bar answered last frame. It is acted on with the event loop in hand.
-    pending: Option<BarAction>,
+    /// What the shell answered last frame. It is acted on with the event loop in hand.
+    pending: Option<Chosen>,
+    /// The text the pointer selected in the grid, and whether it is still dragging.
+    selection: Option<Selection>,
+    /// True while the primary button is down, so a move extends the selection.
+    pointer_down: bool,
     /// The machine's own numbers for the status bar, read at most once a second.
     sampler: Sampler,
     /// `user@host`, the name a tab carries when its pane has none.
@@ -131,6 +137,8 @@ impl App {
             scale: 1.0,
             ui: None,
             pending: None,
+            selection: None,
+            pointer_down: false,
             sampler: {
                 let mut sampler = Sampler::new();
                 sampler.set_mounts(disk_mounts.clone());
@@ -211,15 +219,27 @@ impl App {
         )
     }
 
-    /// Starts a session for `pane` at `rect`.
+    /// Starts a session for `pane` at `rect` in the configured shell.
     fn start_session(&mut self, pane: PaneId, rect: Rect) -> Result<(), String> {
+        let shell = self.shell.clone();
+        self.start_session_with(pane, rect, &shell, &[])
+    }
+
+    /// Starts a session for `pane` at `rect` in `program`, with `args`.
+    fn start_session_with(
+        &mut self,
+        pane: PaneId,
+        rect: Rect,
+        program: &str,
+        args: &[String],
+    ) -> Result<(), String> {
         let proxy = self.proxy.clone();
         let policy = Policy {
             scrollback: self.config.scrollback,
         };
         let mut session = Session::spawn(
-            &self.shell,
-            &[],
+            program,
+            args,
             self.geometry(rect),
             self.cell,
             policy,
@@ -251,16 +271,271 @@ impl App {
 
     /// Adds a tab and starts its session.
     fn new_tab(&mut self) {
+        let shell = self.shell.clone();
+        self.new_tab_with(&shell, &[]);
+    }
+
+    /// Adds a tab and starts `program` in it, with `args`.
+    fn new_tab_with(&mut self, program: &str, args: &[String]) {
         let Some(mux) = &mut self.mux else {
             return;
         };
         let pane = mux.next_pane();
         mux.new_tab(pane);
         let rect = self.pane_area();
-        if let Err(message) = self.start_session(pane, rect) {
+        if let Err(message) = self.start_session_with(pane, rect, program, args) {
             eprintln!("{message}");
         }
         self.relayout();
+    }
+
+    /// Adds a tab in the profile at `index` of the config's list: the name the menu
+    /// showed and the command behind it.
+    fn new_tab_with_profile(&mut self, index: usize) {
+        let Some((name, command)) = self.config.profiles.get(index).cloned() else {
+            return;
+        };
+        // The command is a program and its arguments, split on spaces: no shell parses
+        // it, so a profile cannot run something its author did not write.
+        let mut words = command.split_whitespace();
+        let Some(program) = words.next() else {
+            eprintln!("profile {name}: no command to start");
+            return;
+        };
+        let args: Vec<String> = words.map(str::to_string).collect();
+        self.new_tab_with(program, &args);
+    }
+
+    /// The cell under a point in physical pixels, or `None` when the point is not on
+    /// the grid: the bars, the margin and the space beside the last column are not the
+    /// terminal.
+    fn cell_at(&self, x: f64, y: f64) -> Option<CellPoint> {
+        let window = self.window.as_ref()?;
+        let size = window.inner_size();
+        let (width, height) = (f64::from(self.cell.width), f64::from(self.cell.height));
+        if width == 0.0 || height == 0.0 {
+            return None;
+        }
+        let bar = f64::from(self.bar_px());
+        let status = f64::from(self.status_px());
+        let margin = f64::from(self.margin_px());
+        if x < margin || y < bar + margin || y >= f64::from(size.height) - status - margin {
+            return None;
+        }
+        let col = ((x - margin) / width).floor();
+        let row = ((y - bar - margin) / height).floor();
+        let (cols, rows) = self.grid;
+        if col < 0.0 || row < 0.0 || col >= f64::from(cols) || row >= f64::from(rows) {
+            return None;
+        }
+        Some(CellPoint {
+            row: row as usize,
+            col: col as usize,
+        })
+    }
+
+    /// Takes the cell under the pointer as the other end of the selection.
+    fn extend_selection(&mut self) {
+        let Some(point) = self.cell_at(self.pointer.0, self.pointer.1) else {
+            return;
+        };
+        let Some(selection) = &mut self.selection else {
+            return;
+        };
+        if selection.head == point {
+            return;
+        }
+        selection.head = point;
+        self.redraw();
+    }
+
+    /// The last column of `line` that holds a character other than a space.
+    fn text_end(line: &[Cell]) -> Option<usize> {
+        line.iter().rposition(|cell| cell.ch != ' ')
+    }
+
+    /// The selection as the cells it really covers: blank lines above and below it are
+    /// not part of it, and neither is the empty space right of the last character. So a
+    /// drag that ends in the empty screen selects only the text it passed over.
+    fn selection_bounds(&self, screen: &[Vec<Cell>]) -> Option<(CellPoint, CellPoint)> {
+        let (start, end) = self.selection?.bounds(screen.len())?;
+        let has_text = |row: usize| Self::text_end(&screen[row]).is_some();
+        let start_row = (start.row..=end.row).find(|&row| has_text(row))?;
+        let end_row = (start_row..=end.row).rev().find(|&row| has_text(row))?;
+        let start_col = if start_row == start.row { start.col } else { 0 };
+        let start_col = start_col.min(Self::text_end(&screen[start_row])?);
+        let end_col = if end_row == end.row {
+            end.col
+        } else {
+            screen[end_row].len().saturating_sub(1)
+        };
+        let end_col = end_col.min(Self::text_end(&screen[end_row])?);
+        if start_row == end_row && start_col > end_col {
+            return None;
+        }
+        Some((
+            CellPoint {
+                row: start_row,
+                col: start_col,
+            },
+            CellPoint {
+                row: end_row,
+                col: end_col,
+            },
+        ))
+    }
+
+    /// Paints the selection behind the text of the frame: the theme's selection colour,
+    /// at the share `SELECTION_ALPHA` gives it.
+    fn paint_selection(&self, screen: &mut [Vec<Cell>]) {
+        let Some((start, end)) = self.selection_bounds(screen) else {
+            return;
+        };
+        let tint = self.config.theme.terminal.selection;
+        let alpha = crate::theme::SELECTION_ALPHA;
+        for (row, line) in screen
+            .iter_mut()
+            .enumerate()
+            .take(end.row + 1)
+            .skip(start.row)
+        {
+            let len = line.len();
+            let from = (if row == start.row { start.col } else { 0 }).min(len);
+            let to = if row == end.row {
+                (end.col + 1).min(len)
+            } else {
+                len
+            };
+            if from >= to {
+                continue;
+            }
+            for cell in &mut line[from..to] {
+                cell.bg = cell.bg.blend(tint, alpha);
+            }
+        }
+    }
+
+    /// The selected text as a person would copy it: one line per row, trailing spaces
+    /// dropped, and nothing when no cell is selected.
+    fn selection_text(&self) -> Option<String> {
+        let screen = self.compose();
+        let (start, end) = self.selection_bounds(&screen)?;
+        let mut lines = Vec::with_capacity(end.row - start.row + 1);
+        for (row, line) in screen.iter().enumerate().take(end.row + 1).skip(start.row) {
+            let from = if row == start.row { start.col } else { 0 };
+            let to = if row == end.row {
+                (end.col + 1).min(line.len())
+            } else {
+                line.len()
+            };
+            let text: String = line
+                .get(from..to)
+                .unwrap_or_default()
+                .iter()
+                .map(|cell| cell.ch)
+                .collect();
+            lines.push(text.trim_end().to_string());
+        }
+        Some(lines.join("\n"))
+    }
+
+    /// Puts the selected text on the clipboard.
+    fn copy_selection(&mut self) {
+        let Some(text) = self.selection_text() else {
+            return;
+        };
+        if text.is_empty() {
+            return;
+        }
+        if let Err(message) = crate::clipboard::copy(&text) {
+            eprintln!("{message}");
+        }
+    }
+
+    /// Sends the clipboard's text to the focused program.
+    fn paste(&mut self) {
+        let text = match crate::clipboard::paste() {
+            Ok(text) => text,
+            Err(message) => {
+                eprintln!("{message}");
+                return;
+            }
+        };
+        if text.is_empty() {
+            return;
+        }
+        let focus = self.mux.as_ref().map(Mux::focused);
+        if let Some(pane) = focus {
+            if let Some(session) = self.sessions.get_mut(&pane) {
+                if let Err(message) = session.paste(&text) {
+                    eprintln!("pane {pane}: {message}");
+                }
+            }
+        }
+        self.redraw();
+    }
+
+    /// Puts the directory the focused program works in on the clipboard.
+    fn copy_path(&mut self) {
+        let focus = self.mux.as_ref().map(Mux::focused);
+        let path = focus
+            .and_then(|pane| self.sessions.get(&pane))
+            .and_then(Session::cwd);
+        match path {
+            Some(path) => {
+                if let Err(message) = crate::clipboard::copy(&path.display().to_string()) {
+                    eprintln!("{message}");
+                }
+            }
+            None => eprintln!("copy path: the program's directory cannot be read"),
+        }
+    }
+
+    /// Where an export goes: the directory the config names, with a leading `~` read as
+    /// the home directory, or else beside the program, or else the home directory.
+    fn export_dir(&self) -> Option<PathBuf> {
+        let named = self.config.export_dir.trim();
+        if !named.is_empty() {
+            let home = || std::env::var_os("HOME").map(PathBuf::from);
+            return match named.strip_prefix("~") {
+                Some(rest) => Some(home()?.join(rest.trim_start_matches('/'))),
+                None => Some(PathBuf::from(named)),
+            };
+        }
+        let focus = self.mux.as_ref().map(Mux::focused);
+        focus
+            .and_then(|pane| self.sessions.get(&pane))
+            .and_then(Session::cwd)
+            .or_else(|| std::env::var_os("HOME").map(PathBuf::from))
+    }
+
+    /// Writes the visible screen to a file, and says where.
+    fn export(&self) {
+        let screen = self.compose();
+        let text = screen
+            .iter()
+            .map(|line| {
+                let text: String = line.iter().map(|cell| cell.ch).collect();
+                text.trim_end().to_string()
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        let dir = self.export_dir().unwrap_or_else(|| PathBuf::from("."));
+        if !self.config.export_dir.trim().is_empty() {
+            if let Err(message) = std::fs::create_dir_all(&dir) {
+                eprintln!("export: cannot create {}: {message}", dir.display());
+                return;
+            }
+        }
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|since| since.as_secs())
+            .unwrap_or(0);
+        let path = dir.join(format!("trybit-{stamp}.txt"));
+        match std::fs::write(&path, text) {
+            Ok(()) => eprintln!("export: wrote {}", path.display()),
+            Err(message) => eprintln!("export: cannot write {}: {message}", path.display()),
+        }
     }
 
     /// Splits the focused pane and starts a session in the new one.
@@ -436,6 +711,17 @@ impl App {
         if event.state != ElementState::Pressed {
             return;
         }
+        // Escape closes the terminal's menu. With the menu shut it goes to the program,
+        // as every other key does.
+        if event.logical_key == WinitKey::Named(NamedKey::Escape)
+            && self.ui.as_ref().is_some_and(Shell::menu_open)
+        {
+            if let Some(shell) = &mut self.ui {
+                shell.close_menu();
+            }
+            self.redraw();
+            return;
+        }
         let ctrl = self.mods.control_key();
         let shift = self.mods.shift_key();
         let alt = self.mods.alt_key();
@@ -446,6 +732,8 @@ impl App {
                     "w" => return self.close_pane(event_loop),
                     "d" => return self.split(Axis::Horizontal),
                     "e" => return self.split(Axis::Vertical),
+                    "v" => return self.paste(),
+                    "c" => return self.copy_selection(),
                     _ => {}
                 },
                 WinitKey::Named(NamedKey::ArrowLeft) => return self.resize(-0.05),
@@ -506,12 +794,33 @@ impl App {
         }
     }
 
-    /// Does what the bar answered on the last frame. It needs the event loop, which the
-    /// frame itself does not have.
-    fn handle_bar(&mut self, event_loop: &ActiveEventLoop) {
-        let Some(action) = self.pending.take() else {
+    /// Does what the shell answered on the last frame. It needs the event loop, which
+    /// the frame itself does not have.
+    fn handle_ui(&mut self, event_loop: &ActiveEventLoop) {
+        let Some(chosen) = self.pending.take() else {
             return;
         };
+        match chosen {
+            Chosen::Bar(action) => self.handle_bar(event_loop, action),
+            Chosen::Terminal(item) => self.handle_menu(event_loop, item),
+        }
+    }
+
+    /// Does what the terminal's menu answered.
+    fn handle_menu(&mut self, event_loop: &ActiveEventLoop, item: MenuItem) {
+        match item {
+            MenuItem::Copy => self.copy_selection(),
+            MenuItem::Paste => self.paste(),
+            MenuItem::CopyPath => self.copy_path(),
+            MenuItem::Export => self.export(),
+            MenuItem::NewTerminal => self.new_tab(),
+            MenuItem::NewProfile(index) => self.new_tab_with_profile(index),
+            MenuItem::Close => self.close_pane(event_loop),
+        }
+    }
+
+    /// Does what a press on the title bar answered.
+    fn handle_bar(&mut self, event_loop: &ActiveEventLoop, action: BarAction) {
         match action {
             BarAction::FocusTab(index) => {
                 let changed = self.mux.as_mut().is_some_and(|mux| mux.select_tab(index));
@@ -622,6 +931,46 @@ impl App {
         window.set_cursor(cursor);
     }
 
+    /// A press or a release on the grid: a left press starts a selection, its release
+    /// ends the drag, and a right press opens the terminal's menu there.
+    fn on_mouse(&mut self, state: ElementState, button: MouseButton) {
+        match (state, button) {
+            (ElementState::Pressed, MouseButton::Left) => {
+                self.pointer_down = true;
+                // Only a line with text starts a selection: the empty part of the screen
+                // below the last line holds nothing to select.
+                let screen = self.compose();
+                self.selection = self
+                    .cell_at(self.pointer.0, self.pointer.1)
+                    .filter(|point| {
+                        screen
+                            .get(point.row)
+                            .is_some_and(|line| Self::text_end(line).is_some())
+                    })
+                    .map(|point| Selection {
+                        anchor: point,
+                        head: point,
+                    });
+                self.redraw();
+            }
+            (ElementState::Released, MouseButton::Left) => self.pointer_down = false,
+            (ElementState::Pressed, MouseButton::Right) => {
+                if self.cell_at(self.pointer.0, self.pointer.1).is_none() {
+                    return;
+                }
+                let at = egui::pos2(
+                    (self.pointer.0 / self.scale) as f32,
+                    (self.pointer.1 / self.scale) as f32,
+                );
+                if let Some(shell) = &mut self.ui {
+                    shell.open_terminal_menu(at);
+                }
+                self.redraw();
+            }
+            _ => {}
+        }
+    }
+
     /// Recomputes the grid from the window size and resizes every pane.
     fn on_resized(&mut self, width: u32, height: u32) {
         if let Some(renderer) = &mut self.renderer {
@@ -662,6 +1011,13 @@ impl App {
         // The shell runs first: this frame's bar is decided before the frame is recorded,
         // and the click it answers is acted on once the frame is out.
         let mut shell = self.ui.take();
+        // Copy is offered only for a range: a press on one cell selects nothing.
+        let menu = context_menu::Menu {
+            can_copy: self
+                .selection
+                .is_some_and(|selection| selection.anchor != selection.head),
+            profiles: &self.config.profiles,
+        };
         if let (Some(shell), Some(window)) = (shell.as_mut(), self.window.as_ref()) {
             let stats = self.sampler.stats().clone();
             let progress = self
@@ -670,18 +1026,20 @@ impl App {
                 .and_then(|mux| self.sessions.get(&mux.focused()))
                 .map(Session::progress)
                 .unwrap_or(Progress::None);
-            if let Some(action) = shell.run(
+            if let Some(chosen) = shell.run(
                 window,
                 &self.config.theme,
                 &self.tabs(),
                 &stats,
                 progress,
                 &self.config.status,
+                &menu,
             ) {
-                self.pending = Some(action);
+                self.pending = Some(chosen);
             }
         }
-        let screen = self.compose();
+        let mut screen = self.compose();
+        self.paint_selection(&mut screen);
         let bar = self.bar_px();
         let status = self.status_px();
         // The feedback request has to leave before the commit does, so it goes first.
@@ -938,10 +1296,16 @@ impl ApplicationHandler<Wake> for App {
         // The edges are the window's own: they answer the pointer before the shell or
         // the terminal do, and a press on one is a resize and nothing else.
         match &event {
-            WindowEvent::CursorMoved { position, .. } => self.on_pointer(position.x, position.y),
+            WindowEvent::CursorMoved { position, .. } => {
+                self.on_pointer(position.x, position.y);
+                // A drag in the grid keeps the selection's other end under the pointer.
+                if self.pointer_down {
+                    self.extend_selection();
+                }
+            }
             WindowEvent::MouseInput {
                 state: ElementState::Pressed,
-                button: winit::event::MouseButton::Left,
+                button: MouseButton::Left,
                 ..
             } if self.edge.is_some() => {
                 if let (Some(window), Some(edge)) = (self.window.as_ref(), self.edge) {
@@ -968,7 +1332,12 @@ impl ApplicationHandler<Wake> for App {
             WindowEvent::CloseRequested => event_loop.exit(),
             WindowEvent::RedrawRequested => {
                 self.draw();
-                self.handle_bar(event_loop);
+                self.handle_ui(event_loop);
+            }
+            // The grid answers the pointer when egui did not use the press: a press and
+            // a drag select text, and a right press opens the terminal's menu.
+            WindowEvent::MouseInput { state, button, .. } if !consumed => {
+                self.on_mouse(state, button)
             }
             _ if consumed => self.redraw(),
             WindowEvent::Focused(focused) => {
@@ -990,6 +1359,46 @@ impl ApplicationHandler<Wake> for App {
         if self.ui.as_ref().is_some_and(|shell| shell.wants_repaint()) {
             self.redraw();
         }
+    }
+}
+
+/// One cell of the grid, by its row and then its column.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct CellPoint {
+    row: usize,
+    col: usize,
+}
+
+/// What the pointer selected: the cell the press landed on, and the cell under the
+/// pointer now. The two may come in either order, so `bounds` puts them right.
+#[derive(Debug, Clone, Copy)]
+struct Selection {
+    anchor: CellPoint,
+    head: CellPoint,
+}
+
+impl Selection {
+    /// The first and the last cell of the selection, or `None` when both ends are the
+    /// same cell or the grid is empty. Every point is kept inside `rows`.
+    fn bounds(&self, rows: usize) -> Option<(CellPoint, CellPoint)> {
+        if self.anchor == self.head || rows == 0 {
+            return None;
+        }
+        let (start, end) = if self.anchor <= self.head {
+            (self.anchor, self.head)
+        } else {
+            (self.head, self.anchor)
+        };
+        if start.row >= rows {
+            return None;
+        }
+        Some((
+            start,
+            CellPoint {
+                row: end.row.min(rows - 1),
+                col: end.col,
+            },
+        ))
     }
 }
 

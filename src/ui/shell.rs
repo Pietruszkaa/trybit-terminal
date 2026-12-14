@@ -12,8 +12,10 @@ use crate::emulator::Progress;
 use crate::stats::Stats;
 use crate::theme::Theme;
 
+use super::context_menu;
 use super::status_bar;
-use super::title_bar::{self, Action, Bar, Tab};
+use super::title_bar::{self, Bar, Tab};
+use super::Chosen;
 
 pub struct Shell {
     context: egui::Context,
@@ -24,6 +26,8 @@ pub struct Shell {
     pixels_per_point: f32,
     /// What the last frame drew, so the next click can be placed in it.
     bar: Bar,
+    /// The terminal's own menu, opened by a right press on the grid.
+    menu: context_menu::State,
     /// The faces the two layers draw with: the bar's, then the grid's. They are printed
     /// once, so a machine that resolves a different face than the config names says so.
     faces: (String, String),
@@ -59,14 +63,28 @@ impl Shell {
             textures: egui::TexturesDelta::default(),
             pixels_per_point: scale as f32,
             bar: Bar::default(),
+            menu: context_menu::State::default(),
             faces,
             timing: std::env::var_os("TRYBIT_SHELL_TIMING").is_some(),
         }
     }
 
     /// Gives the event to egui and says whether egui used it. What it used does not reach
-    /// the terminal, which is what a text field in the settings panel will need.
+    /// the terminal.
+    ///
+    /// The keyboard is the terminal's, so a key event is never handed to egui: egui-winit
+    /// consumes Tab always, because Tab moves egui's own focus to its first button, and
+    /// from that moment every key is consumed, because a widget has the focus. A terminal
+    /// that loses its keys to a title bar is a terminal that stopped working. The shell is
+    /// driven by the pointer, and a text field in the settings panel will need its keys
+    /// handed over here again.
     pub fn on_event(&mut self, window: &Window, event: &WindowEvent) -> bool {
+        if matches!(
+            event,
+            WindowEvent::KeyboardInput { .. } | WindowEvent::Ime(_)
+        ) {
+            return false;
+        }
         let response = self.state.on_window_event(window, event);
         if response.repaint {
             // A hover that moved, or a wheel over the strip, needs the next frame even
@@ -76,7 +94,8 @@ impl Shell {
         response.consumed
     }
 
-    /// Runs one frame of the bar and answers what a click there did.
+    /// Runs one frame of the bar and the terminal's menu, and answers what a click did.
+    #[allow(clippy::too_many_arguments)]
     pub fn run(
         &mut self,
         window: &Window,
@@ -85,13 +104,19 @@ impl Shell {
         stats: &Stats,
         progress: Progress,
         status: &Status,
-    ) -> Option<Action> {
+        menu: &context_menu::Menu<'_>,
+    ) -> Option<Chosen> {
         let started = std::time::Instant::now();
         let input = self.state.take_egui_input(window);
-        let mut action = None;
+        let mut chosen = None;
         let output = self.context.run(input, |ctx| {
-            action = title_bar::show(ctx, theme, tabs, &mut self.bar);
+            if let Some(action) = title_bar::show(ctx, theme, tabs, &mut self.bar) {
+                chosen = Some(Chosen::Bar(action));
+            }
             status_bar::show(ctx, theme, stats, progress, status);
+            if let Some(item) = self.menu.show(ctx, theme, menu) {
+                chosen = Some(Chosen::Terminal(item));
+            }
         });
         self.state
             .handle_platform_output(window, output.platform_output);
@@ -111,7 +136,26 @@ impl Shell {
                 self.context.input(|input| input.time),
             );
         }
-        action
+        chosen
+    }
+
+    /// Opens the terminal's menu at `at`, a point in logical pixels.
+    pub fn open_terminal_menu(&mut self, at: egui::Pos2) {
+        self.menu.open(at);
+        self.context.request_repaint();
+    }
+
+    /// True while a menu is open: the terminal's, or the bar's own on a desk that draws
+    /// no window menu.
+    pub fn menu_open(&self) -> bool {
+        self.menu.is_open() || self.bar.menu_open()
+    }
+
+    /// Closes every menu the shell draws, as Escape does.
+    pub fn close_menu(&mut self) {
+        self.menu.close();
+        self.bar.close_menu();
+        self.context.request_repaint();
     }
 
     /// The face the bar's words use, and the face the grid uses.

@@ -122,6 +122,12 @@ impl Pty {
             .map_err(|err| format!("cannot resize the pty: {err}"))
     }
 
+    /// The child's process id, when the platform gives one. The pane's current
+    /// directory is read from it.
+    pub fn pid(&self) -> Option<u32> {
+        self.child.process_id()
+    }
+
     /// The exit code, once the child has ended.
     pub fn try_wait(&mut self) -> Result<Option<u32>, String> {
         match self.child.try_wait() {

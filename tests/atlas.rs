@@ -296,3 +296,33 @@ fn a_face_is_copied_into_the_cache_over_several_frames() {
     );
     assert!(!atlas.filling_cache(), "no copy is left open");
 }
+
+/// A character keeps the face that answered for it, and the primary face is asked
+/// before any fallback: an icon drawn from a fallback face must not draw the letters
+/// typed after it. This is the bug that made one letter of a line a different font.
+#[test]
+fn a_character_keeps_one_face_and_the_primary_one_is_asked_first() {
+    let mut atlas = atlas();
+    let icon = '中';
+    atlas.ensure([(icon, false)]);
+    while atlas.pending() {
+        atlas.ensure([(icon, false)]);
+    }
+    let icon_face = atlas.drawn_by((icon, false)).expect("a face has the icon");
+    assert_ne!(icon_face, 0, "the primary face does not have the icon");
+
+    // The letters typed after the icon come from the primary face, not the icon's face.
+    let typed = ['z', 'e', 'l', 'l', 'i', 'j'];
+    let screen = || typed.iter().map(|ch| (*ch, false));
+    atlas.ensure(screen());
+    while atlas.pending() {
+        atlas.ensure(screen());
+    }
+    for ch in typed {
+        assert_eq!(
+            atlas.drawn_by((ch, false)),
+            Some(0),
+            "'{ch}' is drawn by the primary face"
+        );
+    }
+}

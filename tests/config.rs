@@ -153,6 +153,21 @@ fn a_theme_file_beside_the_config_is_loaded() {
 }
 
 #[test]
+fn the_export_directory_is_the_one_the_file_names() {
+    let config = parse("export_dir = \"~/exports\"\n").expect("an export directory");
+    assert_eq!(config.export_dir, "~/exports");
+    assert_eq!(
+        Config::default().export_dir,
+        "",
+        "beside the program by default"
+    );
+    let config = parse("export_dir = \"/tmp/trybit\"\n").expect("a path from the root");
+    assert_eq!(config.export_dir, "/tmp/trybit");
+    let err = parse("export_dir = \"exports\"\n").expect_err("a relative path names no place");
+    assert!(err.contains("export_dir"), "{err}");
+}
+
+#[test]
 fn the_first_run_writes_the_default_file() {
     let dir = temp_dir("first-run");
     let path = dir.join("nested/config.toml");
@@ -245,4 +260,24 @@ fn a_theme_path_change_starts_a_new_watch() {
     rx.recv_timeout(Duration::from_secs(3))
         .expect("an edit to the theme file wakes the app");
     std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn the_profiles_are_the_ones_the_file_names() {
+    let config = parse("[profiles]\nwork = \"fish -l\"\nserver = \"ssh example.org\"\n")
+        .expect("a file with two profiles");
+    assert_eq!(
+        config.profiles,
+        vec![
+            ("server".to_string(), "ssh example.org".to_string()),
+            ("work".to_string(), "fish -l".to_string()),
+        ],
+        "each profile is its name and the command it starts, in name order"
+    );
+}
+
+#[test]
+fn a_profile_with_no_command_is_refused() {
+    let err = parse("[profiles]\nempty = \"   \"\n").expect_err("a profile must name a command");
+    assert!(err.contains("profiles"), "{err}");
 }

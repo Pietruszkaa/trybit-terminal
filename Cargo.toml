@@ -22,6 +22,12 @@ path = "src/bin/fixtures.rs"
 
 [dependencies]
 bytemuck = "1.25.2"
+# The terminal's clipboard, through the desktop's own protocol.
+# MIT OR Apache-2.0, so `deny.toml` accepts it. Text only: the image half of arboard
+# would bring `image` with it for pictures this terminal does not paste.
+# The Wayland data-control protocol is tried first and X11 is the fallback, so a copy
+# works on a Wayland desk with no XWayland bridge.
+arboard = { version = "3.7", default-features = false, features = ["wayland-data-control"] }
 fontdb = "0.24.0"
 # Phase 4: the pty. See docs/decisions/0006-local-sessions.md.
 portable-pty = "0.9.0"

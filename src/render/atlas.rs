@@ -91,9 +91,10 @@ const ITALIC_DEGREES: f32 = 14.0;
 const GROW_ROWS: u32 = 8;
 /// How many faces the chain tries for one character.
 const MAX_FACES: usize = 4096;
-/// How many faces that answered are tried first next time. A system with 2,000 faces
-/// costs a file read per face to answer for one character, so the faces that worked are
-/// asked before the rest; without this, each new CJK character pays the whole scan.
+/// How many faces that answered are tried first next time, after the primary face. A
+/// system with 2,000 faces costs a file read per face to answer for one character, so
+/// the faces that worked are asked before the rest; without this, each new CJK
+/// character pays the whole scan.
 const RECENT_FACES: usize = 8;
 /// How long one frame may spend on new characters. Rasterising a glyph and asking the
 /// chain cost about a millisecond each on a machine with thousands of faces, so a screen
@@ -374,16 +375,24 @@ impl Atlas {
                     }
                 }
             }
-            // The faces that answered before are asked next: a screen of one script is
-            // found there instead of walking the whole chain for each character.
+            // The primary face is always asked before any other. Asking the face that
+            // answered last first drew a letter in a fallback face, because an icon from
+            // that face had put it at the front: one letter of a line came out in another
+            // font, and stayed that way for as long as the atlas lived.
+            match self.draw(key, 0) {
+                Some(step) => return step,
+                None => start = 1,
+            }
+            // Then the faces that answered before, so a screen of one script is found
+            // in a short list instead of the whole chain for each character.
             match self.faces.recent_face(key.ch, deadline) {
                 Ok(Some(index)) => match self.draw(key, index) {
                     Some(step) => return step,
                     None => start = index + 1,
                 },
                 Ok(None) => {}
-                // The frame ran out of time inside the short list. It is asked again from
-                // the start next frame, so no face is passed over.
+                // The frame ran out of time inside the short list. It is asked again
+                // from the start next frame, so no face is passed over.
                 Err(()) => return Step::More(0),
             }
         }
@@ -523,8 +532,12 @@ struct Chain {
     db: fontdb::Database,
     /// The primary face first, then the monospaced faces, then the rest.
     candidates: Vec<fontdb::ID>,
-    /// The faces that most recently had an answer, tried before the rest.
+    /// The faces that most recently had an answer, tried after the primary face.
     recent: Vec<usize>,
+    /// The primary face's bytes, kept for the whole life of the atlas. It is asked for
+    /// every new character, and the face the window draws with is the one that must not
+    /// be read from the disk again for each of them.
+    primary: Option<(Vec<u8>, u32)>,
     /// The data of the faces in use, so a character is not read from disk again.
     cache: Vec<Cached>,
     /// The bytes the cache holds now, kept with the cache so the limit is never guessed.
@@ -655,11 +668,13 @@ impl Chain {
         });
         candidates.extend(rest);
         candidates.truncate(MAX_FACES);
+        let primary_data = db.with_face_data(primary, |data, index| (data.to_vec(), index));
         Ok((
             Self {
                 db,
                 candidates,
                 recent: Vec::new(),
+                primary: primary_data,
                 cache: Vec::new(),
                 cached_bytes: 0,
                 description,
@@ -682,11 +697,11 @@ impl Chain {
         self.candidates[index]
     }
 
-    /// A face that answered recently and has `ch`.
+    /// A face that answered recently and has `ch`. It is asked after the primary face,
+    /// never before it, so a glyph the primary face has always comes from it.
     ///
-    /// A screen of one script is found in this short list, so the chain is not walked
-    /// again for each new character. `Err` means the time slice ran out before every
-    /// face in the list was asked, so the caller asks the list again from the start.
+    /// `Err` means the time slice ran out before every face in the list was asked, so the
+    /// caller asks the list again from the start.
     fn recent_face(&mut self, ch: char, deadline: Instant) -> Result<Option<usize>, ()> {
         for index in self.recent.clone() {
             if Instant::now() >= deadline {
@@ -758,6 +773,13 @@ impl Chain {
     fn with_face<T>(&mut self, id: fontdb::ID, use_it: impl FnOnce(&[u8], u32) -> T) -> Option<T> {
         self.clock += 1;
         let clock = self.clock;
+        // The primary face is in memory already: it is asked for every new character, so
+        // reading it from the disk each time would make a failed lookup cost a file read.
+        if self.candidates.first() == Some(&id) {
+            if let Some((data, index)) = &self.primary {
+                return Some(use_it(data, *index));
+            }
+        }
         if let Some(pos) = self
             .cache
             .iter()

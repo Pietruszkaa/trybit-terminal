@@ -57,8 +57,63 @@ click at the same place the picture put it, feeds raw input to an egui context, 
 the action. Hover comes from the same response that decides the colour, so a lit tab and a
 clickable tab cannot disagree.
 
+The keyboard is the terminal's. `Shell::on_event` never hands a key event to egui, so
+every key reaches the program, Tab included. The reason is egui-winit's: it consumes Tab
+always, because Tab moves egui's own focus to its first button, and from then on every key
+is consumed because a widget holds the focus; in a terminal that is a frozen window. The
+shell is driven by the pointer. A text field in the settings panel is the change that
+hands keys over again, and this is written down here so it is a decision and not a bug.
+
 The sidebar toggle key and the other hotkeys come with the pieces that use them, so a key
 in the file never does nothing.
+
+## Selecting, copying and pasting
+
+A press on the grid starts a selection at that cell, a drag moves its other end under the
+pointer, and the release leaves it in place. The selected cells take
+`terminal.selection` behind their text at `SELECTION_ALPHA`, so a selection is the theme's
+colour and not a second palette. A press on a bar or on the menu starts no selection.
+
+`Ctrl+Shift+C` copies the selection, and `Ctrl+Shift+V` pastes the clipboard into the
+focused program. These are the two keys every terminal uses, and they are the only ones
+that touch the clipboard from the keyboard. The clipboard is `arboard` (MIT or
+Apache-2.0): the Wayland data-control protocol first, X11 as the fallback. A clipboard
+that cannot be opened is a line in the log, not a stopped window.
+
+## The terminal's menu
+
+A right press on the grid opens the terminal's own menu, at the pointer:
+
+```
+Copy
+Paste
+──────
+Copy current path
+Export to file
+──────
+New terminal
+New terminal with profile  ▸
+──────
+Close current terminal
+```
+
+- Copy is the selection; with nothing selected the row is grey and does nothing.
+- Paste writes the clipboard to the focused program, with the bracketed-paste markers
+  when the program asked for them.
+- Copy current path puts the directory the child works in on the clipboard, read from
+  `/proc/<pid>/cwd`.
+- Export to file writes the visible screen to `trybit-<unix seconds>.txt`. The file goes
+  to the config's `export_dir`; with that unset it goes beside the program. The path is
+  written to the log.
+- A selection holds only lines with text: blank lines above and below it are not part of
+  it, and the space right of the last character is not copied. A press in the empty
+  screen below the last line starts no selection.
+- New terminal opens a tab in the configured shell; New terminal with profile lists the
+  `[profiles]` of the config and starts the one chosen, and is grey when the file names
+  none.
+- Close current terminal closes the focused pane, and the window with the last pane.
+- A left press outside the menu, or Escape, closes it. Escape reaches the program when no
+  menu is open.
 
 ## Why egui, and what it costs
 
@@ -157,15 +212,18 @@ carries what a frame carries:
   its corner: the tab's own press area stops before it, so one press on the cross closes
   the tab, whatever tab it is on.
 - **A close holds the width.** The tabs close ranks at once, so the next tab comes under
-  the hand, but every tab keeps its width for 220 ms. A hand closing several therefore
+  the hand, but every tab keeps its width for 600 ms. A hand closing several therefore
   finds the same cross where it left it, and the width takes the free room when it stops.
 - **The new-tab button** sits beside the last tab, as a browser's does, and keeps a slot of
-  its own at the strip's right end, so no tab can run under it.
+  its own at the strip's right end, so no tab can run under it. It is a small tab of its
+  own: 26 points wide, standing on the bar's floor with the same upper corners, so it reads
+  as the next tab. Its `+` is drawn large enough to fill it.
 - **The menu.** A right press on the bar that is not on a tab or a button asks the desktop
   for its own window menu (`Window::show_window_menu`), which on Wayland is the desk's
   menu with its own actions, its own resize options and its own look. A desktop without a
   window menu gets the bar's own: New tab, Minimize, Maximize, Close, closed by a press
-  outside it or Escape.
+  outside it or Escape. Both menus are as wide as their widest word plus their padding,
+  never wider.
 - **The edges and corners** resize the window: a 6 point strip along each edge, twice as
   many pixels on a dense display so it looks the same size, with the corner winning where
   two strips meet. The room of the three window buttons is left out, so a press on the far

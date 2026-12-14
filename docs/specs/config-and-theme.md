@@ -29,13 +29,23 @@ font_weight = 400         # 100 to 900, as Tabby's font weight
 font_bold_family = ""     # empty: the normal family
 font_bold_weight = 700    # 100 to 900
 margin = 0                # 0 to 64 px of empty border around the grid
+export_dir = ""           # where Export to file writes; empty: beside the program
 scrollback = 3500         # 0 to 1,000,000
 [ui]
 tab_bar = true            # the off switch for the tab bar
+[profiles]                # optional: a name and the command it starts
+work = "fish -l"
 ```
 
+`export_dir` is a path from the root, or a path that starts with `~`, and the app makes
+the directory when it is not there. Empty means the program's own directory, the same
+as before the key existed.
+
 Every key is optional in the file; a missing key takes the default, and the default file
-writes all of them, so the file and the running window cannot disagree.
+writes all of them, so the file and the running window cannot disagree. `[profiles]` is
+the one table with no default: it is empty unless the file names a command, and each
+entry is a name and a program with its arguments, split on spaces and started with no
+shell in between. The terminal's menu offers them under "New terminal with profile".
 
 The "one action" of the first-run swap is the `theme` line: change its one value to
 `classic-dark` and the whole window follows. There is no in-app theme key yet; the
