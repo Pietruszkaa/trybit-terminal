@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use trybit_terminal::theme::{Theme, ANSI_NAMES, BUILTINS};
+use trybit_terminal::theme::{Theme, ANSI_NAMES, DARK_LOOK};
 
 fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
     for entry in std::fs::read_dir(dir).expect("read the source tree") {
@@ -16,10 +16,10 @@ fn rust_files(dir: &Path, out: &mut Vec<PathBuf>) {
 }
 
 #[test]
-fn every_builtin_theme_parses_and_covers_the_sixteen_ansi_colours() {
-    assert_eq!(BUILTINS.len(), 2);
-    for (name, text) in BUILTINS {
-        let theme = Theme::parse(text).unwrap_or_else(|err| panic!("{name}: {err}"));
+fn every_theme_parses_and_covers_the_sixteen_ansi_colours() {
+    assert_eq!(Theme::names().len(), 8, "one look, or one look and a lead");
+    for name in Theme::names() {
+        let theme = Theme::builtin(name).unwrap_or_else(|| panic!("{name} does not parse"));
         assert_eq!(theme.ansi.len(), ANSI_NAMES.len());
         assert!(!theme.name.is_empty());
     }
@@ -27,7 +27,7 @@ fn every_builtin_theme_parses_and_covers_the_sixteen_ansi_colours() {
 
 #[test]
 fn a_theme_missing_a_token_is_refused() {
-    let text = BUILTINS[0].1.replace("led3 =", "led_3 =");
+    let text = DARK_LOOK.replace("led3 =", "led_3 =");
     let err = Theme::parse(&text).unwrap_err();
     assert!(err.contains("led_3") || err.contains("led3"), "{err}");
 }
@@ -107,8 +107,8 @@ fn contrast(a: trybit_terminal::emulator::Colour, b: trybit_terminal::emulator::
 /// the background without competing with the text.
 #[test]
 fn the_palette_keeps_its_contrast() {
-    for (name, text) in BUILTINS {
-        let theme = Theme::parse(text).unwrap();
+    for name in Theme::names() {
+        let theme = Theme::builtin(name).unwrap();
         let ui = &theme.ui;
         assert!(
             contrast(ui.text, ui.bg) >= 7.0,
@@ -142,8 +142,8 @@ fn the_palette_keeps_its_contrast() {
 /// the terminal background, and a theme could ship grey on grey.
 #[test]
 fn the_terminal_palette_stays_visible_on_its_background() {
-    for (name, text) in BUILTINS {
-        let theme = Theme::parse(text).unwrap();
+    for name in Theme::names() {
+        let theme = Theme::builtin(name).unwrap();
         let background = theme.terminal.background;
         assert!(
             contrast(theme.terminal.foreground, background) >= 4.5,

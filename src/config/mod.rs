@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
+use crate::colour::Colour;
 use crate::theme::Theme;
 
 /// The file written on first run. It is the same defaults `Config::default()` gives.
@@ -23,6 +24,210 @@ pub const FONT_WEIGHT: std::ops::RangeInclusive<u16> = 100..=900;
 pub const MARGIN: std::ops::RangeInclusive<u32> = 0..=64;
 /// The largest scrollback the config accepts, in lines.
 pub const SCROLLBACK: std::ops::RangeInclusive<usize> = 0..=1_000_000;
+
+/// How the right sidebar holds itself: the slim rail is the size of its tiles, and the
+/// names come out of it or stay out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SidebarMode {
+    /// The rail alone. A name slides out beside its tile on hover, and its neighbours'
+    /// names with it, smaller the further they are from the pointer.
+    #[default]
+    Folded,
+    /// The rail alone at rest. On hover the panel slides out over the grid, every name
+    /// at full size.
+    Dynamic,
+    /// The panel is always out, and the grid gives it its width.
+    Unfolded,
+}
+
+impl SidebarMode {
+    /// The mode a config value names, or `None` when it names no mode.
+    pub fn named(name: &str) -> Option<Self> {
+        Some(match name.trim().to_lowercase().as_str() {
+            "folded" => Self::Folded,
+            "dynamic" | "auto" => Self::Dynamic,
+            "unfolded" | "expanded" | "pinned" => Self::Unfolded,
+            _ => return None,
+        })
+    }
+
+    /// The word the file writes for this mode.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Folded => "folded",
+            Self::Dynamic => "dynamic",
+            Self::Unfolded => "unfolded",
+        }
+    }
+
+    /// The mode before this one in the same ring.
+    pub fn previous(self) -> Self {
+        match self {
+            Self::Folded => Self::Unfolded,
+            Self::Dynamic => Self::Folded,
+            Self::Unfolded => Self::Dynamic,
+        }
+    }
+
+    /// The next mode in the ring the toggle key walks: unfolded, dynamic, folded.
+    pub fn next(self) -> Self {
+        match self {
+            Self::Folded => Self::Dynamic,
+            Self::Dynamic => Self::Unfolded,
+            Self::Unfolded => Self::Folded,
+        }
+    }
+}
+
+/// How the status bar draws the machine's numbers: a percentage beside each icon, or a
+/// small bar that fills with the share.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum StatusStyle {
+    /// `42%`: the share as a number.
+    #[default]
+    Percent,
+    /// A bar that fills with the share, which reads at a glance.
+    Bars,
+}
+
+impl StatusStyle {
+    /// The mode a config value names, or `None` when it names no mode.
+    pub fn named(name: &str) -> Option<Self> {
+        Some(match name.trim().to_lowercase().as_str() {
+            "percent" | "percents" | "numbers" => Self::Percent,
+            "bar" | "bars" => Self::Bars,
+            _ => return None,
+        })
+    }
+
+    /// The word the file writes for this style.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Percent => "percent",
+            Self::Bars => "bars",
+        }
+    }
+
+    /// The style that follows this one.
+    pub fn next(self) -> Self {
+        match self {
+            Self::Percent => Self::Bars,
+            Self::Bars => Self::Percent,
+        }
+    }
+
+    /// The style before this one.
+    pub fn previous(self) -> Self {
+        self.next()
+    }
+}
+
+/// One profile: a name, what its tab starts, and the tile the sidebar draws.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Profile {
+    pub name: String,
+    /// The command of a custom profile. Empty when `ssh` is set.
+    pub command: String,
+    /// The host of an SSH profile, which starts the system `ssh`. `None` for a custom
+    /// profile.
+    pub ssh: Option<Ssh>,
+    /// The Lucide icon name, as written in the file. Empty means the sidebar's fallback.
+    pub icon: String,
+    /// The tile's background, or `None` for the theme's own.
+    pub colour: Option<Colour>,
+}
+
+impl Profile {
+    /// The program and its arguments a tab of this profile starts, or `None` when the
+    /// profile names nothing to start. `profiles` is the whole list, because an SSH
+    /// profile's hops may name another profile rather than spell out a host.
+    pub fn start(&self, profiles: &[Profile]) -> Option<(String, Vec<String>)> {
+        if let Some(ssh) = &self.ssh {
+            return Some(ssh.start(profiles));
+        }
+        let mut words = self.command.split_whitespace();
+        let program = words.next()?.to_string();
+        Some((program, words.map(str::to_string).collect()))
+    }
+}
+
+/// An SSH profile: the host, the user, the port and any hosts the connection goes
+/// through. It starts the system's own `ssh`, so `~/.ssh/config` and the agent work as
+/// they do at a shell prompt.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Ssh {
+    pub host: String,
+    pub user: String,
+    pub port: u16,
+    /// One `user@host`, `host` or profile name per jump, in the order the connection
+    /// goes through them.
+    pub hops: Vec<String>,
+    /// The identity file passed with `-i`. `None` leaves the choice to the system `ssh`,
+    /// which reads `~/.ssh/config` and the agent.
+    pub key: Option<String>,
+}
+
+impl Ssh {
+    /// The `ssh` program and its arguments. A hop that names another SSH profile is
+    /// written as that profile's own `user@host`, so a chain of hops reads once and is
+    /// kept in one place.
+    pub fn start(&self, profiles: &[Profile]) -> (String, Vec<String>) {
+        let mut args = Vec::new();
+        if let Some(key) = self.key.as_deref().map(str::trim).filter(|k| !k.is_empty()) {
+            args.push("-i".to_string());
+            args.push(expand(key));
+        }
+        if self.port != 0 && self.port != 22 {
+            args.push("-p".to_string());
+            args.push(self.port.to_string());
+        }
+        let hops: Vec<String> = self
+            .hops
+            .iter()
+            .map(|hop| hop.trim())
+            .filter(|hop| !hop.is_empty())
+            .map(
+                |hop| match profiles.iter().find(|profile| profile.name == hop) {
+                    Some(profile) => profile
+                        .ssh
+                        .as_ref()
+                        .map(|ssh| ssh.target())
+                        .unwrap_or_else(|| hop.to_string()),
+                    None => hop.to_string(),
+                },
+            )
+            .collect();
+        if !hops.is_empty() {
+            args.push("-J".to_string());
+            args.push(hops.join(","));
+        }
+        args.push(self.target());
+        ("ssh".to_string(), args)
+    }
+
+    /// `user@host`, or the host alone when no user is named.
+    pub fn target(&self) -> String {
+        let host = self.host.trim();
+        let user = self.user.trim();
+        if user.is_empty() {
+            host.to_string()
+        } else {
+            format!("{user}@{host}")
+        }
+    }
+}
+
+/// A path with a leading `~` written as the home directory, which `ssh` itself would
+/// not expand inside an argument.
+fn expand(path: &str) -> String {
+    let Some(home) = std::env::var_os("HOME") else {
+        return path.to_string();
+    };
+    match path.strip_prefix("~/") {
+        Some(rest) => Path::new(&home).join(rest).to_string_lossy().into_owned(),
+        None => path.to_string(),
+    }
+}
 
 /// The settings the window runs on.
 #[derive(Debug, Clone)]
@@ -42,7 +247,9 @@ pub struct Config {
     /// The commands a new terminal can be started with, by name: `[profiles]` in the
     /// config, one entry per profile. Empty when the file names none, and then the
     /// menu starts the same shell as a new terminal.
-    pub profiles: Vec<(String, String)>,
+    pub profiles: Vec<Profile>,
+    /// How the right sidebar holds itself: folded, dynamic or unfolded.
+    pub sidebar: SidebarMode,
     /// The directory "Export to file" writes to. Empty means beside the program.
     pub export_dir: String,
     pub scrollback: usize,
@@ -54,6 +261,8 @@ pub struct Config {
     /// One off switch for the status bar at the bottom, and one per number it shows.
     pub status_bar: bool,
     pub status: Status,
+    /// Whether the band draws a percentage or a bar for each share.
+    pub status_style: StatusStyle,
 }
 
 /// What the status bar may show. Every field is a switch, so a slow machine can show
@@ -83,7 +292,7 @@ impl Default for Status {
 impl Default for Config {
     fn default() -> Self {
         Self {
-            theme_name: "trybit-dark".to_string(),
+            theme_name: "dark".to_string(),
             theme: Theme::default(),
             font_family: crate::font::BUNDLED_FAMILY.to_string(),
             font_size: 14.0,
@@ -92,12 +301,14 @@ impl Default for Config {
             font_bold_weight: 700,
             margin: 0,
             profiles: Vec::new(),
+            sidebar: SidebarMode::default(),
             export_dir: String::new(),
             scrollback: 3500,
             disk_mounts: vec!["/".to_string()],
             tab_bar: true,
             status_bar: true,
             status: Status::default(),
+            status_style: StatusStyle::default(),
         }
     }
 }
@@ -129,7 +340,13 @@ impl Config {
         let raw: RawConfig =
             toml::from_str(text).map_err(|err| format!("cannot read it: {err}"))?;
         let defaults = Config::default();
-        let theme_name = raw.theme.unwrap_or(defaults.theme_name);
+        // The old look names are gone. A file that still names one keeps its window,
+        // rather than falling back to every default: the name is read as the look it was.
+        let theme_name = match raw.theme.unwrap_or(defaults.theme_name).trim() {
+            "trybit-dark" | "classic-dark" => "dark".to_string(),
+            "trybit-light" => "light".to_string(),
+            name => name.to_string(),
+        };
         let theme = Theme::load(&theme_name, dir)
             .map_err(|err| format!("{err}; known names: {}", Theme::names().join(", ")))?;
         let font_size = raw.font_size.unwrap_or(defaults.font_size);
@@ -197,16 +414,65 @@ impl Config {
                 "export_dir '{export_dir}' is not a path from the root or from ~"
             ));
         }
+        let sidebar = match raw.ui.sidebar.as_deref() {
+            Some(name) => SidebarMode::named(name).ok_or_else(|| {
+                format!("ui.sidebar: '{name}' is not folded, dynamic or unfolded")
+            })?,
+            None => defaults.sidebar,
+        };
         let mut profiles = Vec::with_capacity(raw.profiles.len());
-        for (name, command) in raw.profiles {
+        for (name, raw) in raw.profiles {
             let name = name.trim().to_string();
+            let (command, ssh, icon, colour) = match raw {
+                RawProfile::Command(command) => (command, None, String::new(), None),
+                RawProfile::Detail(detail) => {
+                    let colour = match detail.colour.as_deref().map(str::trim) {
+                        Some(text) if !text.is_empty() => {
+                            Some(Colour::from_hex(&format!("profiles.{name}.colour"), text)?)
+                        }
+                        _ => None,
+                    };
+                    let ssh = detail.ssh.map(|ssh| Ssh {
+                        host: ssh.host.trim().to_string(),
+                        user: ssh.user.unwrap_or_default().trim().to_string(),
+                        port: ssh.port.unwrap_or(22),
+                        hops: ssh
+                            .hops
+                            .unwrap_or_default()
+                            .into_iter()
+                            .map(|hop| hop.trim().to_string())
+                            .filter(|hop| !hop.is_empty())
+                            .collect(),
+                        key: ssh
+                            .key
+                            .as_deref()
+                            .map(str::trim)
+                            .filter(|key| !key.is_empty())
+                            .map(str::to_string),
+                    });
+                    (
+                        detail.command.unwrap_or_default(),
+                        ssh,
+                        detail.icon.unwrap_or_default().trim().to_string(),
+                        colour,
+                    )
+                }
+            };
             let command = command.trim().to_string();
-            if name.is_empty() || command.is_empty() {
+            let starts =
+                ssh.as_ref().is_some_and(|ssh| !ssh.host.is_empty()) || !command.is_empty();
+            if name.is_empty() || !starts {
                 return Err(format!(
-                    "profiles: '{name}' names no command, so the profile would start nothing"
+                    "profiles: '{name}' names no command and no host, so it would start nothing"
                 ));
             }
-            profiles.push((name, command));
+            profiles.push(Profile {
+                name,
+                command,
+                ssh,
+                icon,
+                colour,
+            });
         }
         Ok(Self {
             theme_name,
@@ -218,6 +484,7 @@ impl Config {
             font_bold_weight,
             margin,
             profiles,
+            sidebar,
             export_dir,
             scrollback,
             disk_mounts,
@@ -229,6 +496,11 @@ impl Config {
                 disk: raw.status.disk.unwrap_or(defaults.status.disk),
                 network: raw.status.network.unwrap_or(defaults.status.network),
                 progress: raw.status.progress.unwrap_or(defaults.status.progress),
+            },
+            status_style: match raw.status.style.as_deref() {
+                Some(name) => StatusStyle::named(name)
+                    .ok_or_else(|| format!("status.style: '{name}' is not percent or bars"))?,
+                None => defaults.status_style,
             },
         })
     }
@@ -273,6 +545,87 @@ impl Config {
         }
     }
 
+    /// This config as a TOML file, in the shape `assets/config.toml` has: the settings
+    /// the panel changed, and every profile as a table.
+    pub fn to_toml(&self) -> String {
+        let mut out = String::new();
+        out.push_str(
+            "# TryBit Terminal. The settings panel and the profiles rail write this file,\n\
+             # so a comment written in it does not survive that write.\n\n",
+        );
+        out.push_str(&format!("theme = {}\n", text(&self.theme_name)));
+        out.push_str(&format!("font_family = {}\n", text(&self.font_family)));
+        out.push_str(&format!("font_size = {}\n", self.font_size));
+        out.push_str(&format!("font_weight = {}\n", self.font_weight));
+        out.push_str(&format!(
+            "font_bold_family = {}\n",
+            text(&self.font_bold_family)
+        ));
+        out.push_str(&format!("font_bold_weight = {}\n", self.font_bold_weight));
+        out.push_str(&format!("margin = {}\n", self.margin));
+        out.push_str(&format!("export_dir = {}\n", text(&self.export_dir)));
+        out.push_str(&format!("scrollback = {}\n", self.scrollback));
+        let mut names: Vec<&Profile> = self.profiles.iter().collect();
+        names.sort_by(|a, b| a.name.cmp(&b.name));
+        for profile in names {
+            out.push_str(&format!("\n[profiles.{}]\n", key(&profile.name)));
+            if let Some(ssh) = &profile.ssh {
+                if !profile.icon.is_empty() {
+                    out.push_str(&format!("icon = {}\n", text(&profile.icon)));
+                }
+                if let Some(colour) = profile.colour {
+                    out.push_str(&format!("colour = {}\n", text(&colour.to_hex())));
+                }
+                out.push_str(&format!("\n[profiles.{}.ssh]\n", key(&profile.name)));
+                out.push_str(&format!("host = {}\n", text(&ssh.host)));
+                if !ssh.user.is_empty() {
+                    out.push_str(&format!("user = {}\n", text(&ssh.user)));
+                }
+                out.push_str(&format!("port = {}\n", ssh.port));
+                if let Some(key) = &ssh.key {
+                    out.push_str(&format!("key = {}\n", text(key)));
+                }
+                if !ssh.hops.is_empty() {
+                    let hops: Vec<String> = ssh.hops.iter().map(|hop| text(hop)).collect();
+                    out.push_str(&format!("hops = [{}]\n", hops.join(", ")));
+                }
+            } else {
+                out.push_str(&format!("command = {}\n", text(&profile.command)));
+                if !profile.icon.is_empty() {
+                    out.push_str(&format!("icon = {}\n", text(&profile.icon)));
+                }
+                if let Some(colour) = profile.colour {
+                    out.push_str(&format!("colour = {}\n", text(&colour.to_hex())));
+                }
+            }
+        }
+        out.push_str("\n[ui]\n");
+        out.push_str(&format!("tab_bar = {}\n", self.tab_bar));
+        out.push_str(&format!("status_bar = {}\n", self.status_bar));
+        out.push_str(&format!("sidebar = {}\n", text(self.sidebar.name())));
+        out.push_str("\n[status]\n");
+        out.push_str(&format!("cpu = {}\n", self.status.cpu));
+        out.push_str(&format!("memory = {}\n", self.status.memory));
+        out.push_str(&format!("disk = {}\n", self.status.disk));
+        out.push_str(&format!("network = {}\n", self.status.network));
+        out.push_str(&format!("progress = {}\n", self.status.progress));
+        out.push_str(&format!("style = {}\n", text(self.status_style.name())));
+        let mounts: Vec<String> = self.disk_mounts.iter().map(|mount| text(mount)).collect();
+        out.push_str(&format!("disk_mounts = [{}]\n", mounts.join(", ")));
+        out
+    }
+
+    /// Writes this config over `path`, creating its directory. The settings panel and the
+    /// profiles rail call it after every change, so the file and the window agree.
+    pub fn save(&self, path: &Path) -> Result<(), String> {
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir)
+                .map_err(|err| format!("cannot create {}: {err}", dir.display()))?;
+        }
+        std::fs::write(path, self.to_toml())
+            .map_err(|err| format!("cannot write {}: {err}", path.display()))
+    }
+
     /// Writes `assets/config.toml` to `path`, creating the directory.
     pub fn write_default(path: &Path) -> Result<(), String> {
         if let Some(dir) = path.parent() {
@@ -281,6 +634,36 @@ impl Config {
         }
         std::fs::write(path, DEFAULT_TOML)
             .map_err(|err| format!("cannot write {}: {err}", path.display()))
+    }
+}
+
+/// A TOML string: the quotes, and the two characters a basic string escapes.
+fn text(value: &str) -> String {
+    let mut out = String::with_capacity(value.len() + 2);
+    out.push('"');
+    for c in value.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\t' => out.push_str("\\t"),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
+/// A profile's name as a table key: bare when the letters allow it, quoted otherwise.
+fn key(name: &str) -> String {
+    let bare = !name.is_empty()
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
+    if bare {
+        name.to_string()
+    } else {
+        text(name)
     }
 }
 
@@ -307,9 +690,10 @@ struct RawConfig {
     margin: Option<u32>,
     export_dir: Option<String>,
     scrollback: Option<usize>,
-    /// A name and the command it starts, per profile.
+    /// A name and the command it starts, per profile, or a table with the tile's own
+    /// icon and colour.
     #[serde(default)]
-    profiles: std::collections::BTreeMap<String, String>,
+    profiles: std::collections::BTreeMap<String, RawProfile>,
     #[serde(default)]
     ui: RawUi,
     #[serde(default)]
@@ -321,6 +705,36 @@ struct RawConfig {
 struct RawUi {
     tab_bar: Option<bool>,
     status_bar: Option<bool>,
+    sidebar: Option<String>,
+}
+
+/// A profile as the file writes it: the command alone, or a table that also says how
+/// its tile looks.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum RawProfile {
+    Command(String),
+    Detail(RawProfileDetail),
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawProfileDetail {
+    command: Option<String>,
+    ssh: Option<RawSsh>,
+    icon: Option<String>,
+    colour: Option<String>,
+}
+
+/// An SSH profile as the file writes it.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawSsh {
+    host: String,
+    user: Option<String>,
+    port: Option<u16>,
+    hops: Option<Vec<String>>,
+    key: Option<String>,
 }
 
 #[derive(Deserialize, Default)]
@@ -331,5 +745,7 @@ struct RawStatus {
     disk: Option<bool>,
     network: Option<bool>,
     progress: Option<bool>,
+    /// `percent` or `bars`: how the band draws each share.
+    style: Option<String>,
     disk_mounts: Option<Vec<String>>,
 }

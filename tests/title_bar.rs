@@ -6,7 +6,7 @@ use egui::{
     pos2, vec2, Context, Event, Modifiers, MouseWheelUnit, PointerButton, Pos2, RawInput, Rect,
 };
 use trybit_terminal::theme::Theme;
-use trybit_terminal::ui::layout::{bar_height, grid_for, status_height};
+use trybit_terminal::ui::layout::{bar_height, grid_for, sidebar_width, status_height};
 use trybit_terminal::ui::title_bar::{show, Action, Bar, Tab, HEIGHT};
 
 /// A context with the terminal's face in it, so a tab is as wide as its text.
@@ -352,20 +352,25 @@ fn the_bar_off_switch_gives_the_whole_window_to_the_terminal() {
         HEIGHT as u32 * 2,
         "the bar follows the display scale"
     );
-    // A 2560x1440 window with a 9x20 cell: 69 rows below a 38 point bar, 72 without it.
-    assert_eq!(grid_for((2560, 1440), (9, 20), 38, 0, 0).1, 70);
-    assert_eq!(grid_for((2560, 1440), (9, 20), 0, 0, 0).1, 72);
-    assert_eq!(grid_for((2560, 1440), (9, 20), 38, 0, 0).0, 284);
+    // A 2560x1440 window with a 9x20 cell: 70 rows below a 38 point bar, 72 without it.
+    assert_eq!(grid_for((2560, 1440), (9, 20), 38, 0, 0, 0).1, 70);
+    assert_eq!(grid_for((2560, 1440), (9, 20), 0, 0, 0, 0).1, 72);
+    assert_eq!(grid_for((2560, 1440), (9, 20), 38, 0, 0, 0).0, 284);
     // A window shorter than the bar still asks for one row, never zero.
-    assert_eq!(grid_for((2560, 20), (9, 20), 38, 0, 0).1, 1);
+    assert_eq!(grid_for((2560, 20), (9, 20), 38, 0, 0, 0).1, 1);
     // A margin takes the same border off every side: 8 px each way, so two rows less.
-    assert_eq!(grid_for((2560, 1440), (9, 20), 38, 0, 8).1, 69);
-    assert_eq!(grid_for((2560, 1440), (9, 20), 38, 0, 8).0, 282);
+    assert_eq!(grid_for((2560, 1440), (9, 20), 38, 0, 0, 8).1, 69);
+    assert_eq!(grid_for((2560, 1440), (9, 20), 38, 0, 0, 8).0, 282);
     // The status bar takes its own band: 22 points, 44 at scale 2, nothing when off.
     assert_eq!(status_height(1.0, true), 22);
     assert_eq!(status_height(1.0, false), 0);
     assert_eq!(status_height(2.0, true), 44);
-    assert_eq!(grid_for((2560, 1440), (9, 20), 38, 22, 0).1, 69);
+    assert_eq!(grid_for((2560, 1440), (9, 20), 38, 22, 0, 0).1, 69);
+    // The sidebar takes the width it holds: the rail folded, the whole panel unfolded.
+    assert_eq!(sidebar_width(1.0, 56.0), 56);
+    assert_eq!(sidebar_width(1.0, 220.0), 220);
+    assert_eq!(sidebar_width(2.0, 220.0), 440);
+    assert_eq!(grid_for((2560, 1440), (9, 20), 38, 22, 220, 0).0, 260);
 }
 
 fn many(count: usize, active: usize) -> Vec<Tab> {

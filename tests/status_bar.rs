@@ -4,7 +4,7 @@
 //! window.
 
 use egui::{pos2, vec2, Context, RawInput, Rect};
-use trybit_terminal::config::Status;
+use trybit_terminal::config::{Status, StatusStyle};
 use trybit_terminal::emulator::Progress;
 use trybit_terminal::stats::{Disk, Stats};
 use trybit_terminal::theme::Theme;
@@ -126,7 +126,15 @@ fn a_frame_draws_for_every_progress_state_and_every_switch() {
                 ..Default::default()
             };
             let _ = ctx.run(input, |ctx| {
-                show(ctx, &theme, &stats(), progress, &status);
+                show(
+                    ctx,
+                    &theme,
+                    &stats(),
+                    progress,
+                    &status,
+                    StatusStyle::default(),
+                );
+                show(ctx, &theme, &stats(), progress, &status, StatusStyle::Bars);
             });
         }
     }

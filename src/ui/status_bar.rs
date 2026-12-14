@@ -1,12 +1,13 @@
 //! The status bar: the machine's own numbers, and the progress a program reports.
 //!
-//! It is a band at the bottom of the window, in the same egui context as the title bar, so
-//! it costs one more panel in a frame that already draws one. Every number has its own
-//! switch in the config, and `ui.status_bar` takes the whole band away. See ADR 0008.
+//! It is a band at the bottom of the window, left of the sidebar, in the same egui context
+//! as the title bar, so it costs one more panel in a frame that already draws one. Every
+//! number has its own switch in the config, `ui.status_bar` takes the whole band away, and
+//! `status.style` chooses between a percentage and a small bar. See ADR 0008.
 
 use egui::{Align2, Color32, FontId, Rect, Stroke, Vec2};
 
-use crate::config::Status;
+use crate::config::{Status, StatusStyle};
 use crate::emulator::Progress;
 use crate::stats::Stats;
 use crate::theme::Theme;
@@ -26,21 +27,33 @@ const ICON: f32 = 13.0;
 const ICON_GAP: f32 = 5.0;
 /// Between two segments.
 const GAP: f32 = 14.0;
+/// A bar's length and thickness, in points.
+const BAR: f32 = 58.0;
+const BAR_HEIGHT: f32 = 6.0;
 
 fn colour(colour: crate::colour::Colour) -> Color32 {
     Color32::from_rgb(colour.r, colour.g, colour.b)
 }
 
 /// One icon and its number, as the band draws them.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Segment {
     pub icon: Icon,
     pub text: String,
+    /// The name the bar keeps beside it: a disk's mount, and empty for the rest.
+    pub label: String,
+    /// The share the bar fills with, or `None` for a reading with no whole.
+    pub share: Option<f32>,
 }
 
 impl Segment {
     fn new(icon: Icon, text: String) -> Self {
-        Self { icon, text }
+        Self {
+            icon,
+            text,
+            label: String::new(),
+            share: None,
+        }
     }
 }
 
@@ -49,17 +62,24 @@ impl Segment {
 pub fn segments(stats: &Stats, status: &Status) -> Vec<Segment> {
     let mut out = Vec::new();
     if status.cpu {
-        out.push(Segment::new(Icon::Cpu, format!("{:.0}%", stats.cpu)));
+        out.push(Segment {
+            share: Some((stats.cpu / 100.0).clamp(0.0, 1.0)),
+            ..Segment::new(Icon::Cpu, format!("{:.0}%", stats.cpu))
+        });
     }
     if status.memory && stats.memory_total > 0 {
-        out.push(Segment::new(
-            Icon::Memory,
-            format!(
-                "{} / {}",
-                bytes(stats.memory_used),
-                bytes(stats.memory_total)
-            ),
-        ));
+        let share = stats.memory_used as f64 / stats.memory_total as f64;
+        out.push(Segment {
+            share: Some(share.clamp(0.0, 1.0) as f32),
+            ..Segment::new(
+                Icon::Memory,
+                format!(
+                    "{} / {}",
+                    bytes(stats.memory_used),
+                    bytes(stats.memory_total)
+                ),
+            )
+        });
     }
     if status.disk {
         for disk in &stats.disks {
@@ -68,10 +88,11 @@ pub fn segments(stats: &Stats, status: &Status) -> Vec<Segment> {
             } else {
                 0.0
             };
-            out.push(Segment::new(
-                Icon::Disk,
-                format!("{} {share:.0}%", disk.mount),
-            ));
+            out.push(Segment {
+                share: Some((share / 100.0).clamp(0.0, 1.0) as f32),
+                label: disk.mount.clone(),
+                ..Segment::new(Icon::Disk, format!("{} {share:.0}%", disk.mount))
+            });
         }
     }
     out
@@ -114,13 +135,32 @@ fn rate(value: f64) -> String {
     )
 }
 
-/// How wide one segment is, icon and number together.
-fn width(segment: &Segment, painter: &egui::Painter, font: &FontId) -> f32 {
-    let text = painter
-        .layout_no_wrap(segment.text.clone(), font.clone(), Color32::WHITE)
-        .size()
-        .x;
-    ICON + ICON_GAP + text
+/// Whether a segment draws as a bar rather than as a number.
+fn as_bar(segment: &Segment, style: StatusStyle) -> Option<f32> {
+    match style {
+        StatusStyle::Bars => segment.share,
+        StatusStyle::Percent => None,
+    }
+}
+
+/// How wide one segment is, icon, label, number or bar together.
+fn width(segment: &Segment, style: StatusStyle, painter: &egui::Painter, font: &FontId) -> f32 {
+    let text_width = |text: &str| {
+        painter
+            .layout_no_wrap(text.to_owned(), font.clone(), Color32::WHITE)
+            .size()
+            .x
+    };
+    let mut width = ICON + ICON_GAP;
+    match as_bar(segment, style) {
+        Some(_) => {
+            if !segment.label.is_empty() {
+                width += text_width(&segment.label) + ICON_GAP;
+            }
+            width + BAR
+        }
+        None => width + text_width(&segment.text),
+    }
 }
 
 /// Draws the band for one frame: the numbers on the left, the network on the right, and
@@ -131,6 +171,7 @@ pub fn show(
     stats: &Stats,
     progress: Progress,
     status: &Status,
+    style: StatusStyle,
 ) {
     let ui_theme = &theme.ui;
     let frame = egui::Frame::NONE.fill(colour(ui_theme.surface));
@@ -153,30 +194,73 @@ pub fn show(
             let icon_at = |x: f32| {
                 Rect::from_center_size(egui::pos2(x + ICON / 2.0, middle), Vec2::splat(ICON))
             };
-            let draw = |segment: &Segment, x: f32, colour: Color32| {
-                for shape in segment.icon.shapes(icon_at(x), colour) {
+            let draw = |segment: &Segment, x: f32, ink: Color32| {
+                for shape in segment.icon.shapes(icon_at(x), ink) {
                     painter.add(shape);
                 }
-                painter.text(
-                    egui::pos2(x + ICON + ICON_GAP, middle),
-                    Align2::LEFT_CENTER,
-                    &segment.text,
-                    font.clone(),
-                    colour,
-                );
+                let mut left = x + ICON + ICON_GAP;
+                match as_bar(segment, style) {
+                    Some(share) => {
+                        if !segment.label.is_empty() {
+                            painter.text(
+                                egui::pos2(left, middle),
+                                Align2::LEFT_CENTER,
+                                &segment.label,
+                                font.clone(),
+                                ink,
+                            );
+                            left += painter
+                                .layout_no_wrap(segment.label.clone(), font.clone(), ink)
+                                .size()
+                                .x
+                                + ICON_GAP;
+                        }
+                        // The track, then the share that fills it.
+                        let track = Rect::from_min_size(
+                            egui::pos2(left, middle - BAR_HEIGHT / 2.0),
+                            Vec2::new(BAR, BAR_HEIGHT),
+                        );
+                        // The track holds the muted ink, so the bar's own background
+                        // stands clear of the band's rather than merging with it.
+                        painter.rect_filled(
+                            track,
+                            egui::CornerRadius::same(3),
+                            colour(ui_theme.surface_2.mix(ui_theme.text_muted)),
+                        );
+                        if share > 0.0 {
+                            painter.rect_filled(
+                                Rect::from_min_size(
+                                    track.min,
+                                    Vec2::new(BAR * share.clamp(0.0, 1.0), BAR_HEIGHT),
+                                ),
+                                egui::CornerRadius::same(3),
+                                colour(ui_theme.accent),
+                            );
+                        }
+                    }
+                    None => {
+                        painter.text(
+                            egui::pos2(left, middle),
+                            Align2::LEFT_CENTER,
+                            &segment.text,
+                            font.clone(),
+                            ink,
+                        );
+                    }
+                }
             };
 
             // The left group: one segment per switch that is on, in a fixed order.
             let mut x = full.left() + PADDING;
             for segment in &segments(stats, status) {
                 draw(segment, x, muted);
-                x += width(segment, painter, &font) + GAP;
+                x += width(segment, style, painter, &font) + GAP;
             }
 
             // The right group: what the network did since the sample before, right to left.
             let mut right = full.right() - PADDING;
             for segment in network(stats, status).iter().rev() {
-                let w = width(segment, painter, &font);
+                let w = width(segment, style, painter, &font);
                 right -= w;
                 draw(segment, right, text);
                 right -= GAP;

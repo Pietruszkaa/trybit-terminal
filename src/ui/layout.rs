@@ -1,11 +1,18 @@
 //! Where the shell sits in the window, in whole pixels.
 //!
-//! The bar is a band of pixels at the top; the terminal owns everything below it. These
-//! two sums are here, away from the window, so the off switch and the row count can be
-//! checked without a display.
+//! The bar is a band of pixels at the top and the status bar one at the bottom; the
+//! right sidebar is a column of its own. The terminal owns what is left. These sums are
+//! here, away from the window, so the off switches and the row count can be checked
+//! without a display.
 
 use super::status_bar;
 use super::title_bar;
+
+/// The sidebar's footprint in physical pixels: the rail's width, or the whole panel's
+/// when it is unfolded. The names that float out of the rail take no room of their own.
+pub fn sidebar_width(scale: f64, points: f32) -> u32 {
+    (f64::from(points) * scale).round() as u32
+}
 
 /// The title bar's height in physical pixels: 0 when the bar is switched off, so the
 /// terminal gets the whole window.
@@ -25,19 +32,22 @@ pub fn status_height(scale: f64, on: bool) -> u32 {
 }
 
 /// The cell grid a window of `size` holds between a band of `top` pixels and one of
-/// `bottom`, with `margin` pixels of empty border on every side. A window too short for
-/// one row still gets one row, so the panes are never asked for zero.
+/// `bottom`, beside a sidebar of `right` pixels, with `margin` pixels of empty border on
+/// every side. A window too short for one row still gets one row, so the panes are never
+/// asked for zero.
+#[allow(clippy::too_many_arguments)]
 pub fn grid_for(
     size: (u32, u32),
     cell: (u32, u32),
     top: u32,
     bottom: u32,
+    right: u32,
     margin: u32,
 ) -> (u16, u16) {
     if cell.0 == 0 || cell.1 == 0 {
         return (1, 1);
     }
-    let width = size.0.saturating_sub(2 * margin);
+    let width = size.0.saturating_sub(right).saturating_sub(2 * margin);
     let rows = size
         .1
         .saturating_sub(top)

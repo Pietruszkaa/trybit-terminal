@@ -28,8 +28,13 @@ use crate::render::Renderer;
 use crate::session::Session;
 use crate::stats::{self, Sampler};
 use crate::ui::context_menu::{self, Item as MenuItem};
+use crate::ui::icons;
 use crate::ui::layout;
+use crate::ui::profile_form;
+use crate::ui::profile_menu;
+use crate::ui::settings;
 use crate::ui::shell::Shell;
+use crate::ui::sidebar::{self, Sidebar};
 use crate::ui::title_bar::{Action as BarAction, Tab};
 use crate::ui::Chosen;
 use compose::{compose, pane_area, PaneView};
@@ -66,6 +71,9 @@ struct App {
     renderer: Option<Renderer>,
     mux: Option<Mux>,
     sessions: HashMap<PaneId, Session>,
+    /// The profile each tab was opened with, by name, so a press on a tile shows the tab
+    /// that profile already has instead of opening another.
+    tab_profiles: HashMap<PaneId, String>,
     cell: CellSize,
     grid: (u16, u16),
     /// The window's scale factor: the config's font size is in logical points, and
@@ -80,6 +88,9 @@ struct App {
     selection: Option<Selection>,
     /// True while the primary button is down, so a move extends the selection.
     pointer_down: bool,
+    /// The right column: whether it is open and how wide it is. Its width is the grid's
+    /// to lose, so the app owns it rather than the shell.
+    sidebar: Sidebar,
     /// The machine's own numbers for the status bar, read at most once a second.
     sampler: Sampler,
     /// `user@host`, the name a tab carries when its pane has none.
@@ -117,6 +128,7 @@ impl App {
             eprintln!("config: {message}");
         }
         let disk_mounts = config.disk_mounts.clone();
+        let sidebar = Sidebar::with_mode(config.sidebar);
         let watch = config_path
             .as_ref()
             .map(|path| watch_files(config::watch_paths(path, &config), proxy.clone()));
@@ -129,6 +141,7 @@ impl App {
             renderer: None,
             mux: None,
             sessions: HashMap::new(),
+            tab_profiles: HashMap::new(),
             cell: CellSize {
                 width: 9,
                 height: 20,
@@ -139,6 +152,7 @@ impl App {
             pending: None,
             selection: None,
             pointer_down: false,
+            sidebar,
             sampler: {
                 let mut sampler = Sampler::new();
                 sampler.set_mounts(disk_mounts.clone());
@@ -172,6 +186,12 @@ impl App {
         layout::status_height(self.scale, self.config.status_bar)
     }
 
+    /// The sidebar's footprint in physical pixels: the rail, or the whole panel when it is
+    /// unfolded. The names that float out of the rail take no room of their own.
+    fn sidebar_px(&self) -> u32 {
+        layout::sidebar_width(self.scale, self.sidebar.width())
+    }
+
     /// The empty border the grid keeps from every edge of the window, in pixels.
     fn margin_px(&self) -> u32 {
         (f64::from(self.config.margin) * self.scale).round() as u32
@@ -184,8 +204,23 @@ impl App {
             (u32::from(self.cell.width), u32::from(self.cell.height)),
             self.bar_px(),
             self.status_px(),
+            self.sidebar_px(),
             self.margin_px(),
         )
+    }
+
+    /// Takes the grid the window has now. A sidebar that opened, closed or was dragged
+    /// moves the grid's right edge, and every pane follows it.
+    fn fit_grid(&mut self) {
+        let Some(size) = self.window.as_ref().map(|window| window.inner_size()) else {
+            return;
+        };
+        let grid = self.grid_for(size);
+        if grid == self.grid {
+            return;
+        }
+        self.grid = grid;
+        self.relayout();
     }
 
     /// The tabs as the bar shows them: a title, and whether it is the active one.
@@ -272,38 +307,57 @@ impl App {
     /// Adds a tab and starts its session.
     fn new_tab(&mut self) {
         let shell = self.shell.clone();
-        self.new_tab_with(&shell, &[]);
+        let _ = self.new_tab_with(&shell, &[]);
     }
 
-    /// Adds a tab and starts `program` in it, with `args`.
-    fn new_tab_with(&mut self, program: &str, args: &[String]) {
-        let Some(mux) = &mut self.mux else {
-            return;
-        };
+    /// Adds a tab and starts `program` in it, with `args`. Answers the tab's focus pane.
+    fn new_tab_with(&mut self, program: &str, args: &[String]) -> Option<PaneId> {
+        let rect = self.pane_area();
+        let mux = self.mux.as_mut()?;
         let pane = mux.next_pane();
         mux.new_tab(pane);
-        let rect = self.pane_area();
         if let Err(message) = self.start_session_with(pane, rect, program, args) {
             eprintln!("{message}");
         }
         self.relayout();
+        Some(pane)
     }
 
-    /// Adds a tab in the profile at `index` of the config's list: the name the menu
-    /// showed and the command behind it.
-    fn new_tab_with_profile(&mut self, index: usize) {
-        let Some((name, command)) = self.config.profiles.get(index).cloned() else {
+    /// A press on a profile's tile: shows the last tab that profile opened, or opens a
+    /// tab when it has none. A Shift press always opens another tab.
+    fn new_tab_with_profile(&mut self, index: usize, new_tab: bool) {
+        let Some(profile) = self.config.profiles.get(index).cloned() else {
             return;
         };
-        // The command is a program and its arguments, split on spaces: no shell parses
-        // it, so a profile cannot run something its author did not write.
-        let mut words = command.split_whitespace();
-        let Some(program) = words.next() else {
-            eprintln!("profile {name}: no command to start");
+        if !new_tab {
+            // Every pane of the tab is asked, because a split moves the tab's focus to
+            // a pane that was not there when the profile opened it.
+            let found = self.mux.as_ref().and_then(|mux| {
+                mux.tabs().iter().position(|tab| {
+                    tab.panes().iter().any(|pane| {
+                        self.tab_profiles
+                            .get(pane)
+                            .is_some_and(|name| *name == profile.name)
+                    })
+                })
+            });
+            if let Some(found) = found {
+                let changed = self.mux.as_mut().is_some_and(|mux| mux.select_tab(found));
+                if changed {
+                    self.relayout();
+                } else {
+                    self.redraw();
+                }
+                return;
+            }
+        }
+        let Some((program, args)) = profile.start(&self.config.profiles) else {
+            eprintln!("profile {}: nothing to start", profile.name);
             return;
         };
-        let args: Vec<String> = words.map(str::to_string).collect();
-        self.new_tab_with(program, &args);
+        if let Some(pane) = self.new_tab_with(&program, &args) {
+            self.tab_profiles.insert(pane, profile.name);
+        }
     }
 
     /// The cell under a point in physical pixels, or `None` when the point is not on
@@ -711,15 +765,23 @@ impl App {
         if event.state != ElementState::Pressed {
             return;
         }
-        // Escape closes the terminal's menu. With the menu shut it goes to the program,
-        // as every other key does.
+        // Escape closes the terminal's menu, or the settings panel. With both shut it goes
+        // to the program, as every other key does.
         if event.logical_key == WinitKey::Named(NamedKey::Escape)
-            && self.ui.as_ref().is_some_and(Shell::menu_open)
+            && self
+                .ui
+                .as_ref()
+                .is_some_and(|shell| shell.menu_open() || shell.settings_open())
         {
             if let Some(shell) = &mut self.ui {
                 shell.close_menu();
             }
             self.redraw();
+            return;
+        }
+        // A popup or a text field of the shell holds the keys: they are egui's, not the
+        // program's. Escape above still closes what the shell draws.
+        if self.ui.as_ref().is_some_and(Shell::typing) {
             return;
         }
         let ctrl = self.mods.control_key();
@@ -734,6 +796,13 @@ impl App {
                     "e" => return self.split(Axis::Vertical),
                     "v" => return self.paste(),
                     "c" => return self.copy_selection(),
+                    "b" => {
+                        let mode = self.sidebar.cycle();
+                        eprintln!("sidebar: {:?}", mode);
+                        self.fit_grid();
+                        self.redraw();
+                        return;
+                    }
                     _ => {}
                 },
                 WinitKey::Named(NamedKey::ArrowLeft) => return self.resize(-0.05),
@@ -803,6 +872,176 @@ impl App {
         match chosen {
             Chosen::Bar(action) => self.handle_bar(event_loop, action),
             Chosen::Terminal(item) => self.handle_menu(event_loop, item),
+            Chosen::Sidebar(event) => self.handle_sidebar(event),
+            Chosen::ProfileMenu(item) => self.handle_profile_menu(item),
+            Chosen::Profile(answer) => match answer {
+                profile_form::Answer::Save { editing, profile } => {
+                    self.save_profile(editing, profile)
+                }
+                profile_form::Answer::Cancel => {}
+            },
+            Chosen::Settings(change) => self.apply_setting(change),
+        }
+    }
+
+    /// Does what a press on the sidebar answered.
+    fn handle_sidebar(&mut self, event: sidebar::Event) {
+        match event {
+            sidebar::Event::Profile { index, new_tab } => self.new_tab_with_profile(index, new_tab),
+            sidebar::Event::NewProfile => {
+                if let Some(shell) = &mut self.ui {
+                    shell.open_new_profile();
+                }
+                self.redraw();
+            }
+            sidebar::Event::Settings => {
+                if let Some(shell) = &mut self.ui {
+                    shell.toggle_settings();
+                }
+                self.redraw();
+            }
+            sidebar::Event::ProfileMenu { index, at } => {
+                if let Some(shell) = &mut self.ui {
+                    shell.open_profile_menu(index, at);
+                }
+                self.redraw();
+            }
+        }
+    }
+
+    /// Does what a profile's own menu answered.
+    fn handle_profile_menu(&mut self, item: profile_menu::Item) {
+        match item {
+            profile_menu::Item::Edit(index) => {
+                let Some(profile) = self.config.profiles.get(index).cloned() else {
+                    return;
+                };
+                if let Some(shell) = &mut self.ui {
+                    shell.open_edit_profile(index, &profile);
+                }
+                self.redraw();
+            }
+            profile_menu::Item::Delete(index) => {
+                if index < self.config.profiles.len() {
+                    let name = self.config.profiles.remove(index).name;
+                    eprintln!("profiles: removed {name}");
+                    self.save_config();
+                }
+                self.redraw();
+            }
+        }
+    }
+
+    /// Writes the popup's profile into the config, at its place or at the end, and then
+    /// into the file.
+    fn save_profile(&mut self, editing: Option<usize>, profile: config::Profile) {
+        // The name is the profile's id, so it is unique: a hop names a profile by it.
+        let taken = self
+            .config
+            .profiles
+            .iter()
+            .enumerate()
+            .any(|(index, existing)| existing.name == profile.name && Some(index) != editing);
+        if taken {
+            eprintln!("profiles: {} already names a profile", profile.name);
+            return;
+        }
+        match editing {
+            Some(index) if index < self.config.profiles.len() => {
+                self.config.profiles[index] = profile;
+            }
+            Some(_) => return,
+            None => self.config.profiles.push(profile),
+        }
+        self.save_config();
+        self.redraw();
+    }
+
+    /// Puts one setting from the panel into the config, does what it touches, and writes
+    /// the file.
+    fn apply_setting(&mut self, change: settings::Change) {
+        match change {
+            settings::Change::Theme(name) => {
+                let dir = self
+                    .config_path
+                    .as_ref()
+                    .and_then(|path| path.parent())
+                    .map(|dir| dir.to_path_buf())
+                    .unwrap_or_else(|| PathBuf::from("."));
+                match crate::theme::Theme::load(&name, &dir) {
+                    Ok(theme) => {
+                        self.config.theme_name = name;
+                        self.config.theme = theme;
+                        if let Some(renderer) = self.renderer.as_mut() {
+                            renderer.set_background(self.config.theme.terminal.background);
+                        }
+                        for session in self.sessions.values_mut() {
+                            session.set_theme(&self.config.theme);
+                        }
+                    }
+                    Err(message) => {
+                        eprintln!("settings: {message}");
+                        return;
+                    }
+                }
+            }
+            settings::Change::FontFamily(family) => {
+                let old = self.config.font_family.clone();
+                self.config.font_family = family;
+                // A family that does not build leaves the file and the window on the old
+                // one, exactly as a size that does not build does.
+                if !self.apply_font() {
+                    self.config.font_family = old;
+                }
+            }
+            settings::Change::FontSize(size) => {
+                let old = self.config.font_size;
+                self.config.font_size = size;
+                // A font that does not build leaves the file and the window on the old one.
+                if !self.apply_font() {
+                    self.config.font_size = old;
+                }
+            }
+            settings::Change::FontWeight(weight) => {
+                let old = self.config.font_weight;
+                self.config.font_weight = weight;
+                // A weight that does not build leaves the file and the window on the old
+                // one, as a family and a size do.
+                if !self.apply_font() {
+                    self.config.font_weight = old;
+                }
+            }
+            settings::Change::BoldWeight(weight) => {
+                let old = self.config.font_bold_weight;
+                self.config.font_bold_weight = weight;
+                if !self.apply_font() {
+                    self.config.font_bold_weight = old;
+                }
+            }
+            settings::Change::Scrollback(lines) => self.config.scrollback = lines,
+            settings::Change::Sidebar(mode) => {
+                self.config.sidebar = mode;
+                self.sidebar.set_mode(mode);
+            }
+            settings::Change::TabBar(on) => self.config.tab_bar = on,
+            settings::Change::StatusBar(on) => self.config.status_bar = on,
+            settings::Change::Status(status) => self.config.status = status,
+            settings::Change::StatusStyle(style) => self.config.status_style = style,
+        }
+        self.save_config();
+        self.fit_grid();
+        self.relayout();
+        self.redraw();
+    }
+
+    /// Writes the config over its file. A file that cannot be written says so and the
+    /// window keeps the change it already has.
+    fn save_config(&self) {
+        let Some(path) = &self.config_path else {
+            return;
+        };
+        if let Err(message) = self.config.save(path) {
+            eprintln!("config: {message}");
         }
     }
 
@@ -814,7 +1053,7 @@ impl App {
             MenuItem::CopyPath => self.copy_path(),
             MenuItem::Export => self.export(),
             MenuItem::NewTerminal => self.new_tab(),
-            MenuItem::NewProfile(index) => self.new_tab_with_profile(index),
+            MenuItem::NewProfile(index) => self.new_tab_with_profile(index, true),
             MenuItem::Close => self.close_pane(event_loop),
         }
     }
@@ -934,6 +1173,20 @@ impl App {
     /// A press or a release on the grid: a left press starts a selection, its release
     /// ends the drag, and a right press opens the terminal's menu there.
     fn on_mouse(&mut self, state: ElementState, button: MouseButton) {
+        // A press on the settings panel is the panel's, not the grid's: the panel is drawn
+        // over the grid's right side, and egui does not use a press that lands on none of
+        // its widgets.
+        let at = egui::pos2(
+            (self.pointer.0 / self.scale) as f32,
+            (self.pointer.1 / self.scale) as f32,
+        );
+        if self
+            .ui
+            .as_ref()
+            .is_some_and(|shell| shell.settings_covers(at))
+        {
+            return;
+        }
         match (state, button) {
             (ElementState::Pressed, MouseButton::Left) => {
                 self.pointer_down = true;
@@ -1018,6 +1271,21 @@ impl App {
                 .is_some_and(|selection| selection.anchor != selection.head),
             profiles: &self.config.profiles,
         };
+        // The tabs are read before the sidebar, because an unfolded panel moves the grid
+        // in the frame it is switched to.
+        let tabs = self.tabs();
+        // The rail's tiles: one per profile the config names. This machine is the tab
+        // bar's own "+", so it keeps no tile of its own.
+        let rows: Vec<sidebar::Row<'_>> = self
+            .config
+            .profiles
+            .iter()
+            .map(|profile| sidebar::Row {
+                name: &profile.name,
+                icon: icons::Icon::named(&profile.icon).unwrap_or(icons::Icon::FALLBACK),
+                colour: profile.colour.unwrap_or(self.config.theme.ui.surface_2),
+            })
+            .collect();
         if let (Some(shell), Some(window)) = (shell.as_mut(), self.window.as_ref()) {
             let stats = self.sampler.stats().clone();
             let progress = self
@@ -1028,16 +1296,18 @@ impl App {
                 .unwrap_or(Progress::None);
             if let Some(chosen) = shell.run(
                 window,
-                &self.config.theme,
-                &self.tabs(),
+                &self.config,
+                &tabs,
                 &stats,
                 progress,
-                &self.config.status,
                 &menu,
+                &mut self.sidebar,
+                &rows,
             ) {
                 self.pending = Some(chosen);
             }
         }
+        self.fit_grid();
         let mut screen = self.compose();
         self.paint_selection(&mut screen);
         let bar = self.bar_px();

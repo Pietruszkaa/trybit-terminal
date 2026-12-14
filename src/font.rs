@@ -119,6 +119,20 @@ pub fn bundled_face(db: &fontdb::Database) -> Option<fontdb::ID> {
         .map(|face| face.id)
 }
 
+/// Every family the machine has, sorted, for the settings panel's font chooser. The
+/// bundled face is in the database too, so it is always offered.
+pub fn families() -> Vec<String> {
+    let db = database();
+    let mut names: Vec<String> = db
+        .faces()
+        .flat_map(|face| face.families.iter())
+        .map(|(name, _)| name.clone())
+        .collect();
+    names.sort_by_key(|name| name.to_lowercase());
+    names.dedup();
+    names
+}
+
 /// A font database with the system's faces and the bundled one. Every part of the window
 /// asks this, so the grid and the shell cannot end up with two different faces.
 pub fn database() -> fontdb::Database {

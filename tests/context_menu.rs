@@ -2,6 +2,7 @@
 //! frame. No window is needed: an egui context runs one frame of the menu.
 
 use egui::{pos2, vec2, Context, FontId, RawInput, Rect};
+use trybit_terminal::config::Profile;
 use trybit_terminal::theme::Theme;
 use trybit_terminal::ui::context_menu::{self, Menu};
 use trybit_terminal::ui::strings;
@@ -12,7 +13,7 @@ fn context() -> Context {
 
 /// Runs one frame of the menu at the left of an 800 by 600 screen and answers what it
 /// drew.
-fn draw(ctx: &Context, profiles: &[(String, String)]) -> Rect {
+fn draw(ctx: &Context, profiles: &[Profile]) -> Rect {
     let mut state = context_menu::State::default();
     state.open(pos2(10.0, 10.0));
     let input = RawInput {

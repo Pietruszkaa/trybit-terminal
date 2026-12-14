@@ -1,0 +1,46 @@
+# Tokens for the TryBit light look. The same tokens as the dark file, turned for a
+# bright desk: a neutral paper ramp, and a terminal palette that keeps dark text legible
+# on white.
+
+name = "TryBit light"
+
+[ui]
+bg = "#F6F7F9"
+surface = "#FFFFFF"
+surface_2 = "#ECF0F5"
+text = "#1B1F26"
+text_muted = "#5F6875"
+border = "#C3CBD6"
+accent = "#2F6FEB"
+accent_contrast = "#FFFFFF"
+danger = "#C0392B"
+success = "#1F8A4C"
+warning = "#A86A12"
+chev = "#1B1F26"
+led1 = "#C0392B"
+led2 = "#1F8A4C"
+led3 = "#2F6FEB"
+
+[terminal]
+foreground = "#24292F"
+background = "#FFFFFF"
+cursor = "#1F8A4C"
+selection = "#B9CDEA"
+
+[ansi]
+black = "#24292F"
+red = "#C0392B"
+green = "#1F8A4C"
+yellow = "#A86A12"
+blue = "#2F6FEB"
+magenta = "#8E44AD"
+cyan = "#0E7C86"
+white = "#8A94A3"
+bright_black = "#5F6875"
+bright_red = "#E74C3C"
+bright_green = "#27AE60"
+bright_yellow = "#D68910"
+bright_blue = "#3B82F6"
+bright_magenta = "#A855F7"
+bright_cyan = "#0F9488"
+bright_white = "#1B1F26"

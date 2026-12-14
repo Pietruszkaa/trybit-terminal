@@ -2,8 +2,10 @@
 # exactly; change a value and it changes the next frame.
 #
 # The look is one line. Swap the theme and the whole window follows, without a restart:
-#   theme = "classic-dark"
-theme = "trybit-dark"
+#   theme = "light-blue"
+# One dark look and one light look, each with an optional leading colour: dark,
+# dark-red, dark-green, dark-blue, light, light-red, light-green, light-blue.
+theme = "dark"
 
 # The font the grid is drawn with, and its size in pixels. A name the system does not
 # have falls back to the bundled face, then to its monospace face.
@@ -26,17 +28,41 @@ export_dir = ""
 # Lines kept above the screen.
 scrollback = 3500
 
-# Commands a terminal can be started with, by name. A right press on the terminal offers
-# them under "New terminal with profile". Uncomment to add one:
+# Commands a terminal can be started with, by name. Each one is a tile in the sidebar,
+# and a right press on the terminal offers it under "New terminal with profile". A name
+# alone is enough; a table also says how its tile looks. `icon` is a Lucide name, and
+# `colour` is the tile's background, as #rrggbb.
 # [profiles]
 # work = "fish -l"
 # server = "ssh example.org"
+# [profiles.build]
+# command = "cargo watch"
+# icon = "git-branch"
+# colour = "#2f6f4f"
+#
+# An SSH profile starts the system ssh, so its keys and ~/.ssh/config are used:
+# [profiles.box]
+# icon = "server"
+# [profiles.box.ssh]
+# host = "box.example.org"
+# user = "lester"
+# port = 22
+# hops = ["gate"]
+# key = "~/.ssh/id_ed25519"
+#
+# A hop may name another SSH profile instead of a host: hops = ["gate"] above goes
+# through the profile called `gate`, with its own user and host. Profile names are
+# unique, so they work as ids.
 
 [ui]
 # The tab bar. false gives the panes the whole window.
 tab_bar = true
 # The status bar at the bottom. false takes the band away, and every switch below with it.
 status_bar = true
+# The right sidebar: "folded" is the slim rail, where the names slide out on hover;
+# "dynamic" slides the whole panel out on hover; "unfolded" keeps it out, and the grid
+# gives it its width. Ctrl+Shift+B walks the three.
+sidebar = "folded"
 
 # What the status bar shows: the machine's processor, memory, disks and network, and the
 # progress a program reports with `OSC 9;4`. Each one is a switch of its own.
@@ -46,6 +72,8 @@ memory = true
 disk = true
 network = true
 progress = true
+# How each share is drawn: "percent" is the number, "bars" a small bar that fills.
+style = "percent"
 # The disks the band measures, one row each. A second path on the same filesystem shows
 # the same number, because it is the same filesystem: name only the ones you watch.
 disk_mounts = ["/"]

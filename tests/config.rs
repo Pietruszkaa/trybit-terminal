@@ -31,7 +31,7 @@ fn a_font_that_did_not_build_is_not_recorded() {
     // The window keeps the font it has when a new one does not build, so the config keeps
     // it too; the rest of the new file still applies.
     let old = parse("font_family = \"Adwaita Mono\"\nfont_size = 15.0\n").expect("the old file");
-    let new = parse("font_family = \"No Such Face\"\nfont_size = 20.0\ntheme = \"classic-dark\"\n")
+    let new = parse("font_family = \"No Such Face\"\nfont_size = 20.0\ntheme = \"light\"\n")
         .expect("the new file");
     let kept = new.clone().keep_font_of(&old);
     assert_eq!(
@@ -103,15 +103,29 @@ fn the_disks_are_the_ones_the_file_names() {
 fn a_partial_file_keeps_the_defaults_for_the_rest() {
     let config = parse("font_size = 13.0\n").expect("a partial file is valid");
     assert_eq!(config.font_size, 13.0);
-    assert_eq!(config.theme_name, "trybit-dark");
+    assert_eq!(config.theme_name, "dark");
     assert!(config.tab_bar);
     assert_eq!(config.scrollback, 3500);
 }
 
 #[test]
-fn a_file_can_choose_the_second_builtin_theme() {
-    let config = parse("theme = \"classic-dark\"\n").expect("a built-in name works");
-    assert_eq!(config.theme.name, "Classic dark");
+fn a_file_can_choose_a_theme_by_its_lead() {
+    let config = parse("theme = \"light-blue\"\n").expect("a theme name works");
+    assert_eq!(config.theme.name, "Light, blue lead");
+    assert_eq!(
+        config.theme.ui.chev, config.theme.ui.accent,
+        "the lead is the chevron's colour"
+    );
+}
+
+#[test]
+fn an_old_theme_name_is_read_as_the_look_it_was() {
+    let config = parse("theme = \"trybit-dark\"\n").expect("an old name keeps the window");
+    assert_eq!(config.theme_name, "dark");
+    let config = parse("theme = \"classic-dark\"\n").expect("an old name keeps the window");
+    assert_eq!(config.theme_name, "dark");
+    let config = parse("theme = \"trybit-light\"\n").expect("an old name keeps the window");
+    assert_eq!(config.theme_name, "light");
 }
 
 #[test]
@@ -138,7 +152,7 @@ fn a_value_out_of_range_is_refused() {
 fn an_unknown_theme_lists_the_names_it_knows() {
     let err = parse("theme = \"nope\"\n").unwrap_err();
     assert!(
-        err.contains("trybit-dark") && err.contains("classic-dark"),
+        err.contains("dark-red") && err.contains("light-blue"),
         "{err}"
     );
 }
@@ -146,7 +160,7 @@ fn an_unknown_theme_lists_the_names_it_knows() {
 #[test]
 fn a_theme_file_beside_the_config_is_loaded() {
     let dir = temp_dir("theme-file");
-    std::fs::write(dir.join("mine.toml"), trybit_terminal::theme::BUILTINS[0].1).expect("write");
+    std::fs::write(dir.join("mine.toml"), trybit_terminal::theme::DARK_LOOK).expect("write");
     let config = Config::parse("theme = \"mine.toml\"\n", &dir).expect("a theme path loads");
     assert_eq!(config.theme.name, "TryBit dark");
     std::fs::remove_dir_all(&dir).ok();
@@ -172,7 +186,7 @@ fn the_first_run_writes_the_default_file() {
     let dir = temp_dir("first-run");
     let path = dir.join("nested/config.toml");
     let (config, message) = Config::load_or_first_run(&path);
-    assert_eq!(config.theme_name, "trybit-dark");
+    assert_eq!(config.theme_name, "dark");
     let message = message.expect("the first run says what it did");
     assert!(message.contains("wrote"), "{message}");
     assert_eq!(
@@ -192,7 +206,7 @@ fn a_broken_file_keeps_the_defaults_and_says_why() {
     let path = dir.join("config.toml");
     std::fs::write(&path, "theme = \n").expect("write");
     let (config, message) = Config::load_or_first_run(&path);
-    assert_eq!(config.theme_name, "trybit-dark", "the defaults stay");
+    assert_eq!(config.theme_name, "dark", "the defaults stay");
     let message = message.expect("the failure is reported");
     assert!(message.contains("config.toml"), "{message}");
     std::fs::remove_dir_all(&dir).ok();
@@ -207,7 +221,7 @@ fn the_watch_list_holds_the_config_and_a_theme_file() {
         trybit_terminal::config::watch_paths(&path, &builtin),
         vec![path.clone()]
     );
-    std::fs::write(dir.join("mine.toml"), trybit_terminal::theme::BUILTINS[0].1).expect("write");
+    std::fs::write(dir.join("mine.toml"), trybit_terminal::theme::DARK_LOOK).expect("write");
     let custom = Config::parse("theme = \"mine.toml\"\n", &dir).expect("theme");
     let paths = trybit_terminal::config::watch_paths(&path, &custom);
     assert_eq!(paths.len(), 2);
@@ -222,12 +236,12 @@ fn a_theme_path_change_starts_a_new_watch() {
     use std::sync::mpsc;
     use std::time::Duration;
     use trybit_terminal::config::{self, Config};
-    use trybit_terminal::theme::BUILTINS;
+    use trybit_terminal::theme::DARK_LOOK;
 
     let dir = std::env::temp_dir().join(format!("trybit-follow-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("temp dir");
     let path = dir.join("config.toml");
-    std::fs::write(&path, "theme = \"trybit-dark\"\n").expect("write config");
+    std::fs::write(&path, "theme = \"dark\"\n").expect("write config");
 
     let builtin = Config::load(&path).expect("config with a built-in theme");
     let first = config::watch_paths(&path, &builtin);
@@ -239,7 +253,7 @@ fn a_theme_path_change_starts_a_new_watch() {
     });
 
     // The user now points the config at a theme file of their own.
-    std::fs::write(dir.join("mine.toml"), BUILTINS[0].1).expect("theme file");
+    std::fs::write(dir.join("mine.toml"), DARK_LOOK).expect("theme file");
     std::fs::write(&path, "theme = \"mine.toml\"\n").expect("write config");
     let custom = Config::load(&path).expect("config with a theme file");
     let second = config::watch_paths(&path, &custom);
@@ -266,18 +280,117 @@ fn a_theme_path_change_starts_a_new_watch() {
 fn the_profiles_are_the_ones_the_file_names() {
     let config = parse("[profiles]\nwork = \"fish -l\"\nserver = \"ssh example.org\"\n")
         .expect("a file with two profiles");
+    let names: Vec<&str> = config.profiles.iter().map(|p| p.name.as_str()).collect();
+    assert_eq!(names, ["server", "work"], "in name order");
     assert_eq!(
-        config.profiles,
-        vec![
-            ("server".to_string(), "ssh example.org".to_string()),
-            ("work".to_string(), "fish -l".to_string()),
-        ],
-        "each profile is its name and the command it starts, in name order"
+        config.profiles[0].command, "ssh example.org",
+        "each profile is the command it starts"
     );
+    assert_eq!(config.profiles[0].colour, None);
+    assert_eq!(config.profiles[0].icon, "", "the rail's fallback icon");
+}
+
+#[test]
+fn a_profile_can_name_its_icon_and_its_colour() {
+    let config = parse(
+        "[profiles.build]\ncommand = \"cargo watch\"\nicon = \"git-branch\"\ncolour = \"#2f6f4f\"\n",
+    )
+    .expect("a profile with its own tile");
+    let profile = &config.profiles[0];
+    assert_eq!(profile.command, "cargo watch");
+    assert_eq!(profile.icon, "git-branch");
+    assert_eq!(profile.colour.unwrap().to_hex(), "#2f6f4f");
+    let err = parse("[profiles.bad]\ncommand = \"sh\"\ncolour = \"green\"\n")
+        .expect_err("a colour is hex");
+    assert!(err.contains("profiles.bad.colour"), "{err}");
+}
+
+#[test]
+fn the_sidebar_mode_is_the_one_the_file_names() {
+    use trybit_terminal::config::SidebarMode;
+    assert_eq!(Config::default().sidebar, SidebarMode::Folded);
+    for (name, mode) in [
+        ("folded", SidebarMode::Folded),
+        ("dynamic", SidebarMode::Dynamic),
+        ("unfolded", SidebarMode::Unfolded),
+    ] {
+        let config = parse(&format!("[ui]\nsidebar = \"{name}\"\n")).expect(name);
+        assert_eq!(config.sidebar, mode);
+    }
+    let err = parse("[ui]\nsidebar = \"floating\"\n").expect_err("three modes are known");
+    assert!(err.contains("ui.sidebar"), "{err}");
+}
+
+#[test]
+fn an_ssh_profile_round_trips_and_starts_the_system_ssh() {
+    let text = "[profiles.box]\nicon = \"server\"\n\n[profiles.box.ssh]\nhost = \"box.example.org\"\nuser = \"lester\"\nport = 2222\nhops = [\"gate\"]\n";
+    let config = parse(text).expect("an SSH profile");
+    let profile = &config.profiles[0];
+    assert_eq!(profile.name, "box");
+    assert!(profile.command.is_empty());
+    let ssh = profile.ssh.as_ref().expect("a host");
+    assert_eq!(ssh.host, "box.example.org");
+    assert_eq!(ssh.port, 2222);
+    let (program, args) = profile.start(&config.profiles).expect("something to start");
+    assert_eq!(program, "ssh");
+    assert_eq!(args, ["-p", "2222", "-J", "gate", "lester@box.example.org"]);
+    let back = parse(&config.to_toml()).expect("the written file");
+    assert_eq!(back.profiles, config.profiles);
+}
+
+#[test]
+fn a_hop_may_name_another_ssh_profile() {
+    let text = "[profiles.gate]\n\n[profiles.gate.ssh]\nhost = \"gate.example.org\"\nuser = \"me\"\n\n[profiles.box]\n\n[profiles.box.ssh]\nhost = \"box.example.org\"\nport = 22\nhops = [\"gate\"]\nkey = \"~/.ssh/id_ed25519\"\n";
+    let config = parse(text).expect("two SSH profiles");
+    let boxed = config
+        .profiles
+        .iter()
+        .find(|profile| profile.name == "box")
+        .expect("the box profile");
+    assert_eq!(
+        boxed.ssh.as_ref().and_then(|ssh| ssh.key.as_deref()),
+        Some("~/.ssh/id_ed25519"),
+        "the identity file is the profile's own"
+    );
+    let (program, args) = boxed.start(&config.profiles).expect("something to start");
+    assert_eq!(program, "ssh");
+    assert_eq!(
+        &args[args.len() - 3..],
+        ["-J", "me@gate.example.org", "box.example.org"],
+        "a hop that names a profile is written as that profile's own target"
+    );
+    let back = parse(&config.to_toml()).expect("the written file");
+    assert_eq!(back.profiles, config.profiles, "the key round trips");
 }
 
 #[test]
 fn a_profile_with_no_command_is_refused() {
     let err = parse("[profiles]\nempty = \"   \"\n").expect_err("a profile must name a command");
     assert!(err.contains("profiles"), "{err}");
+}
+
+#[test]
+fn a_config_written_by_the_panel_reads_back_as_itself() {
+    let mut config = parse(DEFAULT_TOML).expect("the committed default file");
+    config.profiles.push(trybit_terminal::config::Profile {
+        name: "work box".to_string(),
+        command: "ssh example.org".to_string(),
+        ssh: None,
+        icon: "server".to_string(),
+        colour: Some(trybit_terminal::colour::Colour {
+            r: 47,
+            g: 111,
+            b: 79,
+        }),
+    });
+    config.sidebar = trybit_terminal::config::SidebarMode::Dynamic;
+    config.margin = 6;
+    let back = parse(&config.to_toml()).expect("the file the panel wrote must parse");
+    assert_eq!(
+        back.profiles, config.profiles,
+        "a profile with a space in its name keeps its tile"
+    );
+    assert_eq!(back.sidebar, trybit_terminal::config::SidebarMode::Dynamic);
+    assert_eq!(back.margin, 6);
+    assert_eq!(back.theme_name, config.theme_name);
 }

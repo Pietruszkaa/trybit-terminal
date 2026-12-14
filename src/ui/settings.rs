@@ -1,0 +1,601 @@
+//! The settings panel: every choice the config file holds, in groups, with the groups on
+//! the left.
+//!
+//! The panel is the full height of the space between the tab bar and the bottom of the
+//! window, and it slides in from beyond the window's right edge, over the sidebar. It
+//! changes nothing itself. It draws the config as it is and answers one [`Change`]; the
+//! app puts the change into its config, redraws what the change touches, and writes the
+//! file. So the panel, the window and the file always say the same thing.
+//!
+//! The elements are deliberately large: a setting is a row with a name and a control,
+//! not a compact table. A free value, such as the export directory, is not here: it is a
+//! line in the file.
+
+use egui::{Align, Color32, Layout, Pos2, Rect, RichText, Stroke, Vec2};
+
+use crate::config::{Config, SidebarMode, Status, StatusStyle, FONT_SIZE, FONT_WEIGHT, SCROLLBACK};
+use crate::theme::Theme;
+
+use super::strings;
+use super::title_bar;
+
+/// How wide the panel is, in logical points. Wide enough for the longest theme label
+/// and the longest family name, so nothing is pushed over the panel's own edge.
+const WIDTH: f32 = 740.0;
+/// The left column of groups.
+const CATEGORY: f32 = 180.0;
+/// The gap the panel keeps from its edges.
+const PAD: f32 = 20.0;
+/// One row's height, and the gap under it.
+const ROW: f32 = 28.0;
+const ROW_GAP: f32 = 12.0;
+/// The width a row's name keeps.
+const NAME: f32 = 170.0;
+/// The width a row's control keeps.
+const CONTROL: f32 = 300.0;
+
+/// One setting the panel changed.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Change {
+    /// The name of another theme.
+    Theme(String),
+    /// The family of the grid's face, as an installed font names it.
+    FontFamily(String),
+    FontSize(f32),
+    FontWeight(u16),
+    BoldWeight(u16),
+    Scrollback(usize),
+    Sidebar(SidebarMode),
+    TabBar(bool),
+    StatusBar(bool),
+    /// The five switches of the status bar, as they now stand.
+    Status(Status),
+    /// Whether the band draws a percentage or a bar for each share.
+    StatusStyle(StatusStyle),
+}
+
+/// The groups the panel shows on its left.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+enum Page {
+    #[default]
+    Look,
+    Terminal,
+    Interface,
+    Status,
+}
+
+impl Page {
+    const ALL: [Page; 4] = [Page::Look, Page::Terminal, Page::Interface, Page::Status];
+
+    fn label(self) -> &'static str {
+        match self {
+            Page::Look => strings::SETTINGS_APPEARANCE,
+            Page::Terminal => strings::SETTINGS_TERMINAL,
+            Page::Interface => strings::SETTINGS_WINDOW,
+            Page::Status => strings::SETTINGS_STATUS_SECTION,
+        }
+    }
+}
+
+/// Whether the panel is out, how far it has slid, and which group is open.
+pub struct State {
+    open: bool,
+    /// 0 is beyond the window's right edge, 1 is its place inside the window.
+    slide: f32,
+    page: Page,
+}
+
+impl Default for State {
+    fn default() -> Self {
+        Self {
+            open: false,
+            slide: 0.0,
+            page: Page::default(),
+        }
+    }
+}
+
+impl State {
+    pub fn is_open(&self) -> bool {
+        self.open
+    }
+
+    pub fn open(&mut self) {
+        self.open = true;
+    }
+
+    pub fn toggle(&mut self) {
+        self.open = !self.open;
+    }
+
+    pub fn close(&mut self) {
+        self.open = false;
+    }
+
+    /// True while the panel's surface is over `at`, in logical points: a press there belongs
+    /// to the panel, not to the grid it is drawn across. The panel hugs the window's right
+    /// edge, and the slide lets a press through only once it is out of the window.
+    pub fn covers(&self, at: Pos2, screen: Rect) -> bool {
+        self.slide > 0.001 && at.x >= screen.right() - self.slide * WIDTH
+    }
+
+    /// Draws the panel while it is out and answers the one setting it changed, if any.
+    /// `families` is every font family the machine has, for the font chooser.
+    pub fn show(
+        &mut self,
+        ctx: &egui::Context,
+        theme: &Theme,
+        config: &Config,
+        families: &[String],
+    ) -> Option<Change> {
+        let screen = ctx.screen_rect();
+        // The band starts under the tab bar and ends at the window's floor: the sidebar's
+        // own edge, which the status bar no longer crosses.
+        let top = screen.top()
+            + if config.tab_bar {
+                title_bar::HEIGHT
+            } else {
+                0.0
+            };
+        let size = Vec2::new(WIDTH, (screen.bottom() - top).max(1.0));
+        // A press anywhere else in the window puts the panel away, as Escape does. A
+        // press on the settings tile is not here: the sidebar read it first, and it
+        // already turned the panel off.
+        if self.open {
+            let here =
+                Rect::from_min_size(Pos2::new(screen.right() - self.slide * WIDTH, top), size);
+            let pressed = ctx.input(|input| input.pointer.any_pressed());
+            let away = ctx
+                .input(|input| input.pointer.interact_pos())
+                .is_some_and(|pos| !here.contains(pos));
+            if pressed && away {
+                self.open = false;
+            }
+        }
+        let target = if self.open { 1.0 } else { 0.0 };
+        let dt = ctx.input(|input| input.stable_dt).clamp(0.0, 0.05);
+        let rate = 1.0 - (-dt * 16.0).exp();
+        self.slide += (target - self.slide) * rate;
+        if (self.slide - target).abs() < 0.004 {
+            self.slide = target;
+        } else {
+            ctx.request_repaint();
+        }
+        if self.slide <= 0.001 {
+            return None;
+        }
+
+        let rect = Rect::from_min_size(Pos2::new(screen.right() - self.slide * WIDTH, top), size);
+
+        let mut change = None;
+        let mut close = false;
+        let mut page = self.page;
+        let mut pick = None;
+        let names = Theme::names();
+
+        egui::Area::new(egui::Id::new("settings-panel"))
+            .order(egui::Order::Foreground)
+            // The panel must be free to sit beyond the window's edge while it slides,
+            // or egui pulls the area back inside and the contents leave the background.
+            .constrain_to(Rect::EVERYTHING)
+            .fixed_pos(rect.min)
+            .show(ctx, |ui| {
+                ui.set_min_size(size);
+                ui.set_max_size(size);
+                // One origin for the background and the contents: the area's own. A rect
+                // taken from the screen can sit a frame behind it while the panel moves.
+                let panel = Rect::from_min_size(ui.min_rect().min, size);
+                let painter = ui.painter();
+                // The panel covers the window's own edge, so it fills its whole rect
+                // and marks the edge it slid in from.
+                painter.rect_filled(panel, egui::CornerRadius::ZERO, colour(theme.ui.surface));
+                painter.vline(
+                    panel.left() + 0.5,
+                    panel.y_range(),
+                    Stroke::new(1.0_f32, colour(theme.ui.border)),
+                );
+                painter.hline(
+                    panel.x_range(),
+                    panel.top() + title_bar::HEIGHT - 0.5,
+                    Stroke::new(1.0_f32, colour(theme.ui.border)),
+                );
+
+                // The header: the panel's own name and the way out.
+                ui.allocate_ui_with_layout(
+                    Vec2::new(WIDTH, title_bar::HEIGHT),
+                    Layout::left_to_right(Align::Center),
+                    |ui| {
+                        ui.add_space(PAD);
+                        ui.label(
+                            RichText::new(strings::SETTINGS_TITLE)
+                                .size(19.0)
+                                .strong()
+                                .color(colour(theme.ui.text)),
+                        );
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            ui.add_space(PAD);
+                            if ui
+                                .add(
+                                    egui::Button::new(
+                                        RichText::new(strings::SETTINGS_CLOSE)
+                                            .size(14.0)
+                                            .color(colour(theme.ui.text_muted)),
+                                    )
+                                    .fill(Color32::TRANSPARENT)
+                                    .stroke(Stroke::NONE),
+                                )
+                                .clicked()
+                            {
+                                close = true;
+                            }
+                        });
+                    },
+                );
+
+                // The body: the groups on the left, the chosen group on the right.
+                let body = Vec2::new(WIDTH, size.y - title_bar::HEIGHT);
+                ui.allocate_ui_with_layout(body, Layout::left_to_right(Align::Min), |ui| {
+                    ui.allocate_ui_with_layout(
+                        Vec2::new(CATEGORY, body.y),
+                        Layout::top_down(Align::Min),
+                        |ui| {
+                            ui.add_space(14.0);
+                            ui.spacing_mut().item_spacing = Vec2::new(0.0, 6.0);
+                            for each in Page::ALL {
+                                if group(ui, theme, each == page, each.label()) {
+                                    pick = Some(each);
+                                }
+                            }
+                        },
+                    );
+                    ui.painter().vline(
+                        panel.left() + CATEGORY,
+                        panel.y_range(),
+                        Stroke::new(1.0_f32, colour(theme.ui.border)),
+                    );
+                    ui.allocate_ui_with_layout(
+                        Vec2::new(WIDTH - CATEGORY, body.y),
+                        Layout::top_down(Align::Min),
+                        |ui| {
+                            egui::ScrollArea::vertical()
+                                .max_height(body.y)
+                                .show(ui, |ui| {
+                                    ui.add_space(16.0);
+                                    egui::Frame::NONE
+                                        .inner_margin(egui::Margin {
+                                            left: 22,
+                                            right: 22,
+                                            top: 0,
+                                            bottom: 16,
+                                        })
+                                        .show(ui, |ui| {
+                                            ui.set_width(WIDTH - CATEGORY - 44.0);
+                                            ui.spacing_mut().item_spacing = Vec2::new(8.0, 0.0);
+                                            match page {
+                                                Page::Look => look(
+                                                    ui,
+                                                    theme,
+                                                    config,
+                                                    families,
+                                                    &names,
+                                                    &mut change,
+                                                ),
+                                                Page::Terminal => {
+                                                    terminal(ui, theme, config, &mut change)
+                                                }
+                                                Page::Interface => {
+                                                    interface(ui, theme, config, &mut change)
+                                                }
+                                                Page::Status => {
+                                                    status(ui, theme, config, &mut change)
+                                                }
+                                            }
+                                        });
+                                });
+                        },
+                    );
+                });
+            });
+
+        if let Some(next) = pick {
+            page = next;
+        }
+        self.page = page;
+        if close {
+            self.open = false;
+        }
+        change
+    }
+}
+
+/// One group's name in the left column. A press chooses it.
+fn group(ui: &mut egui::Ui, theme: &Theme, selected: bool, label: &str) -> bool {
+    let fill = if selected {
+        colour(theme.ui.surface_2)
+    } else {
+        Color32::TRANSPARENT
+    };
+    let text = if selected {
+        colour(theme.ui.text)
+    } else {
+        colour(theme.ui.text_muted)
+    };
+    ui.horizontal(|ui| {
+        ui.add_space(10.0);
+        let width = CATEGORY - 20.0;
+        let response = ui.add_sized(
+            Vec2::new(width, 38.0),
+            egui::Button::new(RichText::new(label).size(15.0).color(text))
+                .fill(fill)
+                .stroke(Stroke::NONE),
+        );
+        if response.hovered() {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+        }
+        response.clicked()
+    })
+    .inner
+}
+
+/// The header of a group: its name, then a line under it.
+fn heading(ui: &mut egui::Ui, theme: &Theme, title: &str) {
+    ui.label(
+        RichText::new(title)
+            .size(17.0)
+            .strong()
+            .color(colour(theme.ui.text)),
+    );
+    ui.add_space(6.0);
+    let (line, _) =
+        ui.allocate_exact_size(Vec2::new(ui.available_width(), 1.0), egui::Sense::hover());
+    ui.painter().hline(
+        line.x_range(),
+        line.top() + 0.5,
+        Stroke::new(1.0_f32, colour(theme.ui.border)),
+    );
+    ui.add_space(12.0);
+}
+
+/// One row: a name on the left, its control on the right.
+fn row(ui: &mut egui::Ui, theme: &Theme, label: &str, add: impl FnOnce(&mut egui::Ui)) {
+    ui.horizontal(|ui| {
+        ui.add_sized(
+            Vec2::new(NAME, ROW),
+            egui::Label::new(
+                RichText::new(label)
+                    .size(14.0)
+                    .color(colour(theme.ui.text_muted)),
+            ),
+        );
+        add(ui);
+    });
+    ui.add_space(ROW_GAP);
+}
+
+/// A value between two buttons. Answers which button was pressed.
+fn stepped(ui: &mut egui::Ui, theme: &Theme, value: &str) -> (bool, bool) {
+    let mut back = false;
+    let mut forward = false;
+    ui.horizontal(|ui| {
+        back = ui
+            .add_sized(
+                Vec2::new(30.0, 28.0),
+                egui::Button::new(
+                    RichText::new(strings::SETTINGS_BACK).color(colour(theme.ui.text)),
+                ),
+            )
+            .clicked();
+        ui.allocate_ui_with_layout(
+            Vec2::new(74.0, 28.0),
+            Layout::centered_and_justified(egui::Direction::LeftToRight),
+            |ui| {
+                ui.label(RichText::new(value).size(14.0).color(colour(theme.ui.text)));
+            },
+        );
+        forward = ui
+            .add_sized(
+                Vec2::new(30.0, 28.0),
+                egui::Button::new(
+                    RichText::new(strings::SETTINGS_FORWARD).color(colour(theme.ui.text)),
+                ),
+            )
+            .clicked();
+    });
+    (back, forward)
+}
+
+/// One switch. Answers its new state when it was pressed.
+fn toggle(ui: &mut egui::Ui, on: bool) -> Option<bool> {
+    let mut value = on;
+    let response = ui.add_sized(
+        Vec2::new(ROW, ROW),
+        egui::Checkbox::without_text(&mut value),
+    );
+    response.changed().then_some(value)
+}
+
+/// The look: the theme, the face, its size and its two weights.
+fn look(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    config: &Config,
+    families: &[String],
+    names: &[&str],
+    change: &mut Option<Change>,
+) {
+    heading(ui, theme, strings::SETTINGS_APPEARANCE);
+    row(ui, theme, strings::SETTINGS_THEME, |ui| {
+        egui::ComboBox::from_id_salt("settings-theme")
+            .width(CONTROL)
+            .selected_text(RichText::new(Theme::label(&config.theme_name)).size(14.0))
+            .show_ui(ui, |ui| {
+                for name in names {
+                    if ui
+                        .selectable_label(*name == config.theme_name.as_str(), Theme::label(name))
+                        .clicked()
+                    {
+                        *change = Some(Change::Theme((*name).to_string()));
+                    }
+                }
+            });
+    });
+    row(ui, theme, strings::SETTINGS_FONT, |ui| {
+        egui::ComboBox::from_id_salt("settings-font")
+            .width(CONTROL)
+            .selected_text(RichText::new(face_name(&config.font_family)).size(14.0))
+            .show_ui(ui, |ui| {
+                let mut seen = false;
+                for family in families {
+                    let chosen = *family == config.font_family;
+                    seen |= chosen;
+                    if ui.selectable_label(chosen, family).clicked() {
+                        *change = Some(Change::FontFamily(family.clone()));
+                    }
+                }
+                if !seen && ui.selectable_label(true, &config.font_family).clicked() {
+                    *change = Some(Change::FontFamily(config.font_family.clone()));
+                }
+            });
+    });
+    row(ui, theme, strings::SETTINGS_FONT_SIZE, |ui| {
+        let (back, forward) = stepped(ui, theme, &format!("{:.0}", config.font_size));
+        if back || forward {
+            let step = if forward { 1.0 } else { -1.0 };
+            let size = (config.font_size + step).clamp(*FONT_SIZE.start(), *FONT_SIZE.end());
+            *change = Some(Change::FontSize(size));
+        }
+    });
+    row(ui, theme, strings::SETTINGS_FONT_WEIGHT, |ui| {
+        let (back, forward) = stepped(ui, theme, &config.font_weight.to_string());
+        if back || forward {
+            *change = Some(Change::FontWeight(weight(config.font_weight, forward)));
+        }
+    });
+    row(ui, theme, strings::SETTINGS_BOLD_WEIGHT, |ui| {
+        let (back, forward) = stepped(ui, theme, &config.font_bold_weight.to_string());
+        if back || forward {
+            *change = Some(Change::BoldWeight(weight(config.font_bold_weight, forward)));
+        }
+    });
+}
+
+/// The terminal: how much it keeps above the screen.
+fn terminal(ui: &mut egui::Ui, theme: &Theme, config: &Config, change: &mut Option<Change>) {
+    heading(ui, theme, strings::SETTINGS_TERMINAL);
+    row(ui, theme, strings::SETTINGS_SCROLLBACK, |ui| {
+        let (back, forward) = stepped(ui, theme, &config.scrollback.to_string());
+        if back || forward {
+            let up: usize = if forward { 500 } else { 0 };
+            let down: usize = if back { 500 } else { 0 };
+            let lines = config
+                .scrollback
+                .saturating_add(up)
+                .saturating_sub(down)
+                .min(*SCROLLBACK.end());
+            *change = Some(Change::Scrollback(lines));
+        }
+    });
+}
+
+/// The user interface: the sidebar, the tab bar and the status bar.
+fn interface(ui: &mut egui::Ui, theme: &Theme, config: &Config, change: &mut Option<Change>) {
+    heading(ui, theme, strings::SETTINGS_WINDOW);
+    row(ui, theme, strings::SETTINGS_SIDEBAR, |ui| {
+        let (back, forward) = stepped(ui, theme, config.sidebar.name());
+        if back {
+            *change = Some(Change::Sidebar(config.sidebar.previous()));
+        }
+        if forward {
+            *change = Some(Change::Sidebar(config.sidebar.next()));
+        }
+    });
+    row(ui, theme, strings::SETTINGS_TAB_BAR, |ui| {
+        if let Some(on) = toggle(ui, config.tab_bar) {
+            *change = Some(Change::TabBar(on));
+        }
+    });
+    row(ui, theme, strings::SETTINGS_STATUS_BAR, |ui| {
+        if let Some(on) = toggle(ui, config.status_bar) {
+            *change = Some(Change::StatusBar(on));
+        }
+    });
+}
+
+/// The status bar: its style, and one switch per number it shows.
+fn status(ui: &mut egui::Ui, theme: &Theme, config: &Config, change: &mut Option<Change>) {
+    heading(ui, theme, strings::SETTINGS_STATUS_SECTION);
+    row(ui, theme, strings::SETTINGS_STATUS_STYLE, |ui| {
+        for (style, label) in [
+            (StatusStyle::Percent, strings::SETTINGS_STATUS_PERCENT),
+            (StatusStyle::Bars, strings::SETTINGS_STATUS_BARS),
+        ] {
+            if ui
+                .selectable_label(config.status_style == style, label)
+                .clicked()
+            {
+                *change = Some(Change::StatusStyle(style));
+            }
+        }
+    });
+    heading(ui, theme, strings::SETTINGS_STATUS_SHOWS);
+    let status = config.status;
+    // One switch per number, written out so the row it belongs to is plain.
+    row(ui, theme, strings::SETTINGS_CPU, |ui| {
+        if let Some(on) = toggle(ui, status.cpu) {
+            *change = Some(Change::Status(Status { cpu: on, ..status }));
+        }
+    });
+    row(ui, theme, strings::SETTINGS_MEMORY, |ui| {
+        if let Some(on) = toggle(ui, status.memory) {
+            *change = Some(Change::Status(Status {
+                memory: on,
+                ..status
+            }));
+        }
+    });
+    row(ui, theme, strings::SETTINGS_DISK, |ui| {
+        if let Some(on) = toggle(ui, status.disk) {
+            *change = Some(Change::Status(Status { disk: on, ..status }));
+        }
+    });
+    row(ui, theme, strings::SETTINGS_NETWORK, |ui| {
+        if let Some(on) = toggle(ui, status.network) {
+            *change = Some(Change::Status(Status {
+                network: on,
+                ..status
+            }));
+        }
+    });
+    row(ui, theme, strings::SETTINGS_PROGRESS, |ui| {
+        if let Some(on) = toggle(ui, status.progress) {
+            *change = Some(Change::Status(Status {
+                progress: on,
+                ..status
+            }));
+        }
+    });
+}
+
+/// The next weight in the ring, by a hundred, kept inside the range the config accepts.
+fn weight(current: u16, forward: bool) -> u16 {
+    let value = if forward {
+        current.saturating_add(100)
+    } else {
+        current.saturating_sub(100)
+    };
+    value.clamp(*FONT_WEIGHT.start(), *FONT_WEIGHT.end())
+}
+
+/// The font family as the panel shows it: the bundled face keeps its own name, and an
+/// empty name is the default.
+fn face_name(family: &str) -> String {
+    if family.trim().is_empty() {
+        crate::font::BUNDLED_FAMILY.to_string()
+    } else {
+        family.to_string()
+    }
+}
+
+fn colour(colour: crate::colour::Colour) -> Color32 {
+    Color32::from_rgb(colour.r, colour.g, colour.b)
+}

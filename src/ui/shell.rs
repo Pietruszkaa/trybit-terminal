@@ -7,12 +7,16 @@
 use winit::event::WindowEvent;
 use winit::window::Window;
 
-use crate::config::Status;
+use crate::config::Config;
+use crate::config::Profile;
 use crate::emulator::Progress;
 use crate::stats::Stats;
-use crate::theme::Theme;
 
 use super::context_menu;
+use super::profile_form;
+use super::profile_menu;
+use super::settings;
+use super::sidebar;
 use super::status_bar;
 use super::title_bar::{self, Bar, Tab};
 use super::Chosen;
@@ -28,9 +32,17 @@ pub struct Shell {
     bar: Bar,
     /// The terminal's own menu, opened by a right press on the grid.
     menu: context_menu::State,
+    /// A profile's menu, opened by a right press on its tile.
+    profile_menu: profile_menu::State,
+    /// The popup that makes a profile, or changes one.
+    form: profile_form::State,
+    /// The settings panel at the bottom-left of the window.
+    settings: settings::State,
     /// The faces the two layers draw with: the bar's, then the grid's. They are printed
     /// once, so a machine that resolves a different face than the config names says so.
     faces: (String, String),
+    /// Every family the machine has, for the settings panel's font chooser.
+    families: Vec<String>,
     /// `TRYBIT_SHELL_TIMING`: print what one shell frame costs. Off by default, and it
     /// only prints, so the frame it measures is the frame the window draws.
     timing: bool,
@@ -64,6 +76,10 @@ impl Shell {
             pixels_per_point: scale as f32,
             bar: Bar::default(),
             menu: context_menu::State::default(),
+            profile_menu: profile_menu::State::default(),
+            form: profile_form::State::default(),
+            settings: settings::State::default(),
+            families: crate::font::families(),
             faces,
             timing: std::env::var_os("TRYBIT_SHELL_TIMING").is_some(),
         }
@@ -72,17 +88,17 @@ impl Shell {
     /// Gives the event to egui and says whether egui used it. What it used does not reach
     /// the terminal.
     ///
-    /// The keyboard is the terminal's, so a key event is never handed to egui: egui-winit
-    /// consumes Tab always, because Tab moves egui's own focus to its first button, and
-    /// from that moment every key is consumed, because a widget has the focus. A terminal
-    /// that loses its keys to a title bar is a terminal that stopped working. The shell is
-    /// driven by the pointer, and a text field in the settings panel will need its keys
-    /// handed over here again.
+    /// The keyboard is the terminal's, so a key event reaches egui only while a text field
+    /// of the shell has the focus: egui-winit consumes Tab always, because Tab moves egui's
+    /// own focus to its first button, and from that moment every key is consumed. A
+    /// terminal that loses its keys to a title bar is a terminal that stopped working.
+    /// [`Shell::typing`] is the one answer to both.
     pub fn on_event(&mut self, window: &Window, event: &WindowEvent) -> bool {
         if matches!(
             event,
             WindowEvent::KeyboardInput { .. } | WindowEvent::Ime(_)
-        ) {
+        ) && !self.typing()
+        {
             return false;
         }
         let response = self.state.on_window_event(window, event);
@@ -94,28 +110,60 @@ impl Shell {
         response.consumed
     }
 
-    /// Runs one frame of the bar and the terminal's menu, and answers what a click did.
+    /// Runs one frame of the bar, the sidebar, the settings panel, the popups and the
+    /// terminal's menu, and answers what a click did.
     #[allow(clippy::too_many_arguments)]
     pub fn run(
         &mut self,
         window: &Window,
-        theme: &Theme,
+        config: &Config,
         tabs: &[Tab],
         stats: &Stats,
         progress: Progress,
-        status: &Status,
         menu: &context_menu::Menu<'_>,
+        sidebar: &mut sidebar::Sidebar,
+        rows: &[sidebar::Row<'_>],
     ) -> Option<Chosen> {
         let started = std::time::Instant::now();
+        let theme = &config.theme;
         let input = self.state.take_egui_input(window);
         let mut chosen = None;
         let output = self.context.run(input, |ctx| {
-            if let Some(action) = title_bar::show(ctx, theme, tabs, &mut self.bar) {
-                chosen = Some(Chosen::Bar(action));
+            // A band that is switched off is not drawn either, not only not reserved: a
+            // hidden bar that still draws is the switch that looks broken.
+            if config.tab_bar {
+                if let Some(action) = title_bar::show(ctx, theme, tabs, &mut self.bar) {
+                    chosen = Some(Chosen::Bar(action));
+                }
             }
-            status_bar::show(ctx, theme, stats, progress, status);
+            // The sidebar comes before the status bar: the column runs to the window's
+            // floor, and the band fills only the room to its left.
+            if let Some(event) = sidebar.show(ctx, theme, rows) {
+                chosen = Some(Chosen::Sidebar(event));
+            }
+            if config.status_bar {
+                status_bar::show(
+                    ctx,
+                    theme,
+                    stats,
+                    progress,
+                    &config.status,
+                    config.status_style,
+                );
+            }
+            // The panel covers the window, so the menus and the popups are drawn over
+            // it, not under it.
+            if let Some(change) = self.settings.show(ctx, theme, config, &self.families) {
+                chosen = Some(Chosen::Settings(change));
+            }
             if let Some(item) = self.menu.show(ctx, theme, menu) {
                 chosen = Some(Chosen::Terminal(item));
+            }
+            if let Some(item) = self.profile_menu.show(ctx, theme) {
+                chosen = Some(Chosen::ProfileMenu(item));
+            }
+            if let Some(answer) = self.form.show(ctx, theme, &config.profiles) {
+                chosen = Some(Chosen::Profile(answer));
             }
         });
         self.state
@@ -145,15 +193,63 @@ impl Shell {
         self.context.request_repaint();
     }
 
-    /// True while a menu is open: the terminal's, or the bar's own on a desk that draws
-    /// no window menu.
-    pub fn menu_open(&self) -> bool {
-        self.menu.is_open() || self.bar.menu_open()
+    /// Opens a profile's menu at `at`, a point in logical pixels.
+    pub fn open_profile_menu(&mut self, index: usize, at: egui::Pos2) {
+        self.profile_menu.open(index, at);
+        self.context.request_repaint();
     }
 
-    /// Closes every menu the shell draws, as Escape does.
+    /// Opens the popup that makes a profile.
+    pub fn open_new_profile(&mut self) {
+        self.form.open_new();
+        self.context.request_repaint();
+    }
+
+    /// Opens the popup on the profile at `index`.
+    pub fn open_edit_profile(&mut self, index: usize, profile: &Profile) {
+        self.form.open_edit(index, profile);
+        self.context.request_repaint();
+    }
+
+    /// Opens or closes the settings panel.
+    pub fn toggle_settings(&mut self) {
+        self.settings.toggle();
+        self.context.request_repaint();
+    }
+
+    /// True while a menu is open: the terminal's, a profile's, or the bar's own on a desk
+    /// that draws no window menu.
+    pub fn menu_open(&self) -> bool {
+        self.menu.is_open()
+            || self.profile_menu.is_open()
+            || self.form.is_open()
+            || self.bar.menu_open()
+    }
+
+    /// True while the settings panel is out, or coming out: it takes Escape.
+    pub fn settings_open(&self) -> bool {
+        self.settings.is_open()
+    }
+
+    /// True while the settings panel's surface covers `at`, in logical points. The app asks
+    /// before it gives a press to the grid, because the panel is drawn across the grid's
+    /// right side and a press on it is the panel's own.
+    pub fn settings_covers(&self, at: egui::Pos2) -> bool {
+        self.settings.covers(at, self.context.screen_rect())
+    }
+
+    /// True while a text field of the shell has the keys, or a popup is open: then egui
+    /// gets the keyboard, and the terminal does not.
+    pub fn typing(&self) -> bool {
+        self.form.is_open() || self.context.wants_keyboard_input()
+    }
+
+    /// Closes every menu, popup and the settings panel, as Escape does.
     pub fn close_menu(&mut self) {
         self.menu.close();
+        self.profile_menu.close();
+        self.form.close();
+        self.settings.close();
         self.bar.close_menu();
         self.context.request_repaint();
     }
@@ -178,6 +274,7 @@ impl Shell {
     /// Rasterises the shell's text again in another family, after a config change.
     pub fn set_font(&mut self, font_family: &str) {
         self.faces = set_font(&self.context, font_family);
+        self.families = crate::font::families();
     }
 
     /// True when egui asked for another frame: an animation, or a hover that moved.

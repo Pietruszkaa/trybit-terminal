@@ -41,7 +41,7 @@ A desktop terminal that keeps WezTerm's emulation core and adds the parts that m
 | 9 | Repository location | the harness project folder `~/.config/freebuff-desktop/local-projects/d5677f10-0eba-4187-b9a4-b9c3937e3744`; the legacy tree stays untouched at `~/Projekty/TryBitTerminal` |
 | 10 | Forge | GitHub `Pietruszkaa/trybit-terminal`, private until the first release |
 | 11 | Autonomy | level 2, report after each phase |
-| 12 | First-run look | opinionated default theme, one-key swap to `classic-dark`, changeable later |
+| 12 | First-run look | opinionated default theme, one-key swap to `light`, changeable later |
 | 13 | Voice for prose | neutral technical register; a Polish sample can become the voice sample later |
 | 14 | Window shell | stylised title bar carrying the tabs; one slim right sidebar for profiles, snippets and the settings entry, toggled by a key, with settings sliding over it (`docs/ui-brief.md`) |
 | 15 | Upstream stance | consume a pinned `main`; fix consumed-crate bugs locally and offer patches upstream; up to three vendored crates at a time |
@@ -106,7 +106,7 @@ One goal per phase, one session, one readable commit, verification from `agents.
 | 2 | Walking skeleton | Prove the pinned emulator works inside our tree | One binary feeds six VT fixtures through `src/emulator/` and prints the final screen; `cargo tree` count and clean build time recorded; ADR 0004 on the adapter surface accepted |
 | 3 | Renderer spike | Decide the UI stack with numbers, not taste | A window shows an 80x24 grid from the emulator with one font; frame time and input-to-photon recorded; ADR 0005 (wgpu or glow) accepted; budget from phase 1 held for these two metrics |
 | 4 | Local sessions | A usable terminal: pty, tabs, splits, resize | `vim`, `htop`, `less` and `tmux` behave; each pane has its own pty size; split/tab/focus/resize/close-guard tests pass; latency budget still holds |
-| 5 | Config and theme | The opinionated look, escapable in one step | Default committed file reproduces the window exactly; first-run swap to `classic-dark` in one action; theme change without restart; no hex outside the tokens file; every default overridable |
+| 5 | Config and theme | The opinionated look, escapable in one step | Default committed file reproduces the window exactly; first-run swap to `light` in one action; theme change without restart; no hex outside the tokens file; every default overridable |
 | 6 | App shell | The application feel: title bar with the tabs, right sidebar, palette, switcher, settings slide-out | Every action reachable from the keyboard and the palette; focus always visible; the settings panel edits every config key and closes on a click in the grid; no user-facing string inside a widget |
 | 7 | Profiles and SSH | Named hosts with credentials that stay secret | Two profiles with different hosts, fonts and themes open from the launcher in two keystrokes; SSH through the system `ssh`; a changed host key is refused; no secret in config, log or panic message |
 | 8 | Hardening and package | A build we can hand to someone else | Budgets met and reported; `cargo deny` clean; notices file complete; desktop entry and man page installed from the package; release notes state what is missing |

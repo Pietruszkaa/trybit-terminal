@@ -4,7 +4,7 @@ Summary: the phase 5 feature: one TOML config file and one tokens file per theme
 
 Phase 5's goal is the opinionated look, escapable in one step. The criteria are in
 `docs/charter.md`: the committed default file reproduces the window, the first-run swap
-to `classic-dark` is one action, a theme change needs no restart, no hex outside the
+to `light` is one action, a theme change needs no restart, no hex outside the
 tokens file, and every default is overridable.
 
 ## Files
@@ -13,7 +13,8 @@ tokens file, and every default is overridable.
 |---|---|---|
 | `~/.config/trybit/terminal/config.toml` | the app, on first run | every setting, with every default written out |
 | `assets/config.toml` | us | the same file, committed; the text the app writes |
-| `assets/themes/trybit-dark.toml`, `assets/themes/classic-dark.toml` | us | the two built-in token sets, embedded in the binary |
+| `assets/themes/trybit-dark.toml`, `assets/themes/trybit-light.toml` | us | the two base looks, embedded in the binary; not selectable names |
+| `assets/themes/logo.toml` | us | the brand's logo colours for each theme, from `logo/trybit-theme.css` |
 | `~/.config/trybit/terminal/<name>.toml` | the user | an optional third theme; `theme = "<name>.toml"` |
 
 `TRYBIT_TERMINAL_CONFIG` names another config file. The measurement scripts use it to
@@ -22,7 +23,7 @@ keep their runs out of the real one.
 ## The config keys
 
 ```toml
-theme = "trybit-dark"     # a built-in name, or a theme file beside the config
+theme = "dark"            # a theme name, or a theme file beside the config
 font_family = "Adwaita Mono"
 font_size = 15.0          # 6 to 48
 font_weight = 400         # 100 to 900, as Tabby's font weight
@@ -33,9 +34,28 @@ export_dir = ""           # where Export to file writes; empty: beside the progr
 scrollback = 3500         # 0 to 1,000,000
 [ui]
 tab_bar = true            # the off switch for the tab bar
+status_bar = true         # the off switch for the band at the bottom
+sidebar = "folded"         # folded, dynamic or unfolded
+[status]
+style = "percent"         # or "bars": a small bar instead of a percentage
 [profiles]                # optional: a name and the command it starts
 work = "fish -l"
+
+[profiles.box]            # or a table, with the tile and an SSH host
+icon = "server"
+colour = "#2f6f4f"
+[profiles.box.ssh]
+host = "box.example.org"
+user = "lester"
+port = 22
+hops = ["gate"]          # a host, or the name of another SSH profile
+key = "~/.ssh/id_ed25519" # optional: passed to ssh with -i
 ```
+
+An SSH profile starts the system `ssh` with `-p`, `-J` and `user@host` as needed, so its
+keys, agent and `~/.ssh/config` are the machine's own. A profile table carries either
+`command` or `ssh`, never both; the popup writes them that way and the file is read back
+with the same rule.
 
 `export_dir` is a path from the root, or a path that starts with `~`, and the app makes
 the directory when it is not there. Empty means the program's own directory, the same
@@ -48,9 +68,16 @@ entry is a name and a program with its arguments, split on spaces and started wi
 shell in between. The terminal's menu offers them under "New terminal with profile".
 
 The "one action" of the first-run swap is the `theme` line: change its one value to
-`classic-dark` and the whole window follows. There is no in-app theme key yet; the
-palette and the switcher in phase 6 give it a key binding, and the config key stays the
-one place a choice is stored.
+`light` and the whole window follows. It can also be changed in the settings panel, and
+the config key stays the one place a choice is stored.
+
+Eight themes come from the two TryBit looks: `dark`, `dark-red`, `dark-green`,
+`dark-blue` and `light`, `light-red`, `light-green`, `light-blue`. The two base files are
+not names of their own: `Theme::builtin` reads one of them, then takes `chev`, `led1` to
+`led3` from `assets/themes/logo.toml`, the brand's own table. A theme with a leading
+colour also takes `ui.accent` from that chevron, and `ui.accent_contrast` is whichever of
+black and white reads better on it. The plain `dark` and `light` themes have no lead, so
+their accent is one of the look's muted shades and their chevron is the look's own.
 
 ## What a change does
 

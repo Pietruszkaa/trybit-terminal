@@ -1,0 +1,7 @@
+<svg viewBox="0 0 120 80" xmlns="http://www.w3.org/2000/svg">
+  <style>.c{stroke:#14171C}.a{fill:#C92A2A}.b{fill:#2B9A5B}.d{fill:#2F5FD0}@media (prefers-color-scheme:dark){.c{stroke:#F2F4F7}.a{fill:#FF6B6B}.b{fill:#5FD38D}.d{fill:#6EA8FF}}</style>
+  <path class="c" d="M17 15 L46 40 L17 65" fill="none" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle class="a" cx="63" cy="40" r="6"/>
+  <circle class="b" cx="80" cy="40" r="6"/>
+  <circle class="d" cx="97" cy="40" r="6"/>
+</svg>

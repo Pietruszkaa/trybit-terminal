@@ -14,7 +14,7 @@ A band of 34 points at the top of the window, above the panes (`ui.tab_bar`, def
  ●●● [1:sh] [2:vim ×]        +
 ```
 
-- The logo is the brand's own drawing, `docs/logo/trybit-dark.svg`, in one place: a
+- The logo is the brand's own drawing, `logo/trybit-dark.svg`, in one place: a
   chevron in `ui.chev`, then three dots in `ui.led1`, `ui.led2` and `ui.led3`. Its
   proportions are the drawing's, so the dots and the chevron keep their ratio at any size,
   and the whole logo stands 27 points high in the 34 point bar.
@@ -57,15 +57,126 @@ click at the same place the picture put it, feeds raw input to an egui context, 
 the action. Hover comes from the same response that decides the colour, so a lit tab and a
 clickable tab cannot disagree.
 
-The keyboard is the terminal's. `Shell::on_event` never hands a key event to egui, so
-every key reaches the program, Tab included. The reason is egui-winit's: it consumes Tab
-always, because Tab moves egui's own focus to its first button, and from then on every key
-is consumed because a widget holds the focus; in a terminal that is a frozen window. The
-shell is driven by the pointer. A text field in the settings panel is the change that
-hands keys over again, and this is written down here so it is a decision and not a bug.
+The keyboard is the terminal's. `Shell::on_event` hands a key event to egui only while a
+text field of the shell has the focus (`Shell::typing`), so every other key reaches the
+program, Tab included. The reason is egui-winit's: it consumes Tab always, because Tab
+moves egui's own focus to its first button, and from then on every key is consumed
+because a widget holds the focus; in a terminal that is a frozen window. The shell is
+driven by the pointer, except the profile popup, whose fields take the keys while it is
+open. `App::on_key` asks the same question, so a typed key never reaches both.
 
-The sidebar toggle key and the other hotkeys come with the pieces that use them, so a key
-in the file never does nothing.
+`Ctrl+Shift+B` walks the sidebar's three modes. The other hotkeys come with the pieces
+that use them, so a key in the file never does nothing.
+
+## The sidebar
+
+One column at the right edge, under the title bar and above the status bar
+(`src/ui/sidebar.rs`). It is a rail of tiles first, not a wide panel: the rail is 56
+points across, and one tile per profile sits in it, 38 points square. The panel's own
+width, 220 points, is only taken from the grid when the sidebar is unfolded.
+
+- A profile is a tile with an icon and a background colour. The config names both beside
+the command; the icon is a Lucide name (`terminal`, `server`, `globe`, `folder`, `cloud`,
+`database`, `lock`, `git-branch`, `home`, `package`), and a name the set does not know
+draws the fallback, the host. An absent colour takes `ui.surface_2`, and the first tile,
+"Local", takes `ui.accent`. The icon's ink is dark on a light tile and light on a dark
+one, so any colour a profile names stays readable.
+- The pointer is read over the whole column, not over a tile. That is what lets the names
+respond as the hand moves down the rail instead of flicking on and off as it crosses the
+tiles. The tiles never move: only the names do.
+- The three modes are `ui.sidebar` in the config, and `Ctrl+Shift+B` walks them:
+  - **folded** (the default): the rail alone takes room. A name slides out of the rail on
+    hover, and the names above and below it with it, smaller the further they sit from
+    the pointer. The size and the opacity follow a Gaussian falloff over 70 points, eased
+    over about 50 ms, so the column grows and shrinks around the pointer.
+  - **dynamic**: the rail alone at rest. On hover the whole panel slides out over the
+    grid, every name at full size.
+  - **unfolded**: the panel is always out, every name at full size, and the grid gives it
+    the panel's width.
+- The floating names draw over the grid with their own clip rect. Only the rail is part
+  of the frame, so `layout::grid_for` takes the footprint as its `right` argument and
+  `App::fit_grid` keeps the panes in step when the mode changes. A folded or dynamic
+  sidebar takes 56 points from the grid; an unfolded one takes 220.
+- The column's fill is `ui.surface`, with one line in `ui.border` on its inside edge, so
+  the column and the grid read as two parts of one window. A name is a pill in
+  `ui.surface_2` with a `ui.border` edge and its word in `ui.text`.
+- A press on a tile starts a tab: "Local" in the configured shell, a profile in the
+  profile's command.
+- Under the profiles stands a `+` tile, and at the foot of the rail two more: the
+  snippets and the settings. They are places in the same falloff, so their names come out
+  like the profiles' names.
+
+## Profiles: making, changing, removing
+
+A profile is an entry in `[profiles]`, and the rail is its list, so the rail can change it.
+
+- The `+` under the profiles opens a popup (`src/ui/profile_form.rs`) in the middle of
+  the window. A profile is one of two kinds: a **command**, or an **SSH** host. The SSH
+  form asks for the host, the user, the port and any hops (`user@host`, comma separated);
+  it starts the system `ssh`, so `~/.ssh/config` and the agent keep working. A button
+  reads the hosts out of `~/.ssh/config` and fills the form from one of them.
+- The icon is one of a curated list of the Lucide set (`src/ui/icons.rs`), drawn in a
+  grid and shown on the tile; every name in the list is the file's `icon` value. The
+  chosen icon is drawn above the list, at the top of the popup, and the list folds under
+  it, so the picture stays in view while the list scrolls.
+- The colour is three sliders, red, green and blue, 0 to 255, with the colour they make
+  beside them. There is no hex field: the file keeps `#rrggbb`, and the sliders write it.
+- The identity file is chosen, never typed: a press opens the files of `~/.ssh` (or of
+  home, when that directory is absent), a folder opens, a file is taken, and `Clear`
+  leaves the field empty so `ssh` uses its own keys.
+- The list `Import from ~/.ssh/config` opens folds away on a second press.
+- `Create` is off until a name and something to start are there, and the popup says which
+  one is missing.
+- A right press on a profile's tile opens a small menu (`src/ui/profile_menu.rs`) with
+  `Edit profile` and `Delete profile`. Edit opens the same popup with the profile's own
+  values and `Save`; Delete takes the entry out of the config and the tile out of the
+  rail.
+- Every change writes the config file, so the file and the window always agree. The
+  write is a full file in the shape `assets/config.toml` has (`Config::to_toml`), which
+  means comments written by hand do not survive a change from the panel; the values do.
+
+## Settings and snippets
+
+The settings tile at the foot of the rail opens a panel beside the profiles
+(`src/ui/settings.rs`). It comes in from beyond the window's right edge, over the rail and
+the profile names, and slides back out when it closes. It takes the full height between
+the tab bar and the window's floor. Its groups are a column on the left, and one group is
+shown at a time on the right:
+
+- **Look**: the theme, the font family, the font size, the weight of normal text and the
+  weight of bold text;
+- **Terminal**: the scrollback;
+- **User interface**: the sidebar's three modes, and the tab bar and status bar switches;
+- **Status bar**: the style (percents or bars) and the five switches of the band.
+
+Every control is a choice, a switch or the name of an installed font, so the panel needs
+no keyboard. A typed value, such as `export_dir`, is not in the panel and stays a line in
+the file. A change is put into the config, applied at once (a theme recolours the grid, a
+font rebuilds the atlas, a mode moves the grid), and written to the file.
+
+The panel is 740 points wide, with a 180 point column of groups: wide enough that the
+longest theme label and the longest family name stay inside its edge. Its background and
+its contents have one origin, the area's own, and the area is free to sit beyond the
+window's right edge while it slides, so the two come in together rather than one before
+the other. A press outside the panel, anywhere in the window, puts it away, and so does
+Escape. A press on the settings tile puts it away as well.
+
+The theme list is the eight project themes (`dark`, `dark-red`, `dark-green`,
+`dark-blue` and the same four light). Each takes its chevron and its three dots from
+`assets/themes/logo.toml`, the brand's own table. The six with a lead also take their
+accent from the chevron; `dark` and `light` have no lead, so their accent is one of the
+look's muted shades.
+
+A band that is switched off is not reserved and not drawn, so the tab bar and the status
+bar each give their points back to the grid.
+
+The snippets tile is a placeholder above the settings tile: its terminal icon and its
+name on hover are there, and a press does nothing yet.
+
+The sidebar runs to the window's floor: the status bar fills the room to its left, so the
+band does not cross under the rail. A press on a profile shows the last tab that profile
+opened, or opens one when it has none; a Shift press always opens another tab. The rail
+has no tile for this machine: the tab bar's "+" is that.
 
 ## Selecting, copying and pasting
 
@@ -155,6 +266,10 @@ as strokes rather than a font:
 - Every number has a switch in `[status]` (`cpu`, `memory`, `disk`, `network`, `progress`),
   and `ui.status_bar` takes the whole band away. With the band off the terminal gets those
   22 points back.
+- `[status] style = "bars"` draws a 58 by 6 point track in place of a share's number, and
+  fills it with `ui.accent` by the share. The track is `ui.surface_2` mixed with
+  `ui.text_muted`, so it stands clear of the band's `ui.surface` instead of merging with
+  it. A mount's name rides beside its bar.
 - The progress line: a 2 point line along the band's bottom edge while the focused pane's
   program reports `OSC 9;4`. A share is `ui.accent` for its width, a failure is
   `ui.danger`, and a busy report with no share is a short `ui.text_muted` mark. Nothing

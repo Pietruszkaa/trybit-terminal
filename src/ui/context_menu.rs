@@ -6,6 +6,7 @@
 
 use egui::{Align2, Color32, Pos2, Rect, Sense, Stroke, Vec2};
 
+use crate::config::Profile;
 use crate::theme::Theme;
 
 use super::strings;
@@ -42,7 +43,7 @@ pub enum Item {
 /// and which profiles the config names.
 pub struct Menu<'a> {
     pub can_copy: bool,
-    pub profiles: &'a [(String, String)],
+    pub profiles: &'a [Profile],
 }
 
 /// Where the menu is, and what it drew last frame.
@@ -173,8 +174,8 @@ impl State {
                 } else {
                     let mut pick = None;
                     ui.menu_button(strings::MENU_NEW_PROFILE, |ui| {
-                        for (index, (name, _command)) in profiles.iter().enumerate() {
-                            if ui.button(name).clicked() {
+                        for (index, profile) in profiles.iter().enumerate() {
+                            if ui.button(&profile.name).clicked() {
                                 pick = Some(index);
                             }
                         }

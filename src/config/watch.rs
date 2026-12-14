@@ -95,10 +95,10 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("trybit-watch-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("config.toml");
-        std::fs::write(&path, "theme = \"trybit-dark\"\n").unwrap();
+        std::fs::write(&path, "theme = \"dark\"\n").unwrap();
         let paths = vec![path.clone()];
         let before = fingerprint(&paths);
-        std::fs::write(&path, "theme = \"classic-dark\"\n").unwrap();
+        std::fs::write(&path, "theme = \"light\"\n").unwrap();
         let after = fingerprint(&paths);
         assert_ne!(before, after, "the size or time must move");
         std::fs::remove_dir_all(&dir).ok();

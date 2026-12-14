@@ -14,6 +14,7 @@ pub mod mux;
 pub mod pty;
 pub mod render;
 pub mod session;
+pub mod ssh_config;
 pub mod stats;
 pub mod theme;
 pub mod ui;

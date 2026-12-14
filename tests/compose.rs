@@ -113,7 +113,7 @@ fn both_themes_render_to_a_picture() {
     let mut mux = Mux::new(0);
     mux.split(1, Axis::Horizontal).expect("split");
     let mut shots = Vec::new();
-    for name in ["trybit-dark", "classic-dark"] {
+    for name in ["dark", "light"] {
         let theme = Theme::builtin(name).expect("a built-in theme");
         let screen = compose(&mux, (80, 24), &theme, |pane| {
             Some(view(

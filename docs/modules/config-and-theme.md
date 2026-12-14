@@ -39,7 +39,8 @@ background, cursor, selection) and `ansi: [Colour; 16]`, in `ANSI_NAMES` order.
 - `Theme::parse(text)` requires every token; the error names the token, not the line.
 - `Theme::builtin(name)` reads one of `BUILTINS`; `Theme::load(choice, dir)` takes a
   built-in name or a path relative to the config directory.
-- `Theme::default()` is `trybit-dark`.
+- `Theme::default()` is `dark`, built from `assets/themes/trybit-dark.toml` and the
+  logo tokens.
 - `SELECTION_ALPHA` is how much of `terminal.selection` covers a selected cell.
 
 Rules:

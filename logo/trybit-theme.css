@@ -1,0 +1,9 @@
+/* Wygenerowane przez generate_cubyte_logos.py */
+[data-theme="dark"] { --chev:#F2F4F7; --led1:#FF6B6B; --led2:#5FD38D; --led3:#6EA8FF; }
+[data-theme="light"] { --chev:#14171C; --led1:#C92A2A; --led2:#2B9A5B; --led3:#2F5FD0; }
+[data-theme="dark"][data-accent="red"] { --chev:#FF6B6B; --led1:#FFA3A3; --led2:#FF6B6B; --led3:#E5484D; }
+[data-theme="light"][data-accent="red"] { --chev:#C92A2A; --led1:#E5484D; --led2:#C92A2A; --led3:#8F1D1D; }
+[data-theme="dark"][data-accent="green"] { --chev:#5FD38D; --led1:#A6E8C0; --led2:#5FD38D; --led3:#34B26E; }
+[data-theme="light"][data-accent="green"] { --chev:#2B9A5B; --led1:#34B26E; --led2:#2B9A5B; --led3:#1B6B3E; }
+[data-theme="dark"][data-accent="blue"] { --chev:#6EA8FF; --led1:#B3D1FF; --led2:#6EA8FF; --led3:#3E7BEF; }
+[data-theme="light"][data-accent="blue"] { --chev:#2F5FD0; --led1:#3E7BEF; --led2:#2F5FD0; --led3:#1E3A8A; }
