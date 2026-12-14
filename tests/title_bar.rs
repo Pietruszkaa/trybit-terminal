@@ -353,16 +353,19 @@ fn the_bar_off_switch_gives_the_whole_window_to_the_terminal() {
         "the bar follows the display scale"
     );
     // A 2560x1440 window with a 9x20 cell: 69 rows below a 38 point bar, 72 without it.
-    assert_eq!(grid_for((2560, 1440), (9, 20), 38, 0).1, 70);
-    assert_eq!(grid_for((2560, 1440), (9, 20), 0, 0).1, 72);
-    assert_eq!(grid_for((2560, 1440), (9, 20), 38, 0).0, 284);
+    assert_eq!(grid_for((2560, 1440), (9, 20), 38, 0, 0).1, 70);
+    assert_eq!(grid_for((2560, 1440), (9, 20), 0, 0, 0).1, 72);
+    assert_eq!(grid_for((2560, 1440), (9, 20), 38, 0, 0).0, 284);
     // A window shorter than the bar still asks for one row, never zero.
-    assert_eq!(grid_for((2560, 20), (9, 20), 38, 0).1, 1);
+    assert_eq!(grid_for((2560, 20), (9, 20), 38, 0, 0).1, 1);
+    // A margin takes the same border off every side: 8 px each way, so two rows less.
+    assert_eq!(grid_for((2560, 1440), (9, 20), 38, 0, 8).1, 69);
+    assert_eq!(grid_for((2560, 1440), (9, 20), 38, 0, 8).0, 282);
     // The status bar takes its own band: 22 points, 44 at scale 2, nothing when off.
     assert_eq!(status_height(1.0, true), 22);
     assert_eq!(status_height(1.0, false), 0);
     assert_eq!(status_height(2.0, true), 44);
-    assert_eq!(grid_for((2560, 1440), (9, 20), 38, 22).1, 69);
+    assert_eq!(grid_for((2560, 1440), (9, 20), 38, 22, 0).1, 69);
 }
 
 fn many(count: usize, active: usize) -> Vec<Tab> {

@@ -8,6 +8,7 @@ use std::io::BufWriter;
 use std::path::Path;
 
 use crate::emulator::Colour;
+use crate::font::Fonts;
 use crate::render::painter::Painter;
 
 /// Bytes per row must be a multiple of this for a texture-to-buffer copy.
@@ -53,7 +54,7 @@ impl Offscreen {
         .map_err(|err| format!("no usable device for offscreen rendering: {err}"))?;
 
         let format = wgpu::TextureFormat::Rgba8UnormSrgb;
-        let painter = Painter::new(&device, &queue, format, background, 15.0, "")?;
+        let painter = Painter::new(&device, &queue, format, background, 15.0, &Fonts::default())?;
         let (cell_w, cell_h) = painter.cell_size();
         let width = cols * cell_w;
         let height = rows * cell_h;
@@ -112,9 +113,13 @@ impl Offscreen {
     /// The same font change the window takes, on a target that is rebuilt for the new
     /// cell size so the picture stays `cols` x `rows` cells.
     pub fn set_font(&mut self, font_size: f32, font_family: &str) -> Result<(u32, u32), String> {
+        let fonts = Fonts {
+            family: font_family.to_string(),
+            ..Fonts::default()
+        };
         let cell = self
             .painter
-            .set_font(&self.device, &self.queue, font_size, font_family)?;
+            .set_font(&self.device, &self.queue, font_size, &fonts)?;
         self.width = self.cols * cell.0;
         self.height = self.rows * cell.1;
         let (texture, view) = self.make_target();

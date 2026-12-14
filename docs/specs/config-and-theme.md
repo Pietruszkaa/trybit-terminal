@@ -25,6 +25,10 @@ keep their runs out of the real one.
 theme = "trybit-dark"     # a built-in name, or a theme file beside the config
 font_family = "Adwaita Mono"
 font_size = 15.0          # 6 to 48
+font_weight = 400         # 100 to 900, as Tabby's font weight
+font_bold_family = ""     # empty: the normal family
+font_bold_weight = 700    # 100 to 900
+margin = 0                # 0 to 64 px of empty border around the grid
 scrollback = 3500         # 0 to 1,000,000
 [ui]
 tab_bar = true            # the off switch for the tab bar
@@ -48,10 +52,27 @@ files again and applies:
 - the window clear colour and the chrome (`Renderer::set_background`, `compose`);
 - the tab bar on or off, then the layout is recomputed.
 
-`font_family` and `font_size` reload like everything else: the glyph atlas is rasterised
-again in place, the cell size and the grid follow it, and the shell sees the new size in
-its next window-size report. The window, the device and the surface are not rebuilt. A
-family the system does not have falls back to the monospace face, the same as at start.
+`font_family`, `font_size`, `font_weight`, `font_bold_family`, `font_bold_weight` and
+`margin` reload like everything else: the glyph atlas is rasterised again in place, the
+cell size and the grid follow it, and the shell sees the new size in its next
+window-size report. The window, the device and the surface are not rebuilt. A family the
+system does not have falls back to the bundled face and then to the monospace face, the
+same as at start, and the log says which face is on the screen.
+
+A family name is matched exactly first. A name that differs only in case and spacing is
+tried next, so `Literation Mono Nerd Font Mono` finds the `LiterationMono Nerd Font Mono`
+family inside the file. That matters because a family that silently falls back looks
+exactly like a font setting that does nothing.
+
+Bold text asks the family for a face at `font_bold_weight` (`font_bold_family` when it is
+set). When that family has a bold cut, the bold glyphs are the ones the face drew. When
+it has none, or a character is missing from it, the painter draws the normal glyph twice,
+one pixel apart: the faux bold every terminal falls back to. The log names the bold face,
+so a doubled shape is never mistaken for a real one.
+
+`margin` is the empty border the grid keeps from every edge of the window, in logical
+pixels. It is taken off the grid before the rows and columns are counted, so a margin
+never hides a cell.
 
 The cell that `font_size` gives is the face's own line box (its ascent and descent and
 line gap), so the rows sit as close together as the face asks and no closer.

@@ -2,7 +2,8 @@
 //! one pipeline, one instance buffer.
 
 use crate::emulator::{Cell, Colour};
-use crate::render::atlas::Atlas;
+use crate::font::Fonts;
+use crate::render::atlas::{Atlas, GlyphKey};
 
 const SHADER: &str = r#"
 struct Uniforms {
@@ -82,9 +83,9 @@ impl Painter {
         format: wgpu::TextureFormat,
         background: Colour,
         font_size: f32,
-        font_family: &str,
+        fonts: &Fonts,
     ) -> Result<Self, String> {
-        let atlas = Atlas::build(font_size, font_family)?;
+        let atlas = Atlas::build(font_size, fonts)?;
         let view = atlas_texture(device, queue, &atlas);
         let uniform = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("uniforms"),
@@ -217,9 +218,9 @@ impl Painter {
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         font_size: f32,
-        font_family: &str,
+        fonts: &Fonts,
     ) -> Result<(u32, u32), String> {
-        let atlas = Atlas::build(font_size, font_family)?;
+        let atlas = Atlas::build(font_size, fonts)?;
         let view = atlas_texture(device, queue, &atlas);
         let bind_group = atlas_bind_group(device, &self.layout, &self.uniform, &view);
         self.bind_group = bind_group;
@@ -244,6 +245,11 @@ impl Painter {
     /// The primary face as a sentence: the family, the cut, and where it came from.
     pub fn face(&self) -> &str {
         &self.atlas.face
+    }
+
+    /// The bold face as a sentence, or `None` when the family has no bold cut.
+    pub fn bold_face(&self) -> Option<&str> {
+        self.atlas.bold_face.as_deref()
     }
 
     pub fn quads(&self) -> u32 {
@@ -282,11 +288,13 @@ impl Painter {
         );
         // A character the atlas does not have yet is rasterised here, and the texture is
         // uploaded again when the pixels moved: the atlas grows as the screen asks for it.
-        self.atlas.ensure(
-            screen
-                .iter()
-                .flat_map(|row| row.iter().map(|cell| (cell.ch, cell.italic))),
-        );
+        self.atlas.ensure(screen.iter().flat_map(|row| {
+            row.iter().map(|cell| GlyphKey {
+                ch: cell.ch,
+                italic: cell.italic,
+                bold: cell.bold,
+            })
+        }));
         self.pending = self.atlas.pending();
         if self.uploaded != self.atlas.generation {
             let view = atlas_texture(device, queue, &self.atlas);
@@ -346,7 +354,12 @@ impl Painter {
             for (col, cell) in line.iter().enumerate() {
                 let x = col as f32 * cell_w;
                 let y = row as f32 * cell_h;
-                if let Some(uv) = self.atlas.uv(cell.ch, cell.italic) {
+                let key = GlyphKey {
+                    ch: cell.ch,
+                    italic: cell.italic,
+                    bold: cell.bold,
+                };
+                if let Some(uv) = self.atlas.uv(key) {
                     let foreground = cell.fg.rgba();
                     push_quad(
                         &mut instances,
@@ -354,9 +367,10 @@ impl Painter {
                         uv,
                         foreground,
                     );
-                    if cell.bold {
+                    if self.atlas.faux(key) {
                         // Faux bold: the same glyph one pixel to the right, which
-                        // thickens every stroke without a second rasterisation.
+                        // thickens every stroke without a second rasterisation. A real
+                        // bold face is drawn once, with its own shapes.
                         push_quad(
                             &mut instances,
                             [x - pad + 1.0, y - pad, box_w, box_h],

@@ -164,13 +164,19 @@ impl App {
         layout::status_height(self.scale, self.config.status_bar)
     }
 
-    /// The cell grid a window of `size` holds between the two bars.
+    /// The empty border the grid keeps from every edge of the window, in pixels.
+    fn margin_px(&self) -> u32 {
+        (f64::from(self.config.margin) * self.scale).round() as u32
+    }
+
+    /// The cell grid a window of `size` holds between the two bars and the margin.
     fn grid_for(&self, size: winit::dpi::PhysicalSize<u32>) -> (u16, u16) {
         layout::grid_for(
             (size.width, size.height),
             (u32::from(self.cell.width), u32::from(self.cell.height)),
             self.bar_px(),
             self.status_px(),
+            self.margin_px(),
         )
     }
 
@@ -300,8 +306,9 @@ impl App {
         match Config::load(&path) {
             Ok(config) => {
                 let old = self.config.clone();
-                let font_changed =
-                    config.font_size != old.font_size || config.font_family != old.font_family;
+                let font_changed = config.font_size != old.font_size
+                    || config.fonts() != old.fonts()
+                    || config.margin != old.margin;
                 eprintln!("config: reloaded {}", path.display());
                 self.config = config;
                 self.sampler.set_mounts(self.config.disk_mounts.clone());
@@ -354,7 +361,8 @@ impl App {
             return false;
         };
         let size = font_pixels(self.config.font_size, self.scale);
-        let (width, height) = match renderer.set_font(size, &self.config.font_family) {
+        let fonts = self.config.fonts();
+        let (width, height) = match renderer.set_font(size, &fonts) {
             Ok(cell) => cell,
             Err(message) => {
                 eprintln!("config: {message}; keeping the old font");
@@ -363,6 +371,7 @@ impl App {
         };
         // The name in the config is a wish; this is the face on the screen.
         let face = renderer.font_name().to_string();
+        let bold_face = renderer.bold_face().map(str::to_string);
         self.cell = CellSize {
             width: width as u16,
             height: height as u16,
@@ -375,6 +384,12 @@ impl App {
         }
         if let Some(size) = self.window.as_ref().map(|window| window.inner_size()) {
             self.grid = self.grid_for(size);
+        }
+        // The cut on the screen, and the one bold text gets: a weight setting that found
+        // no bold face is the difference between a real bold and a doubled shape.
+        match &bold_face {
+            Some(bold) => eprintln!("config: bold text draws '{bold}'"),
+            None => eprintln!("config: '{face}' has no bold cut, so bold text is drawn twice"),
         }
         eprintln!(
             "config: font {} at {} gave a {}x{} cell, grid {}x{}",
@@ -679,10 +694,11 @@ impl App {
         if let Some(window) = &self.window {
             window.pre_present_notify();
         }
+        let margin = self.margin_px();
         let rendered = {
             let latency = &mut self.latency;
             let mut drawn = || latency.on_drawn();
-            renderer.render_marked(&screen, bar, status, shell.as_mut(), &mut drawn)
+            renderer.render_marked(&screen, bar, status, margin, shell.as_mut(), &mut drawn)
         };
         let present_at = std::time::Instant::now();
         let present_ns = monotonic_ns();
@@ -778,7 +794,7 @@ impl ApplicationHandler<Wake> for App {
             wgpu::Backends::all(),
             self.config.theme.terminal.background,
             font_pixels(self.config.font_size, self.scale),
-            &self.config.font_family,
+            &self.config.fonts(),
         ) {
             Ok(renderer) => renderer,
             Err(message) => {
@@ -813,6 +829,14 @@ impl ApplicationHandler<Wake> for App {
                 "config: the family '{}' is not installed, so '{face}' is drawn instead",
                 self.config.font_family
             );
+        }
+        // Which cut bold text gets: the family's own, or a doubled normal glyph.
+        match renderer.bold_face() {
+            Some(bold) => eprintln!("config: bold text draws '{bold}'"),
+            None => eprintln!(
+                "config: '{}' has no bold cut, so bold text is drawn twice",
+                renderer.font_name()
+            ),
         }
         // The shell shares the device and the frame loop of the grid, so it is built
         // from the renderer, one surface for both.

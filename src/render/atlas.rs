@@ -13,8 +13,11 @@
 //! glyph wider than the cell is drawn smaller so it stays inside its box. Colour fonts
 //! are not drawn: only outline glyphs are used here.
 //!
-//! Italic text uses its own rasterisation, slanted by `ITALIC_DEGREES`. Bold is not a
-//! separate shape: the painter draws the upright glyph twice, one pixel apart.
+//! Italic text uses its own rasterisation, slanted by `ITALIC_DEGREES`. Bold text is
+//! rasterised from the face the config names for it, at its own weight, so a family with
+//! a real bold cut shows that cut. A family without one, or a character the bold face
+//! lacks, is drawn as the upright glyph twice, one pixel apart: the same faux bold every
+//! terminal falls back to.
 
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
@@ -22,6 +25,63 @@ use std::time::{Duration, Instant};
 use swash::scale::{Render, ScaleContext, Source};
 use swash::zeno::{Angle, Transform};
 use swash::FontRef;
+
+use crate::font::Fonts;
+
+/// One glyph of one style. Bold is a style of its own, not a tint: a bold cell is
+/// rasterised from the bold face, so its shapes are the ones its family drew.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct GlyphKey {
+    pub ch: char,
+    pub italic: bool,
+    pub bold: bool,
+}
+
+impl GlyphKey {
+    /// The upright, normal-weight glyph of `ch`.
+    pub fn plain(ch: char) -> Self {
+        Self {
+            ch,
+            italic: false,
+            bold: false,
+        }
+    }
+}
+
+/// A character and its italic flag is the upright, normal-weight glyph: the key most
+/// callers want, and the one the tests read.
+impl From<(char, bool)> for GlyphKey {
+    fn from((ch, italic): (char, bool)) -> Self {
+        Self {
+            ch,
+            italic,
+            bold: false,
+        }
+    }
+}
+
+impl From<char> for GlyphKey {
+    fn from(ch: char) -> Self {
+        Self::plain(ch)
+    }
+}
+
+/// A borrowed setting is copied for the builder, which owns it.
+impl From<&Fonts> for Fonts {
+    fn from(fonts: &Fonts) -> Self {
+        fonts.clone()
+    }
+}
+
+/// A family name alone is that family at the default weights.
+impl From<&str> for Fonts {
+    fn from(family: &str) -> Self {
+        Self {
+            family: family.to_string(),
+            ..Self::default()
+        }
+    }
+}
 
 const COLUMNS: u32 = 16;
 const PAD: u32 = 4;
@@ -79,11 +139,14 @@ pub struct Atlas {
     /// The box each character sits in and the face that drew it. The texture rectangle
     /// is worked out when it is asked for, because the atlas grows and every rectangle
     /// would go stale.
-    slots: HashMap<(char, bool), Slot>,
+    slots: HashMap<GlyphKey, Slot>,
     /// Characters no face can draw, so the chain is not asked twice.
-    missing: HashSet<(char, bool)>,
+    missing: HashSet<GlyphKey>,
     /// A character whose face scan ran out of budget, and the face index to resume at.
-    scanning: Option<(char, bool, usize)>,
+    scanning: Option<(GlyphKey, usize)>,
+    /// The bold face as a sentence, for the log: `None` means the family has no bold cut
+    /// and bold text is drawn as the normal glyph twice.
+    pub bold_face: Option<String>,
     /// True when the last `ensure` left work for the next frame.
     pending: bool,
     faces: Chain,
@@ -94,11 +157,17 @@ pub struct Atlas {
 }
 
 impl Atlas {
-    /// The texture rectangle for `ch`, or `None` when no face has a glyph for it.
-    pub fn uv(&self, ch: char, italic: bool) -> Option<[f32; 4]> {
+    /// The texture rectangle for one glyph, or `None` when no face has it.
+    pub fn uv(&self, key: impl Into<GlyphKey>) -> Option<[f32; 4]> {
         self.slots
-            .get(&(ch, italic))
+            .get(&key.into())
             .map(|slot| box_uv(slot.index, self.width, self.height, self.box_w, self.box_h))
+    }
+
+    /// True when this bold glyph has no bold face behind it, so the painter must draw it
+    /// twice to thicken it.
+    pub fn faux(&self, key: impl Into<GlyphKey>) -> bool {
+        self.slots.get(&key.into()).is_some_and(|slot| slot.faux)
     }
 
     /// The centre of the solid white box, for backgrounds, underlines and the cursor.
@@ -157,17 +226,20 @@ impl Atlas {
         self.pending
     }
 
-    /// Which face drew `ch`, once the atlas has it.
-    pub fn drawn_by(&self, ch: char, italic: bool) -> Option<usize> {
-        self.slots.get(&(ch, italic)).map(|slot| slot.face)
+    /// Which face drew a glyph, once the atlas has it.
+    pub fn drawn_by(&self, key: impl Into<GlyphKey>) -> Option<usize> {
+        self.slots.get(&key.into()).map(|slot| slot.face)
     }
 
-    /// `family` is the configured name; an empty one, or one the system does not have,
-    /// falls back to the generic monospace face. Nothing is rasterised here: the first
-    /// `ensure` call does that, once the screen says which characters matter.
-    pub fn build(font_size: f32, family: &str) -> Result<Self, String> {
-        let (faces, name) = Chain::load(family)?;
+    /// `fonts` is what the config asks for; a family it does not name, or one the system
+    /// does not have, falls back to the bundled face and then to the monospace face.
+    /// Nothing is rasterised here: the first `ensure` call does that, once the screen says
+    /// which characters matter.
+    pub fn build(font_size: f32, fonts: impl Into<Fonts>) -> Result<Self, String> {
+        let fonts = fonts.into();
+        let (faces, name) = Chain::load(&fonts)?;
         let description = faces.description.clone();
+        let bold_face = faces.bold_face.clone();
         let primary = faces.candidates[0];
         let (data, index) = faces
             .db
@@ -220,6 +292,7 @@ impl Atlas {
             slots: HashMap::new(),
             missing: HashSet::new(),
             scanning: None,
+            bold_face,
             pending: false,
             faces,
             font_size,
@@ -237,7 +310,8 @@ impl Atlas {
     /// next frame, and `pending` says so. Returns true when the pixels changed.
     pub fn ensure<I>(&mut self, cells: I) -> bool
     where
-        I: IntoIterator<Item = (char, bool)>,
+        I: IntoIterator,
+        I::Item: Into<GlyphKey>,
     {
         self.pending = false;
         let deadline = Instant::now() + FRAME_BUDGET;
@@ -246,8 +320,9 @@ impl Atlas {
 
         let mut queued = HashSet::new();
         let mut queue = std::collections::VecDeque::new();
-        let scanning = self.scanning.map(|(ch, italic, _)| (ch, italic));
+        let scanning = self.scanning.map(|(key, _)| key);
         for key in cells {
+            let key = key.into();
             if Some(key) == scanning || self.slots.contains_key(&key) || self.missing.contains(&key)
             {
                 continue;
@@ -262,38 +337,47 @@ impl Atlas {
         // pieces of the same budget, so a big collection never lands in one frame.
         while added < NEW_PER_CALL && Instant::now() < deadline {
             self.faces.fill(deadline);
-            let (ch, italic, from) = match self.scanning.take() {
+            let (key, from) = match self.scanning.take() {
                 Some(item) => item,
                 None => match queue.pop_front() {
-                    Some(item) => (item.0, item.1, 0),
+                    Some(item) => (item, 0),
                     None => break,
                 },
             };
-            match self.step(ch, italic, from, deadline) {
+            match self.step(key, from, deadline) {
                 Step::Drawn => {
                     changed = true;
                     added += 1;
                 }
                 Step::Missing => {
-                    self.missing.insert((ch, italic));
+                    self.missing.insert(key);
                 }
-                Step::More(next) => self.scanning = Some((ch, italic, next)),
+                Step::More(next) => self.scanning = Some((key, next)),
             }
         }
         self.pending = self.scanning.is_some() || !queue.is_empty() || self.faces.filling();
         changed
     }
 
-    /// Looks for a face for one character, from face `from` onwards, until `deadline`.
-    fn step(&mut self, ch: char, italic: bool, from: usize, deadline: Instant) -> Step {
+    /// Looks for a face for one glyph, from face `from` onwards, until `deadline`.
+    fn step(&mut self, key: GlyphKey, from: usize, deadline: Instant) -> Step {
         let total = self.faces.face_count();
         let mut start = from;
 
-        // The faces that answered before are asked first: a screen of one script is found
-        // there instead of walking the whole chain for each character.
         if from == 0 {
-            match self.faces.recent_face(ch, deadline) {
-                Ok(Some(index)) => match self.draw(ch, italic, index) {
+            // Bold text is asked of the bold face first: the family's own bold cut is the
+            // shape a reader expects, and the rest of the chain is only a fallback.
+            if key.bold {
+                if let Some(index) = self.faces.bold {
+                    if let Some(step) = self.draw(key, index) {
+                        return step;
+                    }
+                }
+            }
+            // The faces that answered before are asked next: a screen of one script is
+            // found there instead of walking the whole chain for each character.
+            match self.faces.recent_face(key.ch, deadline) {
+                Ok(Some(index)) => match self.draw(key, index) {
                     Some(step) => return step,
                     None => start = index + 1,
                 },
@@ -306,8 +390,8 @@ impl Atlas {
 
         let end = (start + SCAN_PER_CALL).min(total);
         loop {
-            match self.faces.scan(ch, start, end, deadline) {
-                Ok(Some(index)) => match self.draw(ch, italic, index) {
+            match self.faces.scan(key.ch, start, end, deadline) {
+                Ok(Some(index)) => match self.draw(key, index) {
                     Some(step) => return step,
                     None => {
                         start = index + 1;
@@ -327,15 +411,18 @@ impl Atlas {
         }
     }
 
-    /// Draws one face's glyph for `ch`. `None` when the face has the character but cannot
+    /// Draws one face's glyph for `key`. `None` when the face has the character but cannot
     /// draw it, because a glyph with no outline (a colour emoji, for one) is skipped and
     /// the next face is asked.
-    fn draw(&mut self, ch: char, italic: bool, index: usize) -> Option<Step> {
+    fn draw(&mut self, key: GlyphKey, index: usize) -> Option<Step> {
         let id = self.faces.id(index);
         let glyph = self
             .faces
-            .render(id, ch, self.font_size, italic, self.box_w)?;
-        if self.place(ch, italic, index, glyph) {
+            .render(id, key.ch, self.font_size, key.italic, self.box_w)?;
+        // Bold drawn by any face but the bold one has no thick strokes of its own, so the
+        // painter adds a second pass one pixel over.
+        let faux = key.bold && Some(index) != self.faces.bold;
+        if self.place(key, index, glyph, faux) {
             Some(Step::Drawn)
         } else {
             // The atlas is full, so nothing more can be drawn.
@@ -345,7 +432,7 @@ impl Atlas {
 
     /// Puts a rasterised glyph into the next free box and remembers where it is. False
     /// when the atlas is full and the glyph did not fit.
-    fn place(&mut self, ch: char, italic: bool, face: usize, glyph: Glyph) -> bool {
+    fn place(&mut self, key: GlyphKey, face: usize, glyph: Glyph, faux: bool) -> bool {
         if self.glyphs >= MAX_GLYPHS {
             return false;
         }
@@ -372,7 +459,14 @@ impl Atlas {
             glyph.height,
             &glyph.data,
         );
-        self.slots.insert((ch, italic), Slot { index: slot, face });
+        self.slots.insert(
+            key,
+            Slot {
+                index: slot,
+                face,
+                faux,
+            },
+        );
         self.glyphs += 1;
         self.generation += 1;
         true
@@ -400,6 +494,8 @@ struct Slot {
     index: u32,
     /// The face in the chain, so a test can see the chain at work.
     face: usize,
+    /// A bold glyph whose face has no bold cut: the painter draws it twice.
+    faux: bool,
 }
 
 /// A glyph as pixels, ready to blit. The rasteriser's image borrows its scaler, so the
@@ -435,6 +531,10 @@ struct Chain {
     cached_bytes: usize,
     /// The primary face as a sentence, for the log.
     description: String,
+    /// The bold face's place in `candidates`, when the family has one.
+    bold: Option<usize>,
+    /// The bold face as a sentence, for the log.
+    bold_face: Option<String>,
     /// Moves on every lookup, to say which face was used least recently.
     clock: u64,
     /// How many times a face had to be read from the system, which is the slow part.
@@ -485,45 +585,50 @@ fn describe(db: &fontdb::Database, id: fontdb::ID) -> String {
 }
 
 impl Chain {
-    fn load(family: &str) -> Result<(Self, String), String> {
+    fn load(fonts: &Fonts) -> Result<(Self, String), String> {
         let db = crate::font::database();
-        // An empty family is the bundled face, not "whatever the desktop calls monospace":
-        // the generic family is answered from a set that has no order, so asking it would
-        // draw a different face on different runs of the same program.
-        let bundled = fontdb::Family::Name(crate::font::BUNDLED_FAMILY);
-        let families: &[fontdb::Family] = if family.trim().is_empty() {
-            &[bundled, fontdb::Family::Monospace]
-        } else {
-            &[
-                fontdb::Family::Name(family),
-                bundled,
-                fontdb::Family::Monospace,
-            ]
-        };
-        let query = fontdb::Query {
-            families,
-            weight: fontdb::Weight::NORMAL,
+        // An empty family, or the bundled name, is the face in this binary: the same family
+        // on the disk can be another cut, and italic text from a font nobody asked for is
+        // worse than no fallback at all. The generic monospace family is not asked first
+        // because it is answered from a set that has no order, and would draw a different
+        // face on different runs of the same program.
+        let bundled = crate::font::bundled_face(&db);
+        let generic = db.query(&fontdb::Query {
+            families: &[fontdb::Family::Monospace],
+            weight: fontdb::Weight(fonts.weight.clamp(1, 1000)),
             stretch: fontdb::Stretch::Normal,
             style: fontdb::Style::Normal,
-        };
-        // The bundle, when the config names it, is the face in this binary: the same family
-        // on the disk can be another cut, and italic text from a font nobody asked for is
-        // worse than no fallback at all.
-        let primary = crate::font::is_bundled(family)
-            .then(|| crate::font::bundled_face(&db))
-            .flatten()
-            .or_else(|| db.query(&query))
-            .or_else(|| db.faces().find(|face| face.monospaced).map(|face| face.id))
-            .or_else(|| db.faces().next().map(|face| face.id))
-            .ok_or_else(|| format!("no usable font among {} faces", db.len()))?;
+        });
+        let primary = if crate::font::is_bundled(&fonts.family) {
+            bundled
+        } else {
+            crate::font::face_for(&db, &fonts.family, fonts.weight).map(|(id, _)| id)
+        }
+        .or(bundled)
+        .or(generic)
+        .or_else(|| db.faces().find(|face| face.monospaced).map(|face| face.id))
+        .or_else(|| db.faces().next().map(|face| face.id))
+        .ok_or_else(|| format!("no usable font among {} faces", db.len()))?;
         let name = db
             .face(primary)
             .and_then(|face| face.families.first().map(|(name, _)| name.clone()))
             .unwrap_or_default();
         let description = describe(&db, primary);
+        // Bold text has its own face, at the weight the config names for it. A family with
+        // no second cut answers with the same face, and that is no bold face at all: the
+        // painter thickens the normal glyph instead.
+        let bold_family = fonts.bold_family();
+        let bold = if crate::font::is_bundled(bold_family) {
+            None
+        } else {
+            crate::font::face_for(&db, bold_family, fonts.bold_weight)
+                .map(|(id, _)| id)
+                .filter(|id| *id != primary)
+        };
+        let bold_face = bold.map(|id| describe(&db, id));
         let mut rest: Vec<fontdb::ID> = db
             .faces()
-            .filter(|face| face.id != primary)
+            .filter(|face| face.id != primary && Some(face.id) != bold)
             .map(|face| face.id)
             .collect();
         // Monospaced faces first, because a fallback from one fits a cell better, then by
@@ -542,8 +647,12 @@ impl Chain {
                 .cmp(&monospaced(b))
                 .then_with(|| name(a).cmp(&name(b)))
         });
-        let mut candidates = Vec::with_capacity(rest.len() + 1);
+        let mut candidates = Vec::with_capacity(rest.len() + 2);
         candidates.push(primary);
+        let bold_index = bold.map(|id| {
+            candidates.push(id);
+            1
+        });
         candidates.extend(rest);
         candidates.truncate(MAX_FACES);
         Ok((
@@ -554,6 +663,8 @@ impl Chain {
                 cache: Vec::new(),
                 cached_bytes: 0,
                 description,
+                bold: bold_index,
+                bold_face,
                 clock: 0,
                 reads: 0,
             },

@@ -38,8 +38,13 @@ The band is 34 points tall, so at scale 1 it takes 34 physical pixels: the grid 
 is `(height - 34) / cell_height` rows, and the whole window when the bar is off. The grid
 is drawn 1:1 inside that band: the shader turns pixels into clip space against the band's
 height, and the pass viewport puts the band below the bar. A whole window height would
-squeeze every row by the bar's share. What is left below the last whole row takes the
-terminal's background, so the window ends where the grid ends.
+squeeze every row by the bar's share, and a band that kept the status bar's height would
+squeeze them by that share. What is left below the last whole row takes the terminal's
+background, so the window ends where the grid ends.
+
+The `margin` key keeps an empty border around the grid, in logical pixels. It is taken
+off the width and the height before the rows and columns are counted, and the viewport
+and the shader's own area are inset by it, so the cells stay square and whole pixels.
 
 ## Clicks
 

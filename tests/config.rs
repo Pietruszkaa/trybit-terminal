@@ -50,6 +50,41 @@ fn a_font_that_did_not_build_is_not_recorded() {
 }
 
 #[test]
+fn the_font_settings_are_the_ones_the_file_names() {
+    let config = parse(
+        "font_weight = 300\nfont_bold_family = \"Adwaita Mono\"\nfont_bold_weight = 800\nmargin = 12\n",
+    )
+    .expect("four font settings");
+    assert_eq!(config.font_weight, 300);
+    assert_eq!(config.font_bold_family, "Adwaita Mono");
+    assert_eq!(config.font_bold_weight, 800);
+    assert_eq!(config.margin, 12);
+    assert_eq!(
+        config.fonts().bold_family(),
+        "Adwaita Mono",
+        "bold text names its own family"
+    );
+
+    let defaults = Config::default();
+    assert_eq!(defaults.font_weight, 400);
+    assert_eq!(defaults.font_bold_weight, 700);
+    assert_eq!(
+        defaults.fonts().bold_family(),
+        defaults.font_family,
+        "an empty bold family is the normal one"
+    );
+
+    for (key, value) in [
+        ("font_weight", "50"),
+        ("font_bold_weight", "1000"),
+        ("margin", "500"),
+    ] {
+        let err = parse(&format!("{key} = {value}\n")).unwrap_err();
+        assert!(err.contains(key), "{err}");
+    }
+}
+
+#[test]
 fn the_disks_are_the_ones_the_file_names() {
     let config = parse("[status]\ndisk_mounts = [\"/\", \"/data\"]\n").expect("two disks");
     assert_eq!(config.disk_mounts, ["/", "/data"]);

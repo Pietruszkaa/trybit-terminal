@@ -210,7 +210,13 @@ impl ApplicationHandler for Spike {
             }
         };
         let background = self.emulator.default_colours().1;
-        match Renderer::new(window.clone(), self.backends, background, 15.0, "") {
+        match Renderer::new(
+            window.clone(),
+            self.backends,
+            background,
+            15.0,
+            &trybit_terminal::font::Fonts::default(),
+        ) {
             Ok(renderer) => {
                 let (cell_w, cell_h) = renderer.cell_size();
                 let _ = window.request_inner_size(winit::dpi::PhysicalSize::new(

@@ -12,6 +12,7 @@ use std::sync::Arc;
 use winit::window::Window;
 
 use crate::emulator::Colour;
+use crate::font::Fonts;
 use painter::Painter;
 
 /// The device limits both paths ask for: the conservative downlevel set, but with
@@ -61,7 +62,7 @@ impl Renderer {
         backends: wgpu::Backends,
         background: Colour,
         font_size: f32,
-        font_family: &str,
+        fonts: &Fonts,
     ) -> Result<Self, String> {
         let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor {
             backends,
@@ -119,7 +120,7 @@ impl Renderer {
             view_formats: vec![],
         };
         surface.configure(&device, &config);
-        let painter = Painter::new(&device, &queue, format, background, font_size, font_family)?;
+        let painter = Painter::new(&device, &queue, format, background, font_size, fonts)?;
 
         Ok(Self {
             surface,
@@ -168,12 +169,17 @@ impl Renderer {
         self.painter.face()
     }
 
+    /// The grid's bold face, or `None` when the family has no bold cut.
+    pub fn bold_face(&self) -> Option<&str> {
+        self.painter.bold_face()
+    }
+
     /// Rasterises another font and swaps the atlas in place. No surface, device or
     /// window is touched, so the change shows on the next frame. Returns the new
     /// cell size, which decides the grid.
-    pub fn set_font(&mut self, font_size: f32, font_family: &str) -> Result<(u32, u32), String> {
+    pub fn set_font(&mut self, font_size: f32, fonts: &Fonts) -> Result<(u32, u32), String> {
         self.painter
-            .set_font(&self.device, &self.queue, font_size, font_family)
+            .set_font(&self.device, &self.queue, font_size, fonts)
     }
 
     /// True when the atlas still has glyphs to rasterise: draw the frame, then draw
@@ -220,12 +226,13 @@ impl Renderer {
     }
 
     pub fn render(&mut self, screen: &[Vec<crate::emulator::Cell>]) -> Result<Timing, String> {
-        self.render_marked(screen, 0, 0, None, &mut || {})
+        self.render_marked(screen, 0, 0, 0, None, &mut || {})
     }
 
     /// `render`, but the grid starts `top` pixels down and `shell` draws the bar in the
     /// same frame. The whole window is cleared, the grid is drawn into the band below the
     /// bar with the render pass's viewport, and the shell is drawn over the clear on top.
+    /// `margin` is the empty border the grid keeps from every edge, in pixels.
     /// Then `drawn` runs: the latency probe marks the end of the app's work there, which
     /// is the point upstream's own log reports.
     pub fn render_marked(
@@ -233,22 +240,26 @@ impl Renderer {
         screen: &[Vec<crate::emulator::Cell>],
         top: u32,
         bottom: u32,
+        margin: u32,
         mut shell: Option<&mut crate::ui::shell::Shell>,
         drawn: &mut dyn FnMut(),
     ) -> Result<Timing, String> {
         let build_start = std::time::Instant::now();
         self.settle();
-        // The shader turns a pixel into clip space against the band the grid owns, and the
-        // pass viewport then maps that band onto the window below the bar. Passing the
-        // whole window here would squeeze every row by the bar's share.
+        // The shader turns a pixel into clip space against the area the grid owns, and the
+        // pass viewport maps that area onto the window below the bar. Passing the whole
+        // window here would squeeze every row by the bar's share, and passing the band
+        // with the status bar left out would squeeze them by its share.
+        let width = self.config.width.saturating_sub(2 * margin).max(1);
         let band = self
             .config
             .height
             .saturating_sub(top)
             .saturating_sub(bottom)
+            .saturating_sub(2 * margin)
             .max(1);
         self.painter
-            .prepare(&self.device, &self.queue, self.config.width, band, screen);
+            .prepare(&self.device, &self.queue, width, band, screen);
 
         let frame = self
             .surface
@@ -278,18 +289,16 @@ impl Renderer {
             // The grid owns everything below the bar. The shader turns pixels into clip
             // space against the whole surface, so moving the viewport is enough: no
             // offset goes into the shader and the cell geometry does not change.
-            let (width, height) = (self.config.width, self.config.height);
-            let top = top.min(height.saturating_sub(1));
-            if top > 0 {
-                pass.set_viewport(
-                    0.0,
-                    top as f32,
-                    width as f32,
-                    (height - top) as f32,
-                    0.0,
-                    1.0,
-                );
-            }
+            let height = self.config.height;
+            let top = (top + margin).min(height.saturating_sub(1));
+            pass.set_viewport(
+                margin as f32,
+                top as f32,
+                width as f32,
+                band as f32,
+                0.0,
+                1.0,
+            );
             self.painter.record(&mut pass);
         }
         // The shell draws over the band the grid left free, in its own pass on the same

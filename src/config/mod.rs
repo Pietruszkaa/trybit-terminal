@@ -17,6 +17,10 @@ pub const DEFAULT_TOML: &str = include_str!("../../assets/config.toml");
 
 /// The smallest and largest font size the config accepts, in pixels.
 pub const FONT_SIZE: std::ops::RangeInclusive<f32> = 6.0..=48.0;
+/// The font weights the config accepts, the same 100 to 900 Tabby offers.
+pub const FONT_WEIGHT: std::ops::RangeInclusive<u16> = 100..=900;
+/// The largest border the window keeps around the grid, in logical pixels.
+pub const MARGIN: std::ops::RangeInclusive<u32> = 0..=64;
 /// The largest scrollback the config accepts, in lines.
 pub const SCROLLBACK: std::ops::RangeInclusive<usize> = 0..=1_000_000;
 
@@ -28,6 +32,13 @@ pub struct Config {
     pub theme: Theme,
     pub font_family: String,
     pub font_size: f32,
+    /// The weight normal text asks of its family, 100 to 900.
+    pub font_weight: u16,
+    /// The family bold text is drawn in; empty means the normal family.
+    pub font_bold_family: String,
+    pub font_bold_weight: u16,
+    /// The empty border around the grid, in logical pixels.
+    pub margin: u32,
     pub scrollback: usize,
     /// The mounts the status bar measures. One entry is one disk, so `/home` on the
     /// same filesystem as `/` is not a second, identical row unless it is named here.
@@ -70,6 +81,10 @@ impl Default for Config {
             theme: Theme::default(),
             font_family: crate::font::BUNDLED_FAMILY.to_string(),
             font_size: 14.0,
+            font_weight: 400,
+            font_bold_family: String::new(),
+            font_bold_weight: 700,
+            margin: 0,
             scrollback: 3500,
             disk_mounts: vec!["/".to_string()],
             tab_bar: true,
@@ -117,6 +132,30 @@ impl Config {
                 FONT_SIZE.end()
             ));
         }
+        let font_weight = raw.font_weight.unwrap_or(defaults.font_weight);
+        if !FONT_WEIGHT.contains(&font_weight) {
+            return Err(format!(
+                "font_weight {font_weight} is outside {} to {}",
+                FONT_WEIGHT.start(),
+                FONT_WEIGHT.end()
+            ));
+        }
+        let font_bold_weight = raw.font_bold_weight.unwrap_or(defaults.font_bold_weight);
+        if !FONT_WEIGHT.contains(&font_bold_weight) {
+            return Err(format!(
+                "font_bold_weight {font_bold_weight} is outside {} to {}",
+                FONT_WEIGHT.start(),
+                FONT_WEIGHT.end()
+            ));
+        }
+        let margin = raw.margin.unwrap_or(defaults.margin);
+        if !MARGIN.contains(&margin) {
+            return Err(format!(
+                "margin {margin} is outside {} to {}",
+                MARGIN.start(),
+                MARGIN.end()
+            ));
+        }
         let scrollback = raw.scrollback.unwrap_or(defaults.scrollback);
         if !SCROLLBACK.contains(&scrollback) {
             return Err(format!(
@@ -145,6 +184,10 @@ impl Config {
             theme,
             font_family: raw.font_family.unwrap_or(defaults.font_family),
             font_size,
+            font_weight,
+            font_bold_family: raw.font_bold_family.unwrap_or(defaults.font_bold_family),
+            font_bold_weight,
+            margin,
             scrollback,
             disk_mounts,
             tab_bar: raw.ui.tab_bar.unwrap_or(defaults.tab_bar),
@@ -166,7 +209,20 @@ impl Config {
         Config {
             font_family: old.font_family.clone(),
             font_size: old.font_size,
+            font_weight: old.font_weight,
+            font_bold_family: old.font_bold_family.clone(),
+            font_bold_weight: old.font_bold_weight,
             ..self
+        }
+    }
+
+    /// The four things the font layer asks for, in one value the renderer takes.
+    pub fn fonts(&self) -> crate::font::Fonts {
+        crate::font::Fonts {
+            family: self.font_family.clone(),
+            weight: self.font_weight,
+            bold_family: self.font_bold_family.clone(),
+            bold_weight: self.font_bold_weight,
         }
     }
 
@@ -214,6 +270,10 @@ struct RawConfig {
     theme: Option<String>,
     font_family: Option<String>,
     font_size: Option<f32>,
+    font_weight: Option<u16>,
+    font_bold_family: Option<String>,
+    font_bold_weight: Option<u16>,
+    margin: Option<u32>,
     scrollback: Option<usize>,
     #[serde(default)]
     ui: RawUi,

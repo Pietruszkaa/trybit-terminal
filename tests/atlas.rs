@@ -1,7 +1,8 @@
 //! The glyph atlas rasterises on demand and asks the fallback chain for characters the
 //! first face does not have. No GPU is needed: the atlas is pixels in memory.
 
-use trybit_terminal::render::atlas::{Atlas, CACHE_BYTES, CACHE_FACES, CACHE_FACE_BYTES};
+use trybit_terminal::font::Fonts;
+use trybit_terminal::render::atlas::{Atlas, GlyphKey, CACHE_BYTES, CACHE_FACES, CACHE_FACE_BYTES};
 
 fn atlas() -> Atlas {
     Atlas::build(15.0, "").expect("a system monospace face")
@@ -10,12 +11,15 @@ fn atlas() -> Atlas {
 #[test]
 fn a_character_is_rasterised_the_first_time_the_screen_shows_it() {
     let mut atlas = atlas();
-    assert!(atlas.uv('A', false).is_none(), "nothing is rasterised yet");
+    assert!(
+        atlas.uv(('A', false)).is_none(),
+        "nothing is rasterised yet"
+    );
 
     let changed = atlas.ensure([('A', false)]);
     assert!(changed, "a new character changes the pixels");
-    assert!(atlas.uv('A', false).is_some(), "the atlas now has it");
-    assert_eq!(atlas.uv('A', true), atlas.uv('A', true));
+    assert!(atlas.uv(('A', false)).is_some(), "the atlas now has it");
+    assert_eq!(atlas.uv(('A', true)), atlas.uv(('A', true)));
 
     assert!(!atlas.ensure([('A', false)]), "a second look costs nothing");
 }
@@ -36,8 +40,8 @@ fn the_chain_answers_whether_a_face_has_the_character() {
             frames += 1;
             assert!(frames < 2000, "{ch}: the scan stops making progress");
         }
-        let u = atlas.uv(ch, false);
-        let drawn = atlas.drawn_by(ch, false);
+        let u = atlas.uv((ch, false));
+        let drawn = atlas.drawn_by((ch, false));
         assert_eq!(
             u.is_some(),
             drawn.is_some(),
@@ -61,6 +65,65 @@ fn the_chain_answers_whether_a_face_has_the_character() {
     }
 }
 
+/// The bundled face has one cut, so bold text has no face of its own: it is the normal
+/// glyph twice. The key still holds both shapes, and the painter draws the doubled one.
+#[test]
+fn bold_text_is_drawn_twice_when_the_family_has_no_bold_cut() {
+    let mut atlas = atlas();
+    let bold = GlyphKey {
+        ch: 'B',
+        italic: false,
+        bold: true,
+    };
+    let normal = GlyphKey::plain('B');
+    atlas.ensure([normal, bold]);
+    while atlas.pending() {
+        atlas.ensure([normal, bold]);
+    }
+    assert!(atlas.uv(normal).is_some() && atlas.uv(bold).is_some());
+    assert_ne!(atlas.uv(normal), atlas.uv(bold), "each style has its box");
+    assert!(atlas.faux(bold), "there is no bold cut to draw");
+    assert!(!atlas.faux(normal), "normal text is never doubled");
+    assert_eq!(
+        atlas.drawn_by(bold),
+        atlas.drawn_by(normal),
+        "the same face drew both"
+    );
+}
+
+/// A family with a real bold cut draws bold glyphs from that cut, not as a doubled shape.
+/// The machine must have the family; a system without it has nothing to prove here.
+#[test]
+fn bold_text_is_drawn_from_the_bold_face_when_the_family_has_one() {
+    let fonts = Fonts {
+        family: "Liberation Mono".to_string(),
+        weight: 400,
+        bold_family: String::new(),
+        bold_weight: 700,
+    };
+    let mut atlas = Atlas::build(15.0, fonts).expect("an atlas");
+    if atlas.font_name != "Liberation Mono" {
+        return;
+    }
+    let bold = GlyphKey {
+        ch: 'B',
+        italic: false,
+        bold: true,
+    };
+    let normal = GlyphKey::plain('B');
+    atlas.ensure([normal, bold]);
+    while atlas.pending() {
+        atlas.ensure([normal, bold]);
+    }
+    assert!(atlas.uv(bold).is_some(), "bold text is drawn");
+    assert!(!atlas.faux(bold), "the family's own bold cut drew it");
+    assert_ne!(
+        atlas.drawn_by(bold),
+        atlas.drawn_by(normal),
+        "bold came from a face of its own"
+    );
+}
+
 #[test]
 fn a_character_no_face_has_draws_nothing_and_is_not_asked_again() {
     let mut atlas = atlas();
@@ -68,7 +131,7 @@ fn a_character_no_face_has_draws_nothing_and_is_not_asked_again() {
     let unassigned = '\u{0378}';
     assert_eq!(atlas.resolved_face(unassigned), None);
     assert!(!atlas.ensure([(unassigned, false)]));
-    assert!(atlas.uv(unassigned, false).is_none());
+    assert!(atlas.uv((unassigned, false)).is_none());
     let glyphs = atlas.glyphs();
     assert!(!atlas.ensure([(unassigned, false)]), "the answer is cached");
     assert_eq!(atlas.glyphs(), glyphs);
@@ -90,9 +153,9 @@ fn the_atlas_grows_by_rows_and_keeps_what_it_had() {
     assert!(atlas.height > height, "the atlas added rows");
     assert!(atlas.glyphs() > 90, "every printable ASCII character is in");
     for ch in ['a', 'Z', '~', '─'] {
-        assert!(atlas.uv(ch, false).is_some(), "{ch} survived the growth");
+        assert!(atlas.uv((ch, false)).is_some(), "{ch} survived the growth");
     }
-    let uv = atlas.uv('a', false).expect("a");
+    let uv = atlas.uv(('a', false)).expect("a");
     assert!(uv[2] > uv[0] && uv[3] > uv[1], "the rectangle is not empty");
 }
 
@@ -131,7 +194,7 @@ fn a_screen_of_new_characters_is_drawn_over_several_frames() {
         atlas.glyphs() - before
     );
     assert!(
-        atlas.uv(chars[0], false).is_some(),
+        atlas.uv((chars[0], false)).is_some(),
         "the first character is in"
     );
     assert!(

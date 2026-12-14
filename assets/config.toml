@@ -6,9 +6,19 @@
 theme = "trybit-dark"
 
 # The font the grid is drawn with, and its size in pixels. A name the system does not
-# have falls back to its monospace face.
+# have falls back to the bundled face, then to its monospace face.
 font_family = "LiterationMono Nerd Font Mono"
 font_size = 14.0
+
+# The weight normal text asks of its family, 100 to 900, as Tabby's font weight.
+font_weight = 400
+# The family bold text is drawn in. Empty means the normal family. When that family has
+# no bold cut, bold text is drawn as the normal glyph twice.
+font_bold_family = ""
+font_bold_weight = 700
+
+# The empty border around the grid, in pixels.
+margin = 0
 
 # Lines kept above the screen.
 scrollback = 3500
