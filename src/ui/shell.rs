@@ -14,6 +14,7 @@ use crate::emulator::Progress;
 use crate::stats::Stats;
 
 use super::context_menu;
+use super::palette;
 use super::profile_form;
 use super::profile_menu;
 use super::settings;
@@ -51,6 +52,8 @@ pub struct Shell {
     snippets: snippet_list::State,
     /// The popup that makes a snippet, or changes one.
     snippet_form: snippet_form::State,
+    /// The search list over every window action.
+    palette: palette::State,
     /// The settings panel at the bottom-left of the window.
     settings: settings::State,
     /// The faces the two layers draw with: the bar's, then the grid's. They are printed
@@ -95,6 +98,7 @@ impl Shell {
             form: profile_form::State::default(),
             snippets: snippet_list::State::default(),
             snippet_form: snippet_form::State::default(),
+            palette: palette::State::default(),
             settings: settings::State::default(),
             families: crate::font::families(),
             faces,
@@ -223,6 +227,10 @@ impl Shell {
             {
                 chosen = Some(Chosen::Snippet(answer));
             }
+            // The palette is drawn last: it sits over every other surface while it is out.
+            if let Some(action) = self.palette.show(ctx, theme, config, tabs) {
+                chosen = Some(Chosen::Palette(action));
+            }
         });
         self.state
             .handle_platform_output(window, output.platform_output);
@@ -292,6 +300,16 @@ impl Shell {
         self.context.request_repaint();
     }
 
+    /// Opens the command palette, or closes it when it is already out.
+    pub fn toggle_palette(&mut self) {
+        if self.palette.is_open() {
+            self.palette.close();
+        } else {
+            self.palette.open();
+        }
+        self.context.request_repaint();
+    }
+
     /// Opens or closes the settings panel.
     pub fn toggle_settings(&mut self) {
         self.settings.toggle();
@@ -306,6 +324,7 @@ impl Shell {
             || self.form.is_open()
             || self.snippets.is_open()
             || self.snippet_form.is_open()
+            || self.palette.is_open()
             || self.bar.menu_open()
     }
 
@@ -359,7 +378,10 @@ impl Shell {
     /// True while a text field of the shell has the keys, or a popup is open: then egui
     /// gets the keyboard, and the terminal does not.
     pub fn typing(&self) -> bool {
-        self.form.is_open() || self.snippet_form.is_open() || self.context.wants_keyboard_input()
+        self.form.is_open()
+            || self.snippet_form.is_open()
+            || self.palette.is_open()
+            || self.context.wants_keyboard_input()
     }
 
     /// Closes every menu, popup and the settings panel, as Escape does.
@@ -369,6 +391,7 @@ impl Shell {
         self.form.close();
         self.snippets.close();
         self.snippet_form.close();
+        self.palette.close();
         self.settings.close();
         self.bar.close_menu();
         self.context.request_repaint();

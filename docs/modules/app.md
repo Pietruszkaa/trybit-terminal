@@ -10,9 +10,10 @@ into shortcuts or into bytes for the shell, and keeps every pty the size of its 
 ## Keys
 
 The window's own chords are the file's: `[keys]` holds one per action (`new_tab`,
-`close_pane`, `split_horizontal`, `split_vertical`, `copy`, `paste`, `sidebar_mode` and
-`settings`), each a `Ctrl+Shift+letter` until the file or the settings panel's Keys group
-names another. A chord no action holds falls through to the program. `Ctrl+Shift+Left /
+`close_pane`, `split_horizontal`, `split_vertical`, `copy`, `paste`, `sidebar_mode`,
+`settings` and `palette`), each a `Ctrl+Shift+letter` until the file or the settings
+panel's Keys group names another. The palette's chord opens a search list over every
+window action; a chosen row runs the same function its key, tile or menu row runs. A chord no action holds falls through to the program. `Ctrl+Shift+Left /
 Right` resizes the split that holds the focused pane and `Ctrl+Tab` shows the next tab;
 neither is in the table. `Alt` and an arrow moves the focus to the pane in that
 direction. `Shift` with `PageUp` and `PageDown` moves the view over the scrollback by a

@@ -8,6 +8,7 @@
 pub mod context_menu;
 pub mod icons;
 pub mod layout;
+pub mod palette;
 pub mod profile_form;
 pub mod profile_menu;
 pub mod settings;
@@ -36,6 +37,8 @@ pub enum Chosen {
     Snippets(snippet_list::Event),
     /// What the snippet popup answered.
     Snippet(snippet_form::Answer),
+    /// The action the command palette chose.
+    Palette(palette::Action),
     /// One setting the panel changed.
     Settings(settings::Change),
 }

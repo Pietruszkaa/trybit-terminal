@@ -31,6 +31,7 @@ use crate::stats::{self, Sampler};
 use crate::ui::context_menu::{self, Item as MenuItem};
 use crate::ui::icons;
 use crate::ui::layout;
+use crate::ui::palette;
 use crate::ui::profile_form;
 use crate::ui::profile_menu;
 use crate::ui::settings;
@@ -953,6 +954,7 @@ impl App {
                 profile_form::Answer::Cancel => {}
             },
             Chosen::Settings(change) => self.apply_setting(change),
+            Chosen::Palette(action) => self.run_palette(event_loop, action),
             Chosen::Snippets(event) => self.handle_snippets(event),
             Chosen::Snippet(answer) => match answer {
                 snippet_form::Answer::Save { editing, snippet } => {
@@ -1156,7 +1158,7 @@ impl App {
                 if index < self.config.profiles.len() {
                     let name = self.config.profiles.remove(index).name;
                     // The snippets that name it are not touched. Their pin is now a name no
-                    // profile has, so they wait in the Vault until it is made again.
+                    // profile has, so they show `(gone)` until it is made again.
                     eprintln!("profiles: removed {name}");
                     self.save_config();
                 }
@@ -1389,6 +1391,75 @@ impl App {
                 }
                 self.redraw();
             }
+            keys::Action::Palette => {
+                if let Some(shell) = &mut self.ui {
+                    shell.toggle_palette();
+                }
+                self.redraw();
+            }
+        }
+    }
+
+    /// Runs the action the command palette chose.
+    fn run_palette(&mut self, event_loop: &ActiveEventLoop, action: palette::Action) {
+        match action {
+            palette::Action::Key(action) => self.run_action(event_loop, action),
+            palette::Action::NextTab => {
+                if let Some(mux) = &mut self.mux {
+                    mux.next_tab();
+                }
+                self.relayout();
+            }
+            palette::Action::PreviousTab => {
+                if let Some(mux) = &mut self.mux {
+                    mux.previous_tab();
+                }
+                self.relayout();
+            }
+            palette::Action::SelectTab(index) => {
+                let changed = self.mux.as_mut().is_some_and(|mux| mux.select_tab(index));
+                if changed {
+                    self.relayout();
+                }
+            }
+            palette::Action::CloseTab => {
+                let Some(index) = self.mux.as_ref().map(Mux::active) else {
+                    return;
+                };
+                self.close_tab(event_loop, index);
+            }
+            palette::Action::Focus(direction) => {
+                let area = self.pane_area();
+                if let Some(mux) = &mut self.mux {
+                    mux.focus_direction(direction, area);
+                }
+                self.redraw();
+            }
+            palette::Action::ResizeLeft => self.resize(-0.05),
+            palette::Action::ResizeRight => self.resize(0.05),
+            palette::Action::ScrollBack => {
+                let page = self.grid.1.saturating_sub(1).max(1) as isize;
+                self.scroll_view(page);
+            }
+            palette::Action::ScrollForward => {
+                let page = self.grid.1.saturating_sub(1).max(1) as isize;
+                self.scroll_view(-page);
+            }
+            palette::Action::ScrollBottom => self.scroll_to_bottom(),
+            palette::Action::OpenProfile(index) => self.new_tab_with_profile(index, false),
+            palette::Action::EditProfile(index) => {
+                self.handle_profile_menu(profile_menu::Item::Edit(index))
+            }
+            palette::Action::DeleteProfile(index) => {
+                self.handle_profile_menu(profile_menu::Item::Delete(index))
+            }
+            palette::Action::NewProfile => self.handle_sidebar(sidebar::Event::NewProfile),
+            palette::Action::NewSnippet => self.handle_snippets(snippet_list::Event::New),
+            palette::Action::RunSnippet(index) => self.handle_snippets(snippet_list::Event::Run {
+                index,
+                enter: false,
+            }),
+            palette::Action::Theme(name) => self.apply_setting(settings::Change::Theme(name)),
         }
     }
 

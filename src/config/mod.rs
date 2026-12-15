@@ -889,11 +889,12 @@ struct RawKeys {
     paste: Option<String>,
     sidebar_mode: Option<String>,
     settings: Option<String>,
+    palette: Option<String>,
 }
 
 impl RawKeys {
     /// Each action with the chord the table names for it, if it names one.
-    fn pairs(&self) -> [(Action, Option<&str>); 8] {
+    fn pairs(&self) -> [(Action, Option<&str>); 9] {
         [
             (Action::NewTab, self.new_tab.as_deref()),
             (Action::ClosePane, self.close_pane.as_deref()),
@@ -903,6 +904,7 @@ impl RawKeys {
             (Action::Paste, self.paste.as_deref()),
             (Action::SidebarMode, self.sidebar_mode.as_deref()),
             (Action::Settings, self.settings.as_deref()),
+            (Action::Palette, self.palette.as_deref()),
         ]
     }
 }

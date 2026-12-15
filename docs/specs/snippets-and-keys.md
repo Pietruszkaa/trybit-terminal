@@ -63,10 +63,11 @@ every one of them, including the ones whose host is gone.
 ## Keys
 
 A `Keys` category lists every action the window answers with its chord: the sidebar's
-three modes, split, close pane, copy, paste, new tab and the settings panel. A press on a
-row starts listening, the next chord is taken, and a chord already in use is refused with
-the name of the action that has it. The file keeps a `[keys]` table:
-`sidebar_mode = "Ctrl+Shift+B"`.
+three modes, split, close pane, copy, paste, new tab, the settings panel and the command
+palette. A press on a row starts listening, the next chord is taken, and a chord already
+in use is refused with the name of the action that has it. The file keeps a `[keys]`
+table: `sidebar_mode = "Ctrl+Shift+B"`. The palette's own `Ctrl+Shift+P` opens the search
+list over every window action (`docs/specs/window-shell.md`).
 
 A snippet's own `key` is caught the same way, in the snippet popup: a press on its `Key`
 button starts listening, the next chord becomes the key, and `Escape` keeps the old one.

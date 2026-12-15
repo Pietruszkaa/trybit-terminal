@@ -94,6 +94,7 @@ copy = "Ctrl+Shift+C"
 paste = "Ctrl+Shift+V"
 sidebar_mode = "Ctrl+Shift+B"
 settings = "Ctrl+Shift+S"
+palette = "Ctrl+Shift+P"
 
 # What the status bar shows: the machine's processor, memory, disks and network, and the
 # progress a program reports with `OSC 9;4`. Each one is a switch of its own.

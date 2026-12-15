@@ -20,11 +20,12 @@ pub enum Action {
     Paste,
     SidebarMode,
     Settings,
+    Palette,
 }
 
 impl Action {
     /// Every action, in the order the panel lists them.
-    pub const ALL: [Action; 8] = [
+    pub const ALL: [Action; 9] = [
         Action::NewTab,
         Action::ClosePane,
         Action::SplitHorizontal,
@@ -33,6 +34,7 @@ impl Action {
         Action::Paste,
         Action::SidebarMode,
         Action::Settings,
+        Action::Palette,
     ];
 
     /// The name the file uses, as `[keys] new_tab = "Ctrl+Shift+T"`.
@@ -46,6 +48,7 @@ impl Action {
             Action::Paste => "paste",
             Action::SidebarMode => "sidebar_mode",
             Action::Settings => "settings",
+            Action::Palette => "palette",
         }
     }
 
@@ -60,6 +63,7 @@ impl Action {
             Action::Paste => strings::KEYS_PASTE,
             Action::SidebarMode => strings::KEYS_SIDEBAR,
             Action::Settings => strings::KEYS_SETTINGS,
+            Action::Palette => strings::KEYS_PALETTE,
         }
     }
 
@@ -74,6 +78,7 @@ impl Action {
             Action::Paste => "Ctrl+Shift+V",
             Action::SidebarMode => "Ctrl+Shift+B",
             Action::Settings => "Ctrl+Shift+S",
+            Action::Palette => "Ctrl+Shift+P",
         }
     }
 }

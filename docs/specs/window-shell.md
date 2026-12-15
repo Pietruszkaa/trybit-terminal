@@ -18,9 +18,10 @@ A band of 34 points at the top of the window, above the panes (`ui.tab_bar`, def
   chevron in `ui.chev`, then three dots in `ui.led1`, `ui.led2` and `ui.led3`. Its
   proportions are the drawing's, so the dots and the chevron keep their ratio at any size,
   and the whole logo stands 27 points high in the 34 point bar.
-- A tab reads `N:title`, the pane's title, or `shell` when the pane has none. The active
-  tab is a rounded fill in `ui.accent` with `ui.accent_contrast` text; the others are
-  `ui.text_muted`, and `ui.text` on `ui.surface_2` while the pointer is over them.
+- A tab reads `N:title`, the name of the profile the tab was opened with or
+  `user@host`. The active tab is a rounded fill in `ui.accent` with `ui.accent_contrast`
+  text; the others are `ui.text_muted`, and `ui.text` on `ui.surface_2` while the pointer
+  is over them.
 - The cross on the active tab closes that tab and every pane in it, and turns `ui.danger`
   under the pointer. It is left out when the tab has no room for it, so a narrow window
   never shows half a button.
@@ -62,13 +63,33 @@ text field of the shell has the focus (`Shell::typing`), so every other key reac
 program, Tab included. The reason is egui-winit's: it consumes Tab always, because Tab
 moves egui's own focus to its first button, and from then on every key is consumed
 because a widget holds the focus; in a terminal that is a frozen window. The shell is
-driven by the pointer, except the profile popup, whose fields take the keys while it is
-open. `App::on_key` asks the same question, so a typed key never reaches both.
+driven by the pointer, except the popups whose fields take the keys while they are open:
+the profile and snippet popups, and the command palette. `App::on_key` asks the same
+question, so a typed key never reaches both.
 
 The window's chords are the file's: `[keys]` names one chord per action (the new tab, the
-close, the two splits, copy, paste, the sidebar's three modes and this panel), each
-`Ctrl+Shift+letter` by default, and the panel's Keys group catches a new one for any of
-them. A chord no action holds goes to the program, so no key does nothing by accident.
+close, the two splits, copy, paste, the sidebar's three modes, this panel and the command
+palette), each `Ctrl+Shift+letter` by default, and the panel's Keys group catches a new one
+for any of them. A chord no action holds goes to the program, so no key does nothing by
+accident.
+
+## The command palette
+
+`Ctrl+Shift+P` opens the command palette (`src/ui/palette.rs`) near the top of the window:
+a search field, then one row per window action, with the chord that also runs it at the
+right. The rows are the window's own actions (the Keys group's rows, the palette itself
+aside), the tabs (next, previous, go to a tab, close the active tab), the focus and the
+split's size, the scrollback's three moves, the profiles (open, edit, delete, new), the
+snippets (run one, new) and the eight themes.
+
+Typing narrows the list: a row stays while the query, in any case, is in its words or in
+its chord. The first row that matches is selected, the up and down arrows move the
+selection, and Enter or a press on a row runs it and closes the palette. Escape, a press
+outside the palette or the chord again closes it with nothing run. While the palette is
+out it holds the keyboard, as a popup does: `Shell::typing` is true, so the typed keys
+reach the search field and not the program. The keys the palette reads (arrows, Enter,
+Escape) are taken before the search field sees them, so the field neither moves its own
+cursor nor takes a line break.
 
 ## The sidebar
 
@@ -157,8 +178,8 @@ shown at a time on the right:
 - **Look**: the theme, the font family, the font size, the weight of normal text and the
   weight of bold text;
 - **Terminal**: the scrollback;
-- **User interface**: the sidebar's three modes, the width the unfolded panel opens at,
-  the status bar switch and whether a profile tab closes at the end;
+- **User interface**: the sidebar's three modes, the status bar switch and whether a
+  profile tab closes at the end (the unfolded panel's width is the drag's);
 - **Status bar**: the style (percents or bars) and the five switches of the band;
 - **Keys**: one row per action, with the chord that runs it;
 - **Snippets**: every snippet, with the popup behind `Edit` and `+ New snippet`
@@ -197,7 +218,8 @@ tile: the snippets of the active profile's tab first, then the ones that belong 
 profile, then `+ New snippet`. A press types a snippet into the focused pane, and a
 `Ctrl` press also presses Enter. A right press opens the snippet popup on it, where it can
 be changed or removed (`src/ui/snippet_form.rs`); the same popup makes a new one. A
-snippet pinned to a profile that is gone keeps its pin and shows in the Vault.
+snippet pinned to a profile that is gone keeps its pin and shows `(gone)` in the
+Snippets group.
 
 The sidebar runs to the window's floor: the status bar fills the room to its left, so the
 band does not cross under the rail. A press on a profile shows the last tab that profile

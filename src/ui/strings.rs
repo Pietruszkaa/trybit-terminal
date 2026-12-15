@@ -115,6 +115,28 @@ pub const SETTINGS_SIDEBAR: &str = "Sidebar";
 pub const SETTINGS_STATUS_BAR: &str = "Status bar";
 pub const SETTINGS_CLOSE_PROFILE_TABS: &str = "Close a profile tab at the end";
 
+/// The command palette: one search list over every window action.
+pub const PALETTE_TITLE: &str = "Search actions";
+pub const PALETTE_NONE: &str = "No action matches.";
+pub const PALETTE_NEXT_TAB: &str = "Next tab";
+pub const PALETTE_PREVIOUS_TAB: &str = "Previous tab";
+pub const PALETTE_TAB: &str = "Go to tab";
+pub const PALETTE_CLOSE_TAB: &str = "Close tab";
+pub const PALETTE_FOCUS_LEFT: &str = "Focus pane left";
+pub const PALETTE_FOCUS_RIGHT: &str = "Focus pane right";
+pub const PALETTE_FOCUS_UP: &str = "Focus pane up";
+pub const PALETTE_FOCUS_DOWN: &str = "Focus pane down";
+pub const PALETTE_RESIZE_LEFT: &str = "Shrink pane";
+pub const PALETTE_RESIZE_RIGHT: &str = "Grow pane";
+pub const PALETTE_SCROLL_BACK: &str = "Scroll back a page";
+pub const PALETTE_SCROLL_FORWARD: &str = "Scroll forward a page";
+pub const PALETTE_SCROLL_BOTTOM: &str = "Scroll to newest line";
+pub const PALETTE_OPEN_PROFILE: &str = "Open profile";
+pub const PALETTE_EDIT_PROFILE: &str = "Edit profile";
+pub const PALETTE_DELETE_PROFILE: &str = "Delete profile";
+pub const PALETTE_RUN_SNIPPET: &str = "Run snippet";
+pub const PALETTE_THEME: &str = "Theme";
+
 /// The Keys group: one row per action, with the chord that runs it.
 pub const SETTINGS_KEYS: &str = "Keys";
 pub const SETTINGS_SNIPPETS: &str = "Snippets";
@@ -126,6 +148,7 @@ pub const KEYS_COPY: &str = "Copy";
 pub const KEYS_PASTE: &str = "Paste";
 pub const KEYS_SIDEBAR: &str = "Sidebar mode";
 pub const KEYS_SETTINGS: &str = "Settings panel";
+pub const KEYS_PALETTE: &str = "Command palette";
 pub const SETTINGS_KEYS_PRESS: &str = "Press a chord…";
 pub const SETTINGS_KEYS_NOTE: &str =
     "Press a chord to listen for the next key. Escape keeps the chord that was there.";

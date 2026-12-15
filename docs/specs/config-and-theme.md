@@ -40,6 +40,7 @@ sidebar_width = 176       # the unfolded panel's width; a drag writes it, 112 to
 [keys]                    # one chord per action; an action named here takes its chord
 new_tab = "Ctrl+Shift+T"
 sidebar_mode = "Ctrl+Shift+B" # a missing action keeps its default chord
+palette = "Ctrl+Shift+P"
 [status]
 style = "percent"         # or "bars": a small bar instead of a percentage
 [profiles]                # optional: a name and the command it starts
