@@ -15,14 +15,10 @@ pub const TAB_NUMBER: char = ':';
 /// A tab whose pane has no title of its own.
 pub const FALLBACK_TITLE: &str = "shell";
 
-/// The three dots of the logo, drawn with the `led1` to `led3` tokens.
-pub const LOGO_DOTS: [char; 3] = ['●', '●', '●'];
-
-/// Left of the tab strip, so the dots and the first tab do not touch.
-pub const AFTER_LOGO: char = ' ';
-
-/// Fills the bar where no tab is.
-pub const BLANK: char = ' ';
+/// What a pane says when the session under it is gone. The words go into the screen, so
+/// they last until the next session draws over them.
+pub const SESSION_LOST: &str = "[connection lost: press a key to connect again]";
+pub const SESSION_ENDED: &str = "[session ended: press a key to connect again]";
 
 /// The terminal's menu, which a right press on the grid opens.
 pub const MENU_COPY: &str = "Copy";
@@ -39,6 +35,25 @@ pub const SIDEBAR_NEW_PROFILE: &str = "New profile";
 /// The two tiles at the bottom of the rail: the snippets, and the settings.
 pub const SIDEBAR_SNIPPETS: &str = "Snippets";
 pub const SIDEBAR_SETTINGS: &str = "Settings";
+
+/// The sidebar's snippet list, and the popup that makes one.
+pub const SNIPPETS_GLOBAL: &str = "All terminals";
+pub const SNIPPETS_NONE: &str = "Nothing here yet.";
+pub const SNIPPETS_NEW: &str = "+ New snippet";
+pub const SNIPPET_NEW: &str = "New snippet";
+pub const SNIPPET_EDIT: &str = "Edit snippet";
+pub const SNIPPET_FORM_NAME: &str = "Name";
+pub const SNIPPET_FORM_TEXT: &str = "Text it types";
+pub const SNIPPET_FORM_PROFILES: &str = "Profiles";
+pub const SNIPPET_FORM_ANY: &str = "No profile chosen: it runs in every terminal.";
+pub const SNIPPET_GONE: &str = "gone";
+pub const SNIPPET_NO_TEXT: &str = "A snippet needs a name and some text.";
+pub const SNIPPET_NAME_TAKEN: &str = "Another snippet already has this name.";
+pub const SNIPPET_KEY: &str = "Key";
+pub const SNIPPET_NO_KEY: &str = "No key";
+pub const SNIPPETS_EDIT: &str = "Edit";
+pub const SNIPPETS_NOTE: &str =
+    "A snippet's key types it into the focused pane, as a press on its row does.";
 
 /// A profile's menu, which a right press on its tile opens.
 pub const PROFILE_EDIT: &str = "Edit profile";
@@ -97,14 +112,35 @@ pub const SETTINGS_FONT_WEIGHT: &str = "Weight";
 pub const SETTINGS_BOLD_WEIGHT: &str = "Bold weight";
 pub const SETTINGS_SCROLLBACK: &str = "Scrollback";
 pub const SETTINGS_SIDEBAR: &str = "Sidebar";
-pub const SETTINGS_TAB_BAR: &str = "Tab bar";
 pub const SETTINGS_STATUS_BAR: &str = "Status bar";
+pub const SETTINGS_CLOSE_PROFILE_TABS: &str = "Close a profile tab at the end";
+
+/// The Keys group: one row per action, with the chord that runs it.
+pub const SETTINGS_KEYS: &str = "Keys";
+pub const SETTINGS_SNIPPETS: &str = "Snippets";
+pub const KEYS_NEW_TAB: &str = "New tab";
+pub const KEYS_CLOSE_PANE: &str = "Close pane";
+pub const KEYS_SPLIT_HORIZONTAL: &str = "Split side by side";
+pub const KEYS_SPLIT_VERTICAL: &str = "Split stacked";
+pub const KEYS_COPY: &str = "Copy";
+pub const KEYS_PASTE: &str = "Paste";
+pub const KEYS_SIDEBAR: &str = "Sidebar mode";
+pub const KEYS_SETTINGS: &str = "Settings panel";
+pub const SETTINGS_KEYS_PRESS: &str = "Press a chord…";
+pub const SETTINGS_KEYS_NOTE: &str =
+    "Press a chord to listen for the next key. Escape keeps the chord that was there.";
 pub const SETTINGS_CPU: &str = "Processor";
 pub const SETTINGS_MEMORY: &str = "Memory";
 pub const SETTINGS_DISK: &str = "Disks";
 pub const SETTINGS_NETWORK: &str = "Network";
 pub const SETTINGS_PROGRESS: &str = "Progress";
 pub const SETTINGS_CLOSE: &str = "Close";
+
+/// The Vault: the snippets whose profile no longer exists.
+pub const SETTINGS_VAULT: &str = "Vault";
+/// The button that takes a snippet away.
+pub const SNIPPET_DELETE: &str = "Delete";
+pub const VAULT_FUTURE: &str = "Secrets and credentials will live here.";
 /// The two buttons that step a setting back and forward.
 pub const SETTINGS_BACK: &str = "‹";
 pub const SETTINGS_FORWARD: &str = "›";
@@ -119,3 +155,6 @@ pub const MENU_CLOSE: &str = "Close";
 /// rather than a word, so the words it shows are this list, the mounts and the rates.
 pub const BYTE_UNITS: [&str; 5] = ["B", "kB", "MB", "GB", "TB"];
 pub const PER_SECOND: &str = "/s";
+
+/// The status bar's word for a view that is not on the newest line, as `12 back`.
+pub const SCROLLED_BACK: &str = "back";

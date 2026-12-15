@@ -38,6 +38,44 @@ fn text(session: &mut Session) -> String {
         .join("\n")
 }
 
+#[test]
+fn the_view_scrolls_back_into_the_scrollback() {
+    let mut session = session("sh", &["-c", "seq 1 40"], 6, 20);
+    assert!(
+        wait_for(&mut session, "40", Duration::from_secs(5)),
+        "the output arrives"
+    );
+    let bottom = text(&mut session);
+    session.scroll_by(3);
+    let back = text(&mut session);
+    assert_ne!(bottom, back, "the view moved up");
+    assert!(
+        back.contains("35"),
+        "the rows above the newest line are shown: {back}"
+    );
+    // The view stops at the oldest line still kept, however far the wheel turns.
+    session.scroll_by(10_000);
+    assert!(text(&mut session).contains('1'), "the oldest line is kept");
+    session.scroll_to_bottom();
+    assert_eq!(text(&mut session), bottom, "a key puts the view back");
+}
+
+#[test]
+fn words_said_into_a_gone_session_reach_the_screen() {
+    // A pane whose child is gone has no one left to print to it, so the shell writes the
+    // words itself: that is how a lost connection says so.
+    let mut session = session("sh", &["-c", "exit 0"], 6, 40);
+    let start = Instant::now();
+    while start.elapsed() < Duration::from_secs(5) && session.exit_code().is_none() {
+        session.poll();
+        thread::sleep(Duration::from_millis(10));
+    }
+    session.say("connection lost");
+    session.poll();
+    let screen = text(&mut session);
+    assert!(screen.contains("connection lost"), "{screen}");
+}
+
 /// Polls the session until `needle` is on the screen, or the timeout passes.
 fn wait_for(session: &mut Session, needle: &str, timeout: Duration) -> bool {
     let start = Instant::now();

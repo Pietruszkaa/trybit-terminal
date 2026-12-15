@@ -54,15 +54,46 @@ scrollback = 3500
 # through the profile called `gate`, with its own user and host. Profile names are
 # unique, so they work as ids.
 
+# Saved commands, by name: the text a snippet types, the profiles it belongs to, and an
+# optional key. A snippet waits in the settings panel's Vault while a profile it names
+# does not exist, so deleting a profile never takes a command away.
+# [snippets]
+# status = "git status"
+# [snippets.logs]
+# text = "journalctl -u box --since today"
+# profiles = ["box"]
+# key = "Ctrl+L"
+
 [ui]
 # The tab bar. false gives the panes the whole window.
 tab_bar = true
 # The status bar at the bottom. false takes the band away, and every switch below with it.
 status_bar = true
+# Whether a profile tab closes when its session ends by itself. A connection that is
+# lost keeps its tab whatever this says: the pane says so, and starts again on the next
+# key or press in it.
+close_profile_tabs = true
 # The right sidebar: "folded" is the slim rail, where the names slide out on hover;
 # "dynamic" slides the whole panel out on hover; "unfolded" keeps it out, and the grid
 # gives it its width. Ctrl+Shift+B walks the three.
 sidebar = "folded"
+# The width the unfolded panel opens at. A drag at its inside edge writes the width it
+# leaves here, so the panel opens at the same size next time. 112 to 360.
+sidebar_width = 176
+
+# The chords the window answers. An action the table does not name keeps its chord, and
+# two actions cannot hold one chord. A key and the modifiers held with it, as
+# "Ctrl+Shift+B"; a named key is Enter, Tab, Space, Escape, Up, Down, Left, Right, Home,
+# End, PageUp, PageDown, Delete, Insert or F1 to F12.
+[keys]
+new_tab = "Ctrl+Shift+T"
+close_pane = "Ctrl+Shift+W"
+split_horizontal = "Ctrl+Shift+D"
+split_vertical = "Ctrl+Shift+E"
+copy = "Ctrl+Shift+C"
+paste = "Ctrl+Shift+V"
+sidebar_mode = "Ctrl+Shift+B"
+settings = "Ctrl+Shift+S"
 
 # What the status bar shows: the machine's processor, memory, disks and network, and the
 # progress a program reports with `OSC 9;4`. Each one is a switch of its own.

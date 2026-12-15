@@ -3,6 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use trybit_terminal::config::{Config, DEFAULT_TOML};
+use trybit_terminal::keys::Action;
 
 fn temp_dir(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("trybit-config-{name}-{}", std::process::id()));
@@ -97,6 +98,86 @@ fn the_disks_are_the_ones_the_file_names() {
     assert!(empty.disk_mounts.is_empty());
     let err = parse("[status]\ndisk_mounts = [\"data\"]\n").unwrap_err();
     assert!(err.contains("disk_mounts"), "{err}");
+}
+
+#[test]
+fn a_profile_tab_can_be_kept_open_at_the_end() {
+    let kept = parse("[ui]\nclose_profile_tabs = false\n").expect("the switch parses");
+    assert!(!kept.close_profile_tabs, "the file keeps the tab");
+    assert!(
+        parse("").expect("the defaults").close_profile_tabs,
+        "a profile tab closes at the end by default"
+    );
+    assert!(
+        kept.to_toml().contains("close_profile_tabs = false"),
+        "the switch is written back"
+    );
+}
+
+#[test]
+fn the_keys_table_names_a_chord_per_action() {
+    let config = parse("[keys]\nsidebar_mode = \"ctrl+shift+m\"\n").expect("the table parses");
+    assert_eq!(
+        config.keys.chord(Action::SidebarMode),
+        "Ctrl+Shift+M",
+        "one spelling for every chord"
+    );
+    assert_eq!(
+        config.keys.chord(Action::NewTab),
+        "Ctrl+Shift+T",
+        "an action the table does not name keeps its chord"
+    );
+    assert!(
+        config.to_toml().contains("sidebar_mode = \"Ctrl+Shift+M\""),
+        "the chord is written back"
+    );
+}
+
+#[test]
+fn a_chord_belongs_to_one_action() {
+    let taken = parse("[keys]\nnew_tab = \"Ctrl+Shift+B\"\n").expect_err("a taken chord");
+    assert!(
+        taken.contains("keys.new_tab") && taken.contains("sidebar_mode"),
+        "{taken}"
+    );
+    let broken = parse("[keys]\ncopy = \"Hyper+C\"\n").expect_err("not a chord");
+    assert!(broken.contains("not a chord"), "{broken}");
+}
+
+#[test]
+fn a_snippet_key_may_not_take_another_chord() {
+    let action = parse("[snippets.deploy]\ntext = \"cargo deploy\"\nkey = \"Ctrl+Shift+T\"\n")
+        .expect_err("a window action's chord");
+    assert!(action.contains("keys.new_tab"), "{action}");
+    let twice = parse(
+        "[snippets.a]\ntext = \"one\"\nkey = \"Ctrl+Shift+1\"\n\
+         [snippets.b]\ntext = \"two\"\nkey = \"ctrl+shift+1\"\n",
+    )
+    .expect_err("two snippets on one chord");
+    assert!(twice.contains("both ask for"), "{twice}");
+    let kept = parse("[snippets.a]\ntext = \"one\"\nkey = \"ctrl+shift+1\"\n").expect("a chord");
+    assert_eq!(
+        kept.snippets[0].key.as_deref(),
+        Some("Ctrl+Shift+1"),
+        "one spelling for every chord"
+    );
+}
+
+#[test]
+fn the_sidebar_width_is_the_one_the_file_names() {
+    let config = parse("[ui]\nsidebar_width = 240\n").expect("a width");
+    assert_eq!(config.sidebar_width, 240.0);
+    assert_eq!(
+        parse("").expect("the defaults").sidebar_width,
+        176.0,
+        "the panel opens at its own width until a drag changes it"
+    );
+    assert!(
+        config.to_toml().contains("sidebar_width = 240"),
+        "the width is written back"
+    );
+    let wide = parse("[ui]\nsidebar_width = 900\n").expect_err("too wide");
+    assert!(wide.contains("sidebar_width"), "{wide}");
 }
 
 #[test]
@@ -361,6 +442,33 @@ fn a_hop_may_name_another_ssh_profile() {
     );
     let back = parse(&config.to_toml()).expect("the written file");
     assert_eq!(back.profiles, config.profiles, "the key round trips");
+}
+
+#[test]
+fn a_snippet_names_its_profiles_and_its_key() {
+    let text = "[snippets]\nplain = \"git status\"\n\n\
+                [snippets.logs]\ntext = \"journalctl -u box\"\n\
+                profiles = [\"box\", \"gate\", \"box\"]\nkey = \"Ctrl+L\"\n";
+    let config = parse(text).expect("two snippets");
+    let names: Vec<&str> = config.snippets.iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(names, ["logs", "plain"], "in name order");
+    let logs = &config.snippets[0];
+    assert_eq!(logs.text, "journalctl -u box");
+    assert_eq!(logs.pins, ["box", "gate"], "the same pin twice is one pin");
+    assert_eq!(logs.key.as_deref(), Some("Ctrl+L"));
+    assert!(
+        config.snippets[1].pins.is_empty(),
+        "the short form has no pins"
+    );
+    let back = parse(&config.to_toml()).expect("the written file");
+    assert_eq!(back.snippets, config.snippets, "a snippet round trips");
+}
+
+#[test]
+fn a_snippet_with_no_text_is_refused() {
+    let err =
+        parse("[snippets.empty]\ntext = \"   \"\n").expect_err("a snippet must type something");
+    assert!(err.contains("snippets"), "{err}");
 }
 
 #[test]

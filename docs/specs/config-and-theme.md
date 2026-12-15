@@ -36,6 +36,10 @@ scrollback = 3500         # 0 to 1,000,000
 tab_bar = true            # the off switch for the tab bar
 status_bar = true         # the off switch for the band at the bottom
 sidebar = "folded"         # folded, dynamic or unfolded
+sidebar_width = 176       # the unfolded panel's width; a drag writes it, 112 to 360
+[keys]                    # one chord per action; an action named here takes its chord
+new_tab = "Ctrl+Shift+T"
+sidebar_mode = "Ctrl+Shift+B" # a missing action keeps its default chord
 [status]
 style = "percent"         # or "bars": a small bar instead of a percentage
 [profiles]                # optional: a name and the command it starts
@@ -50,6 +54,19 @@ user = "lester"
 port = 22
 hops = ["gate"]          # a host, or the name of another SSH profile
 key = "~/.ssh/id_ed25519" # optional: passed to ssh with -i
+```
+
+Saved commands have a table of their own. A snippet's `profiles` is the list of profiles it
+belongs to, and a name no profile has is a past host: the snippet shows `(gone)` beside it
+in the settings panel's Snippets group until a profile with that name exists again:
+
+```toml
+[snippets]
+status = "git status"       # the short form: text alone
+[snippets.logs]
+text = "journalctl -u box"  # a snippet must type something
+profiles = ["box"]          # optional, and more than one is allowed
+key = "Ctrl+L"              # optional
 ```
 
 An SSH profile starts the system `ssh` with `-p`, `-J` and `user@host` as needed, so its
@@ -87,7 +104,8 @@ files again and applies:
 
 - the terminal palette of every open pane (`Emulator::set_theme`);
 - the window clear colour and the chrome (`Renderer::set_background`, `compose`);
-- the tab bar on or off, then the layout is recomputed.
+- the tab bar on or off (the file is the only place for it: the settings panel has no
+  switch), then the layout is recomputed.
 
 `font_family`, `font_size`, `font_weight`, `font_bold_family`, `font_bold_weight` and
 `margin` reload like everything else: the glyph atlas is rasterised again in place, the

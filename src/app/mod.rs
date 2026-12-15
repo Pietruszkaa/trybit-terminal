@@ -9,7 +9,7 @@ pub mod compose;
 pub mod latency;
 pub mod present;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -22,6 +22,7 @@ use winit::window::{Window, WindowId};
 use crate::config::{self, Config};
 use crate::emulator::Progress;
 use crate::emulator::{Cell, Geometry, Key, Mods, Policy};
+use crate::keys::{self, Action, Chord};
 use crate::mux::{Axis, Close, Direction, Mux, PaneId, Rect};
 use crate::pty::CellSize;
 use crate::render::Renderer;
@@ -33,8 +34,10 @@ use crate::ui::layout;
 use crate::ui::profile_form;
 use crate::ui::profile_menu;
 use crate::ui::settings;
-use crate::ui::shell::Shell;
+use crate::ui::shell::{Listen, Shell};
 use crate::ui::sidebar::{self, Sidebar};
+use crate::ui::snippet_form;
+use crate::ui::snippet_list;
 use crate::ui::title_bar::{Action as BarAction, Tab};
 use crate::ui::Chosen;
 use compose::{compose, pane_area, PaneView};
@@ -74,6 +77,9 @@ struct App {
     /// The profile each tab was opened with, by name, so a press on a tile shows the tab
     /// that profile already has instead of opening another.
     tab_profiles: HashMap<PaneId, String>,
+    /// The panes whose session is gone. They keep their place, say so on their screen,
+    /// and start again on the next input.
+    dead: HashSet<PaneId>,
     cell: CellSize,
     grid: (u16, u16),
     /// The window's scale factor: the config's font size is in logical points, and
@@ -88,6 +94,8 @@ struct App {
     selection: Option<Selection>,
     /// True while the primary button is down, so a move extends the selection.
     pointer_down: bool,
+    /// The wheel's rows that are not a whole row yet: a trackpad sends small steps.
+    wheel: f32,
     /// The right column: whether it is open and how wide it is. Its width is the grid's
     /// to lose, so the app owns it rather than the shell.
     sidebar: Sidebar,
@@ -128,7 +136,7 @@ impl App {
             eprintln!("config: {message}");
         }
         let disk_mounts = config.disk_mounts.clone();
-        let sidebar = Sidebar::with_mode(config.sidebar);
+        let sidebar = Sidebar::with_mode(config.sidebar, config.sidebar_width);
         let watch = config_path
             .as_ref()
             .map(|path| watch_files(config::watch_paths(path, &config), proxy.clone()));
@@ -142,6 +150,7 @@ impl App {
             mux: None,
             sessions: HashMap::new(),
             tab_profiles: HashMap::new(),
+            dead: HashSet::new(),
             cell: CellSize {
                 width: 9,
                 height: 20,
@@ -152,6 +161,7 @@ impl App {
             pending: None,
             selection: None,
             pointer_down: false,
+            wheel: 0.0,
             sidebar,
             sampler: {
                 let mut sampler = Sampler::new();
@@ -224,6 +234,9 @@ impl App {
     }
 
     /// The tabs as the bar shows them: a title, and whether it is the active one.
+    ///
+    /// A tab is named by where it goes: the profile's name when it was opened with one,
+    /// else `user@host`. A program's own escape-sequence title is not used.
     fn tabs(&self) -> Vec<Tab> {
         let Some(mux) = &self.mux else {
             return Vec::new();
@@ -232,14 +245,7 @@ impl App {
             .iter()
             .enumerate()
             .map(|(index, tab)| Tab {
-                // A pane that set its own title keeps it; otherwise the tab says where
-                // this session is, as `user@host`.
-                title: self
-                    .sessions
-                    .get(&tab.focus)
-                    .map(|session| session.title())
-                    .filter(|title| !title.is_empty())
-                    .unwrap_or_else(|| self.name.clone()),
+                title: self.profile_of(tab).unwrap_or_else(|| self.name.clone()),
                 active: index == mux.active(),
             })
             .collect()
@@ -521,6 +527,8 @@ impl App {
         let focus = self.mux.as_ref().map(Mux::focused);
         if let Some(pane) = focus {
             if let Some(session) = self.sessions.get_mut(&pane) {
+                // A paste is input: the view goes back to the newest line first.
+                session.scroll_to_bottom();
                 if let Err(message) = session.paste(&text) {
                     eprintln!("pane {pane}: {message}");
                 }
@@ -621,6 +629,7 @@ impl App {
                 if let Some(mut session) = self.sessions.remove(&pane) {
                     session.close();
                 }
+                self.dead.remove(&pane);
                 self.relayout();
             }
         }
@@ -755,7 +764,6 @@ impl App {
             self.sessions.get(&pane).map(|session| PaneView {
                 cells: session.cells(),
                 cursor: session.cursor_cell(),
-                title: session.title(),
             })
         })
     }
@@ -763,6 +771,38 @@ impl App {
     /// Sends a key to the focused pane, or runs a shortcut.
     fn on_key(&mut self, event_loop: &ActiveEventLoop, event: &KeyEvent) {
         if event.state != ElementState::Pressed {
+            return;
+        }
+        // A chord the shell waits for is caught before anything else: the settings panel
+        // or the snippet popup has the keys while it listens, so the key runs nothing but
+        // the chord it becomes.
+        if let Some(listen) = self.ui.as_ref().and_then(Shell::listening) {
+            let ctrl = self.mods.control_key();
+            let shift = self.mods.shift_key();
+            let alt = self.mods.alt_key();
+            match chord_key(&event.logical_key) {
+                // Escape alone keeps the chord that was there.
+                Some(key) if key == "Escape" && !ctrl && !shift && !alt => {
+                    if let Some(shell) = &mut self.ui {
+                        shell.stop_listening(None);
+                    }
+                    self.redraw();
+                }
+                Some(key) => {
+                    let chord = Chord {
+                        ctrl,
+                        shift,
+                        alt,
+                        key,
+                    };
+                    match listen {
+                        Listen::Key(action) => self.catch_chord(action, chord),
+                        Listen::Snippet => self.catch_snippet_chord(chord),
+                    }
+                }
+                // A bare modifier is not a chord: the wait goes on for the next key.
+                None => {}
+            }
             return;
         }
         // Escape closes the terminal's menu, or the settings panel. With both shut it goes
@@ -787,24 +827,34 @@ impl App {
         let ctrl = self.mods.control_key();
         let shift = self.mods.shift_key();
         let alt = self.mods.alt_key();
+        // The window's own chords: the file says which key runs which action. A chord no
+        // action holds falls through to the program, as every other key does.
+        if let Some(key) = chord_key(&event.logical_key) {
+            let chord = Chord {
+                ctrl,
+                shift,
+                alt,
+                key,
+            };
+            let text = chord.text();
+            if let Some(action) = self.config.keys.action(&text) {
+                self.run_action(event_loop, action);
+                return;
+            }
+            // A snippet's own chord types it into the focused pane, as a press on its row
+            // does. A chord answers one thing, so the file refuses a shared one.
+            if let Some(index) = self.config.snippets.iter().position(|snippet| {
+                snippet
+                    .key
+                    .as_deref()
+                    .is_some_and(|key| Chord::same(key, &text))
+            }) {
+                self.run_snippet(index, false);
+                return;
+            }
+        }
         if ctrl && shift {
             match event.logical_key {
-                WinitKey::Character(ref text) => match text.to_lowercase().as_str() {
-                    "t" => return self.new_tab(),
-                    "w" => return self.close_pane(event_loop),
-                    "d" => return self.split(Axis::Horizontal),
-                    "e" => return self.split(Axis::Vertical),
-                    "v" => return self.paste(),
-                    "c" => return self.copy_selection(),
-                    "b" => {
-                        let mode = self.sidebar.cycle();
-                        eprintln!("sidebar: {:?}", mode);
-                        self.fit_grid();
-                        self.redraw();
-                        return;
-                    }
-                    _ => {}
-                },
                 WinitKey::Named(NamedKey::ArrowLeft) => return self.resize(-0.05),
                 WinitKey::Named(NamedKey::ArrowRight) => return self.resize(0.05),
                 _ => {}
@@ -836,14 +886,36 @@ impl App {
                 return;
             }
         }
+        // Shift with PageUp, PageDown or End moves the view over the scrollback, so the
+        // wheel is not the only way to read it. A page keeps one line of the old view.
+        if shift && !ctrl && !alt {
+            let page = self.grid.1.saturating_sub(1).max(1) as isize;
+            match event.logical_key {
+                WinitKey::Named(NamedKey::PageUp) => return self.scroll_view(page),
+                WinitKey::Named(NamedKey::PageDown) => return self.scroll_view(-page),
+                WinitKey::Named(NamedKey::End) => return self.scroll_to_bottom(),
+                _ => {}
+            }
+        }
         let Some(key) = translate(&event.logical_key) else {
             return;
         };
+        // A pane whose connection was lost starts again on the first key that would go to
+        // the program. The window's own chords above still work in it, and so does every
+        // other shortcut that is not a chord of the file.
+        if let Some(pane) = self.mux.as_ref().map(Mux::focused) {
+            if self.dead.contains(&pane) {
+                self.reconnect(pane);
+                return;
+            }
+        }
         let mods = Mods { ctrl, alt, shift };
         let focus = self.mux.as_ref().map(Mux::focused);
         if let Some(pane) = focus {
             let mut sent = false;
             if let Some(session) = self.sessions.get_mut(&pane) {
+                // A key puts the view back on the newest line, as a terminal does.
+                session.scroll_to_bottom();
                 match session.key(key, mods) {
                     Ok(()) => sent = true,
                     Err(message) => eprintln!("pane {pane}: {message}"),
@@ -881,7 +953,152 @@ impl App {
                 profile_form::Answer::Cancel => {}
             },
             Chosen::Settings(change) => self.apply_setting(change),
+            Chosen::Snippets(event) => self.handle_snippets(event),
+            Chosen::Snippet(answer) => match answer {
+                snippet_form::Answer::Save { editing, snippet } => {
+                    self.save_snippet(editing, snippet)
+                }
+                snippet_form::Answer::Delete(index) => {
+                    if index < self.config.snippets.len() {
+                        self.config.snippets.remove(index);
+                        self.save_config();
+                    }
+                    self.redraw();
+                }
+                snippet_form::Answer::Cancel => {}
+            },
         }
+    }
+
+    /// Does what the snippet list answered.
+    fn handle_snippets(&mut self, event: snippet_list::Event) {
+        match event {
+            snippet_list::Event::Run { index, enter } => self.run_snippet(index, enter),
+            snippet_list::Event::New => {
+                if let Some(shell) = &mut self.ui {
+                    shell.open_new_snippet();
+                }
+                self.redraw();
+            }
+            snippet_list::Event::Edit(index) => {
+                let Some(snippet) = self.config.snippets.get(index).cloned() else {
+                    return;
+                };
+                if let Some(shell) = &mut self.ui {
+                    shell.open_edit_snippet(index, &snippet);
+                }
+                self.redraw();
+            }
+        }
+    }
+
+    /// Types a snippet into the focused pane. `enter` also presses Enter, which runs the
+    /// line; without it the text waits at the prompt, as `docs/ui-brief.md` says.
+    fn run_snippet(&mut self, index: usize, enter: bool) {
+        let Some(text) = self
+            .config
+            .snippets
+            .get(index)
+            .map(|snippet| snippet.text.clone())
+        else {
+            return;
+        };
+        let Some(pane) = self.mux.as_ref().map(Mux::focused) else {
+            return;
+        };
+        let Some(session) = self.sessions.get_mut(&pane) else {
+            return;
+        };
+        // The snippet is input: the view goes back to the newest line first.
+        session.scroll_to_bottom();
+        if let Err(message) = session.paste(&text) {
+            eprintln!("pane {pane}: {message}");
+        }
+        if enter {
+            if let Err(message) = session.key(Key::Enter, Mods::default()) {
+                eprintln!("pane {pane}: {message}");
+            }
+        }
+        self.redraw();
+    }
+
+    /// Writes the snippet popup's snippet into the config, at its place or at the end, and
+    /// then into the file.
+    fn save_snippet(&mut self, editing: Option<usize>, snippet: config::Snippet) {
+        let taken = self
+            .config
+            .snippets
+            .iter()
+            .enumerate()
+            .any(|(index, existing)| existing.name == snippet.name && Some(index) != editing);
+        if taken {
+            eprintln!("snippets: {} already names a snippet", snippet.name);
+            return;
+        }
+        match editing {
+            Some(index) if index < self.config.snippets.len() => {
+                self.config.snippets[index] = snippet;
+            }
+            Some(_) => return,
+            None => self.config.snippets.push(snippet),
+        }
+        self.save_config();
+        self.redraw();
+    }
+
+    /// The profile a tab was opened with, by name. Every pane of the tab is asked, because
+    /// a split moves the tab's focus to a pane the profile did not open.
+    fn profile_of(&self, tab: &crate::mux::Tab) -> Option<String> {
+        tab.panes()
+            .iter()
+            .find_map(|pane| self.tab_profiles.get(pane).cloned())
+    }
+
+    /// The profile the focused tab was opened with, if it was opened with one: the snippet
+    /// list calls it the active profile.
+    fn active_profile(&self) -> Option<String> {
+        let mux = self.mux.as_ref()?;
+        self.profile_of(mux.tabs().get(mux.active())?)
+    }
+
+    /// The SSH profile a pane was opened with, by name, when it has one. A custom profile
+    /// starts a command, whose end is its own business; an SSH profile is a connection,
+    /// which can be lost and started again.
+    fn ssh_profile(&self, pane: PaneId) -> Option<String> {
+        let name = self.tab_profiles.get(&pane)?;
+        let profile = self
+            .config
+            .profiles
+            .iter()
+            .find(|profile| profile.name == *name)?;
+        profile.ssh.as_ref()?;
+        Some(name.clone())
+    }
+
+    /// Starts a pane's profile again, in the pane it already has: the place, the size and
+    /// the tab stay, and only the session under them is new.
+    fn reconnect(&mut self, pane: PaneId) {
+        let Some(name) = self.tab_profiles.get(&pane).cloned() else {
+            return;
+        };
+        let Some((program, args)) = self
+            .config
+            .profiles
+            .iter()
+            .find(|profile| profile.name == name)
+            .and_then(|profile| profile.start(&self.config.profiles))
+        else {
+            return;
+        };
+        if let Some(mut session) = self.sessions.remove(&pane) {
+            session.close();
+        }
+        self.dead.remove(&pane);
+        let rect = self.pane_area();
+        if let Err(message) = self.start_session_with(pane, rect, &program, &args) {
+            eprintln!("{message}");
+        }
+        self.relayout();
     }
 
     /// Does what a press on the sidebar answered.
@@ -906,6 +1123,20 @@ impl App {
                 }
                 self.redraw();
             }
+            sidebar::Event::Snippets { at } => {
+                if let Some(shell) = &mut self.ui {
+                    shell.toggle_snippet_list(at);
+                }
+                self.redraw();
+            }
+            sidebar::Event::Width(width) => {
+                // The drag left the panel this wide, so the file keeps it and the next
+                // start opens at the same size.
+                self.config.sidebar_width = width;
+                self.save_config();
+                self.fit_grid();
+                self.redraw();
+            }
         }
     }
 
@@ -924,6 +1155,8 @@ impl App {
             profile_menu::Item::Delete(index) => {
                 if index < self.config.profiles.len() {
                     let name = self.config.profiles.remove(index).name;
+                    // The snippets that name it are not touched. Their pin is now a name no
+                    // profile has, so they wait in the Vault until it is made again.
                     eprintln!("profiles: removed {name}");
                     self.save_config();
                 }
@@ -948,6 +1181,20 @@ impl App {
         }
         match editing {
             Some(index) if index < self.config.profiles.len() => {
+                // A snippet's pin is the profile's name, so a rename carries the pins with
+                // it: the snippets stay bound to their host under its new name.
+                let old = self.config.profiles[index].name.clone();
+                if old != profile.name {
+                    for snippet in &mut self.config.snippets {
+                        for pin in &mut snippet.pins {
+                            if *pin == old {
+                                *pin = profile.name.clone();
+                            }
+                        }
+                        snippet.pins.sort();
+                        snippet.pins.dedup();
+                    }
+                }
                 self.config.profiles[index] = profile;
             }
             Some(_) => return,
@@ -1023,10 +1270,28 @@ impl App {
                 self.config.sidebar = mode;
                 self.sidebar.set_mode(mode);
             }
-            settings::Change::TabBar(on) => self.config.tab_bar = on,
             settings::Change::StatusBar(on) => self.config.status_bar = on,
+            settings::Change::CloseProfileTabs(on) => self.config.close_profile_tabs = on,
             settings::Change::Status(status) => self.config.status = status,
             settings::Change::StatusStyle(style) => self.config.status_style = style,
+            settings::Change::SnippetDropped(index) => {
+                if index < self.config.snippets.len() {
+                    self.config.snippets.remove(index);
+                }
+            }
+            settings::Change::SnippetNew => {
+                if let Some(shell) = &mut self.ui {
+                    shell.open_new_snippet();
+                }
+            }
+            settings::Change::SnippetEdit(index) => {
+                let Some(snippet) = self.config.snippets.get(index).cloned() else {
+                    return;
+                };
+                if let Some(shell) = &mut self.ui {
+                    shell.open_edit_snippet(index, &snippet);
+                }
+            }
         }
         self.save_config();
         self.fit_grid();
@@ -1042,6 +1307,88 @@ impl App {
         };
         if let Err(message) = self.config.save(path) {
             eprintln!("config: {message}");
+        }
+    }
+
+    /// Gives `action` the chord the settings panel caught, unless another action answers
+    /// it already: then the panel says which one does, and the chord stays where it was.
+    fn catch_chord(&mut self, action: Action, chord: Chord) {
+        let text = chord.text();
+        let refused = self
+            .config
+            .keys
+            .holder(&text, action)
+            .map(|other| format!("{text} is already {}", other.label()));
+        if refused.is_none() {
+            self.config.keys.set(action, text);
+            self.save_config();
+        }
+        if let Some(shell) = &mut self.ui {
+            shell.stop_listening(refused);
+        }
+        self.redraw();
+    }
+
+    /// Gives the snippet popup the chord the window caught, unless a window action or
+    /// another snippet answers it: then the popup says which one does.
+    fn catch_snippet_chord(&mut self, chord: Chord) {
+        let text = chord.text();
+        let editing = self.ui.as_ref().and_then(Shell::snippet_editing);
+        let taken = self
+            .config
+            .keys
+            .action(&text)
+            .map(|action| action.label().to_string())
+            .or_else(|| {
+                self.config
+                    .snippets
+                    .iter()
+                    .enumerate()
+                    .find(|(index, snippet)| {
+                        Some(*index) != editing
+                            && snippet
+                                .key
+                                .as_deref()
+                                .is_some_and(|key| Chord::same(key, &text))
+                    })
+                    .map(|(_, snippet)| snippet.name.clone())
+            });
+        match taken {
+            Some(name) => {
+                if let Some(shell) = &mut self.ui {
+                    shell.stop_listening(Some(format!("{text} is already {name}")));
+                }
+            }
+            None => {
+                if let Some(shell) = &mut self.ui {
+                    shell.set_snippet_key(text);
+                }
+            }
+        }
+        self.redraw();
+    }
+
+    /// Runs the thing a chord is bound to.
+    fn run_action(&mut self, event_loop: &ActiveEventLoop, action: keys::Action) {
+        match action {
+            keys::Action::NewTab => self.new_tab(),
+            keys::Action::ClosePane => self.close_pane(event_loop),
+            keys::Action::SplitHorizontal => self.split(Axis::Horizontal),
+            keys::Action::SplitVertical => self.split(Axis::Vertical),
+            keys::Action::Copy => self.copy_selection(),
+            keys::Action::Paste => self.paste(),
+            keys::Action::SidebarMode => {
+                let mode = self.sidebar.cycle();
+                eprintln!("sidebar: {mode:?}");
+                self.fit_grid();
+                self.redraw();
+            }
+            keys::Action::Settings => {
+                if let Some(shell) = &mut self.ui {
+                    shell.toggle_settings();
+                }
+                self.redraw();
+            }
         }
     }
 
@@ -1121,6 +1468,7 @@ impl App {
             if let Some(mut session) = self.sessions.remove(&pane) {
                 session.close();
             }
+            self.dead.remove(&pane);
             let Some(outcome) = self.mux.as_mut().and_then(|mux| mux.close_pane(pane)) else {
                 continue;
             };
@@ -1187,6 +1535,16 @@ impl App {
         {
             return;
         }
+        // A press on a pane whose connection was lost is the input that starts it again.
+        if state == ElementState::Pressed && self.cell_at(self.pointer.0, self.pointer.1).is_some()
+        {
+            if let Some(pane) = self.mux.as_ref().map(Mux::focused) {
+                if self.dead.contains(&pane) {
+                    self.reconnect(pane);
+                    return;
+                }
+            }
+        }
         match (state, button) {
             (ElementState::Pressed, MouseButton::Left) => {
                 self.pointer_down = true;
@@ -1222,6 +1580,60 @@ impl App {
             }
             _ => {}
         }
+    }
+
+    /// A wheel over the grid scrolls the focused pane's scrollback. The shell reads the
+    /// wheel over its own parts: the tab strip, the sidebar and the settings panel.
+    fn on_wheel(&mut self, delta: winit::event::MouseScrollDelta) {
+        if self.cell_at(self.pointer.0, self.pointer.1).is_none() {
+            return;
+        }
+        let rows = match delta {
+            winit::event::MouseScrollDelta::LineDelta(_, y) => y,
+            winit::event::MouseScrollDelta::PixelDelta(pos) => {
+                (pos.y / f64::from(self.cell.height.max(1))) as f32
+            }
+        };
+        // One notch of a wheel is three lines: one line at a time reads as a stuck view.
+        const WHEEL_ROWS: f32 = 3.0;
+        // A wheel that arrives in small steps is added up, so a trackpad scrolls too.
+        self.wheel += rows * WHEEL_ROWS;
+        let whole = self.wheel.trunc();
+        if whole == 0.0 {
+            return;
+        }
+        self.wheel -= whole;
+        let Some(pane) = self.mux.as_ref().map(Mux::focused) else {
+            return;
+        };
+        if let Some(session) = self.sessions.get_mut(&pane) {
+            // A wheel up goes back into the scrollback.
+            session.scroll_by(whole as isize);
+        }
+        self.redraw();
+    }
+
+    /// Moves the focused pane's view over the scrollback by `rows`: positive goes back
+    /// into the scrollback, negative towards the newest line.
+    fn scroll_view(&mut self, rows: isize) {
+        let Some(pane) = self.mux.as_ref().map(Mux::focused) else {
+            return;
+        };
+        if let Some(session) = self.sessions.get_mut(&pane) {
+            session.scroll_by(rows);
+        }
+        self.redraw();
+    }
+
+    /// Puts the focused pane's view back on the newest line.
+    fn scroll_to_bottom(&mut self) {
+        let Some(pane) = self.mux.as_ref().map(Mux::focused) else {
+            return;
+        };
+        if let Some(session) = self.sessions.get_mut(&pane) {
+            session.scroll_to_bottom();
+        }
+        self.redraw();
     }
 
     /// Recomputes the grid from the window size and resizes every pane.
@@ -1286,6 +1698,7 @@ impl App {
                 colour: profile.colour.unwrap_or(self.config.theme.ui.surface_2),
             })
             .collect();
+        let profile = self.active_profile();
         if let (Some(shell), Some(window)) = (shell.as_mut(), self.window.as_ref()) {
             let stats = self.sampler.stats().clone();
             let progress = self
@@ -1294,15 +1707,25 @@ impl App {
                 .and_then(|mux| self.sessions.get(&mux.focused()))
                 .map(Session::progress)
                 .unwrap_or(Progress::None);
+            // How far the focused pane's view sits above the newest line, so the band can
+            // say that the newest line is not on screen.
+            let scroll = self
+                .mux
+                .as_ref()
+                .and_then(|mux| self.sessions.get(&mux.focused()))
+                .map(Session::scroll_rows)
+                .filter(|rows| *rows > 0);
             if let Some(chosen) = shell.run(
                 window,
                 &self.config,
                 &tabs,
                 &stats,
                 progress,
+                scroll,
                 &menu,
                 &mut self.sidebar,
                 &rows,
+                profile.as_deref(),
             ) {
                 self.pending = Some(chosen);
             }
@@ -1533,13 +1956,32 @@ impl ApplicationHandler<Wake> for App {
         }
         // A pane whose child has ended goes away, and the focus moves. When it was
         // the last pane of the last tab, the window closes.
-        let mut ended: Vec<PaneId> = Vec::new();
+        let mut ended: Vec<(PaneId, u32)> = Vec::new();
         for (pane, session) in self.sessions.iter_mut() {
-            if session.exit_code().is_some() {
-                ended.push(*pane);
+            if let Some(code) = session.exit_code() {
+                ended.push((*pane, code));
             }
         }
-        for pane in ended {
+        for (pane, code) in ended {
+            // An SSH pane is a connection, so it says where the connection went instead
+            // of vanishing. A connection that was lost keeps the pane and starts again on
+            // the next key; one that ended by itself (`exit`) closes the tab, unless the
+            // setting says otherwise.
+            let lost = code != 0;
+            if self.ssh_profile(pane).is_some() && (lost || !self.config.close_profile_tabs) {
+                if let Some(session) = self.sessions.get_mut(&pane) {
+                    session.say(if lost {
+                        crate::ui::strings::SESSION_LOST
+                    } else {
+                        crate::ui::strings::SESSION_ENDED
+                    });
+                }
+                self.dead.insert(pane);
+                self.redraw();
+                changed = true;
+                continue;
+            }
+            self.dead.remove(&pane);
             if let Some(mut session) = self.sessions.remove(&pane) {
                 session.close();
             }
@@ -1609,6 +2051,7 @@ impl ApplicationHandler<Wake> for App {
             WindowEvent::MouseInput { state, button, .. } if !consumed => {
                 self.on_mouse(state, button)
             }
+            WindowEvent::MouseWheel { delta, .. } if !consumed => self.on_wheel(delta),
             _ if consumed => self.redraw(),
             WindowEvent::Focused(focused) => {
                 // The measuring driver sends no key until it sees this, and stops on
@@ -1670,6 +2113,52 @@ impl Selection {
             },
         ))
     }
+}
+
+/// The key a chord names, in the words the file and the panel use, or `None` when the
+/// key cannot be part of a chord: a modifier alone, or a character no chord writes.
+fn chord_key(key: &WinitKey) -> Option<String> {
+    if let WinitKey::Named(named) = key {
+        let name = match named {
+            NamedKey::Enter => "Enter",
+            NamedKey::Tab => "Tab",
+            NamedKey::Space => "Space",
+            NamedKey::Escape => "Escape",
+            NamedKey::Backspace => "Backspace",
+            NamedKey::Delete => "Delete",
+            NamedKey::Insert => "Insert",
+            NamedKey::Home => "Home",
+            NamedKey::End => "End",
+            NamedKey::PageUp => "PageUp",
+            NamedKey::PageDown => "PageDown",
+            NamedKey::ArrowUp => "Up",
+            NamedKey::ArrowDown => "Down",
+            NamedKey::ArrowLeft => "Left",
+            NamedKey::ArrowRight => "Right",
+            NamedKey::F1 => "F1",
+            NamedKey::F2 => "F2",
+            NamedKey::F3 => "F3",
+            NamedKey::F4 => "F4",
+            NamedKey::F5 => "F5",
+            NamedKey::F6 => "F6",
+            NamedKey::F7 => "F7",
+            NamedKey::F8 => "F8",
+            NamedKey::F9 => "F9",
+            NamedKey::F10 => "F10",
+            NamedKey::F11 => "F11",
+            NamedKey::F12 => "F12",
+            _ => return None,
+        };
+        return Some(name.to_string());
+    }
+    if let WinitKey::Character(text) = key {
+        let mut chars = text.chars();
+        let first = chars.next()?;
+        if chars.next().is_none() && first.is_ascii_alphanumeric() {
+            return Some(first.to_ascii_uppercase().to_string());
+        }
+    }
+    None
 }
 
 /// Maps a winit key to ours. Named keys first, then the character the layout gave.

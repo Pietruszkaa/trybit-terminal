@@ -9,11 +9,10 @@ use crate::emulator::Cell;
 use crate::mux::{Mux, PaneId, Rect};
 use crate::theme::Theme;
 
-/// What one pane shows: its cells, where its cursor is, and its title.
+/// What one pane shows: its cells, and where its cursor is.
 pub struct PaneView {
     pub cells: Vec<Vec<Cell>>,
     pub cursor: Option<(usize, usize)>,
-    pub title: String,
 }
 
 /// Builds the grid: every pane of the active tab, with a divider cell between panes and

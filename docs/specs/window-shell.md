@@ -65,15 +65,20 @@ because a widget holds the focus; in a terminal that is a frozen window. The she
 driven by the pointer, except the profile popup, whose fields take the keys while it is
 open. `App::on_key` asks the same question, so a typed key never reaches both.
 
-`Ctrl+Shift+B` walks the sidebar's three modes. The other hotkeys come with the pieces
-that use them, so a key in the file never does nothing.
+The window's chords are the file's: `[keys]` names one chord per action (the new tab, the
+close, the two splits, copy, paste, the sidebar's three modes and this panel), each
+`Ctrl+Shift+letter` by default, and the panel's Keys group catches a new one for any of
+them. A chord no action holds goes to the program, so no key does nothing by accident.
 
 ## The sidebar
 
 One column at the right edge, under the title bar and above the status bar
 (`src/ui/sidebar.rs`). It is a rail of tiles first, not a wide panel: the rail is 56
 points across, and one tile per profile sits in it, 38 points square. The panel's own
-width, 220 points, is only taken from the grid when the sidebar is unfolded.
+width, `ui.sidebar_width`, is only taken from the grid when the sidebar is unfolded. It
+opens at 176 points, and a drag at its inside edge makes it wider or narrower, from 112
+to 360 points; the width the drag leaves is written to the file, so the next start opens
+at the same size.
 
 - A profile is a tile with an icon and a background colour. The config names both beside
 the command; the icon is a Lucide name (`terminal`, `server`, `globe`, `folder`, `cloud`,
@@ -81,22 +86,28 @@ the command; the icon is a Lucide name (`terminal`, `server`, `globe`, `folder`,
 draws the fallback, the host. An absent colour takes `ui.surface_2`, and the first tile,
 "Local", takes `ui.accent`. The icon's ink is dark on a light tile and light on a dark
 one, so any colour a profile names stays readable.
-- The pointer is read over the whole column, not over a tile. That is what lets the names
-respond as the hand moves down the rail instead of flicking on and off as it crosses the
-tiles. The tiles never move: only the names do.
+- The pointer is read near the rail, not over a tile: the rail and a band 16 points
+beside it, plus the names themselves while they are out, so a hand that moves onto a name
+keeps it there. That is what lets the names respond as the hand moves down the rail
+instead of flicking on and off as it crosses the tiles. The tiles never move: only the
+names do.
 - The three modes are `ui.sidebar` in the config, and `Ctrl+Shift+B` walks them:
   - **folded** (the default): the rail alone takes room. A name slides out of the rail on
     hover, and the names above and below it with it, smaller the further they sit from
     the pointer. The size and the opacity follow a Gaussian falloff over 70 points, eased
-    over about 50 ms, so the column grows and shrinks around the pointer.
+    over about 110 ms, so the column grows and shrinks around the pointer. A name grows
+    from 78 to 100 percent of its size as it fades in, so it slides out rather than
+    appearing.
   - **dynamic**: the rail alone at rest. On hover the whole panel slides out over the
-    grid, every name at full size.
+    grid, every name at full size. The panel is drawn under the tiles, so the rail stays
+    in view while it opens.
   - **unfolded**: the panel is always out, every name at full size, and the grid gives it
-    the panel's width.
-- The floating names draw over the grid with their own clip rect. Only the rail is part
-  of the frame, so `layout::grid_for` takes the footprint as its `right` argument and
-  `App::fit_grid` keeps the panes in step when the mode changes. A folded or dynamic
-  sidebar takes 56 points from the grid; an unfolded one takes 220.
+    the panel's width. A drag at its inside edge changes that width.
+- The floating names and the dynamic panel draw over the grid on a layer of their own,
+  above the rail and the grid and below every popup. Only the rail is part of the frame,
+  so `layout::grid_for` takes the footprint as its `right` argument and `App::fit_grid`
+  keeps the panes in step when the mode changes. A folded or dynamic sidebar takes 56
+  points from the grid; an unfolded one takes the width the drag left it.
 - The column's fill is `ui.surface`, with one line in `ui.border` on its inside edge, so
   the column and the grid read as two parts of one window. A name is a pill in
   `ui.surface_2` with a `ui.border` edge and its word in `ui.text`.
@@ -146,8 +157,16 @@ shown at a time on the right:
 - **Look**: the theme, the font family, the font size, the weight of normal text and the
   weight of bold text;
 - **Terminal**: the scrollback;
-- **User interface**: the sidebar's three modes, and the tab bar and status bar switches;
-- **Status bar**: the style (percents or bars) and the five switches of the band.
+- **User interface**: the sidebar's three modes, the width the unfolded panel opens at,
+  the status bar switch and whether a profile tab closes at the end;
+- **Status bar**: the style (percents or bars) and the five switches of the band;
+- **Keys**: one row per action, with the chord that runs it;
+- **Snippets**: every snippet, with the popup behind `Edit` and `+ New snippet`
+  (`docs/specs/snippets-and-keys.md`);
+- **Vault**: kept for the secrets and credentials of a later slice.
+
+The tab bar has no switch in the panel: `ui.tab_bar` in the file is the only way to take
+it away.
 
 Every control is a choice, a switch or the name of an installed font, so the panel needs
 no keyboard. A typed value, such as `export_dir`, is not in the panel and stays a line in
@@ -159,7 +178,9 @@ longest theme label and the longest family name stay inside its edge. Its backgr
 its contents have one origin, the area's own, and the area is free to sit beyond the
 window's right edge while it slides, so the two come in together rather than one before
 the other. A press outside the panel, anywhere in the window, puts it away, and so does
-Escape. A press on the settings tile puts it away as well.
+Escape. A press on the settings tile puts it away as well. A press on a surface of the
+shell — the panel, a menu or the popup — stays with that surface: egui holds the pointer
+over the whole area, so no press on it reaches the grid under it.
 
 The theme list is the eight project themes (`dark`, `dark-red`, `dark-green`,
 `dark-blue` and the same four light). Each takes its chevron and its three dots from
@@ -170,8 +191,13 @@ look's muted shades.
 A band that is switched off is not reserved and not drawn, so the tab bar and the status
 bar each give their points back to the grid.
 
-The snippets tile is a placeholder above the settings tile: its terminal icon and its
-name on hover are there, and a press does nothing yet.
+The snippets tile above the settings tile opens the snippet list
+(`src/ui/snippet_list.rs`), which sits beside the rail and grows up and left from the
+tile: the snippets of the active profile's tab first, then the ones that belong to no
+profile, then `+ New snippet`. A press types a snippet into the focused pane, and a
+`Ctrl` press also presses Enter. A right press opens the snippet popup on it, where it can
+be changed or removed (`src/ui/snippet_form.rs`); the same popup makes a new one. A
+snippet pinned to a profile that is gone keeps its pin and shows in the Vault.
 
 The sidebar runs to the window's floor: the status bar fills the room to its left, so the
 band does not cross under the rail. A press on a profile shows the last tab that profile
@@ -274,8 +300,20 @@ as strokes rather than a font:
   program reports `OSC 9;4`. A share is `ui.accent` for its width, a failure is
   `ui.danger`, and a busy report with no share is a short `ui.text_muted` mark. Nothing
   guesses at progress from the text on the screen.
-- The tab of a pane that has set no title of its own reads `user@host`, the name of the
-  login and of the machine, so a tab says where the session is.
+- A view that is not on the newest line says so at the band's right end, as `12 back` in
+  `ui.accent` with an up arrow, so a screen with no cursor in view is not mistaken for a
+  program that stopped. The word counts the rows above the newest line.
+- `Shift+PageUp` and `Shift+PageDown` move the view a page, one line short of the screen,
+  and `Shift+End` puts it back. One notch of the wheel is three lines. A key, a paste or a
+  snippet puts the view back on the newest line, because each of them is input.
+- A tab is named by where it goes, never by the program's escape-sequence title: a tab
+  opened with a profile carries the profile's name, and every other one reads
+  `user@host`, the name of the login and of the machine. A split does not rename the tab.
+- A pane an SSH profile opened does not vanish when its session ends. A connection that
+  was lost keeps the pane, writes `[connection lost: press a key to connect again]` into
+  it, and starts the profile again on the next key or press in that pane. A session that
+  ended by itself (`exit`) closes the tab while `ui.close_profile_tabs` is true, and
+  waits for a key like a lost connection when it is false.
 
 ## The face
 

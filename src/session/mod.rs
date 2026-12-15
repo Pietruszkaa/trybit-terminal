@@ -102,6 +102,28 @@ impl Session {
         changed
     }
 
+    /// Writes words into the screen as if the child had printed them. A pane whose
+    /// session is gone has no child left to print them, so the shell says them itself.
+    pub fn say(&mut self, text: &str) {
+        self.emulator
+            .feed(format!("\u{1b}[0m\r\n{text}\r\n").as_bytes());
+    }
+
+    /// How far above the newest line the view sits, in rows: 0 is the newest line.
+    pub fn scroll_rows(&self) -> usize {
+        self.emulator.scroll_rows()
+    }
+
+    /// Scrolls the view of the screen by `rows`: positive goes back into the scrollback.
+    pub fn scroll_by(&mut self, rows: isize) {
+        self.emulator.scroll_by(rows);
+    }
+
+    /// Puts the view back on the newest line.
+    pub fn scroll_to_bottom(&mut self) {
+        self.emulator.scroll_to_bottom();
+    }
+
     /// Encodes one key press and sends it to the child.
     pub fn key(&mut self, key: Key, mods: Mods) -> Result<(), String> {
         self.emulator.key_down(key, mods)
@@ -155,10 +177,6 @@ impl Session {
 
     pub fn cells(&self) -> Vec<Vec<crate::emulator::Cell>> {
         self.emulator.visible_cells()
-    }
-
-    pub fn title(&self) -> String {
-        self.emulator.title()
     }
 
     /// What the program last said about its progress, if anything.

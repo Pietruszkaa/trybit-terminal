@@ -9,6 +9,7 @@ use winit::window::Window;
 
 use crate::config::Config;
 use crate::config::Profile;
+use crate::config::Snippet;
 use crate::emulator::Progress;
 use crate::stats::Stats;
 
@@ -17,9 +18,19 @@ use super::profile_form;
 use super::profile_menu;
 use super::settings;
 use super::sidebar;
+use super::snippet_form;
+use super::snippet_list;
 use super::status_bar;
 use super::title_bar::{self, Bar, Tab};
 use super::Chosen;
+
+/// What waits for the next chord: one action's row in the Keys group, or the key of the
+/// snippet the popup changes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Listen {
+    Key(crate::keys::Action),
+    Snippet,
+}
 
 pub struct Shell {
     context: egui::Context,
@@ -36,6 +47,10 @@ pub struct Shell {
     profile_menu: profile_menu::State,
     /// The popup that makes a profile, or changes one.
     form: profile_form::State,
+    /// The list a press on the snippets tile opens.
+    snippets: snippet_list::State,
+    /// The popup that makes a snippet, or changes one.
+    snippet_form: snippet_form::State,
     /// The settings panel at the bottom-left of the window.
     settings: settings::State,
     /// The faces the two layers draw with: the bar's, then the grid's. They are printed
@@ -78,6 +93,8 @@ impl Shell {
             menu: context_menu::State::default(),
             profile_menu: profile_menu::State::default(),
             form: profile_form::State::default(),
+            snippets: snippet_list::State::default(),
+            snippet_form: snippet_form::State::default(),
             settings: settings::State::default(),
             families: crate::font::families(),
             faces,
@@ -94,10 +111,12 @@ impl Shell {
     /// terminal that loses its keys to a title bar is a terminal that stopped working.
     /// [`Shell::typing`] is the one answer to both.
     pub fn on_event(&mut self, window: &Window, event: &WindowEvent) -> bool {
+        // A key the shell waits for as a chord is not egui's either: the app catches it,
+        // so a text field under it must not take it as well.
         if matches!(
             event,
             WindowEvent::KeyboardInput { .. } | WindowEvent::Ime(_)
-        ) && !self.typing()
+        ) && (!self.typing() || self.listening().is_some())
         {
             return false;
         }
@@ -120,12 +139,41 @@ impl Shell {
         tabs: &[Tab],
         stats: &Stats,
         progress: Progress,
+        scroll: Option<usize>,
         menu: &context_menu::Menu<'_>,
         sidebar: &mut sidebar::Sidebar,
         rows: &[sidebar::Row<'_>],
+        profile: Option<&str>,
     ) -> Option<Chosen> {
         let started = std::time::Instant::now();
         let theme = &config.theme;
+        // The snippet list's two groups: the active profile's snippets, then the ones that
+        // belong to no profile and run in any terminal.
+        let mine: Vec<snippet_list::Row<'_>> = match profile {
+            Some(name) => config
+                .snippets
+                .iter()
+                .enumerate()
+                .filter(|(_, snippet)| snippet.pins.iter().any(|pin| pin == name))
+                .map(|(index, snippet)| snippet_list::Row {
+                    index,
+                    name: &snippet.name,
+                    text: &snippet.text,
+                })
+                .collect(),
+            None => Vec::new(),
+        };
+        let global: Vec<snippet_list::Row<'_>> = config
+            .snippets
+            .iter()
+            .enumerate()
+            .filter(|(_, snippet)| snippet.pins.is_empty())
+            .map(|(index, snippet)| snippet_list::Row {
+                index,
+                name: &snippet.name,
+                text: &snippet.text,
+            })
+            .collect();
         let input = self.state.take_egui_input(window);
         let mut chosen = None;
         let output = self.context.run(input, |ctx| {
@@ -147,6 +195,7 @@ impl Shell {
                     theme,
                     stats,
                     progress,
+                    scroll,
                     &config.status,
                     config.status_style,
                 );
@@ -164,6 +213,15 @@ impl Shell {
             }
             if let Some(answer) = self.form.show(ctx, theme, &config.profiles) {
                 chosen = Some(Chosen::Profile(answer));
+            }
+            if let Some(event) = self.snippets.show(ctx, theme, &mine, &global, profile) {
+                chosen = Some(Chosen::Snippets(event));
+            }
+            if let Some(answer) =
+                self.snippet_form
+                    .show(ctx, theme, &config.profiles, &config.snippets)
+            {
+                chosen = Some(Chosen::Snippet(answer));
             }
         });
         self.state
@@ -211,6 +269,29 @@ impl Shell {
         self.context.request_repaint();
     }
 
+    /// Opens the snippet list at `at`, a point in logical pixels, or closes it when the
+    /// snippets tile is pressed a second time.
+    pub fn toggle_snippet_list(&mut self, at: egui::Pos2) {
+        if self.snippets.is_open() {
+            self.snippets.close();
+        } else {
+            self.snippets.open(at);
+        }
+        self.context.request_repaint();
+    }
+
+    /// Opens the popup that makes a snippet.
+    pub fn open_new_snippet(&mut self) {
+        self.snippet_form.open_new();
+        self.context.request_repaint();
+    }
+
+    /// Opens the popup on the snippet at `index`.
+    pub fn open_edit_snippet(&mut self, index: usize, snippet: &Snippet) {
+        self.snippet_form.open_edit(index, snippet);
+        self.context.request_repaint();
+    }
+
     /// Opens or closes the settings panel.
     pub fn toggle_settings(&mut self) {
         self.settings.toggle();
@@ -223,12 +304,49 @@ impl Shell {
         self.menu.is_open()
             || self.profile_menu.is_open()
             || self.form.is_open()
+            || self.snippets.is_open()
+            || self.snippet_form.is_open()
             || self.bar.menu_open()
     }
 
     /// True while the settings panel is out, or coming out: it takes Escape.
     pub fn settings_open(&self) -> bool {
         self.settings.is_open()
+    }
+
+    /// What waits for the next chord, if anything does.
+    pub fn listening(&self) -> Option<Listen> {
+        if self.snippet_form.listening() {
+            Some(Listen::Snippet)
+        } else {
+            self.settings.listening().map(Listen::Key)
+        }
+    }
+
+    /// Stops whatever waits for a chord. `why` is the word about a chord already taken:
+    /// the settings panel shows it under the rows, and the snippet popup beside its key.
+    pub fn stop_listening(&mut self, why: Option<String>) {
+        if self.settings.listening().is_some() {
+            self.settings.stop_listening(why.clone());
+        }
+        if self.snippet_form.listening() {
+            match why {
+                Some(why) => self.snippet_form.refuse_key(why),
+                None => self.snippet_form.set_key(None),
+            }
+        }
+        self.context.request_repaint();
+    }
+
+    /// Gives the snippet popup the chord the window caught, and stops it listening.
+    pub fn set_snippet_key(&mut self, chord: String) {
+        self.snippet_form.set_key(Some(chord));
+        self.context.request_repaint();
+    }
+
+    /// The snippet the popup changes, if it changes one.
+    pub fn snippet_editing(&self) -> Option<usize> {
+        self.snippet_form.editing()
     }
 
     /// True while the settings panel's surface covers `at`, in logical points. The app asks
@@ -241,7 +359,7 @@ impl Shell {
     /// True while a text field of the shell has the keys, or a popup is open: then egui
     /// gets the keyboard, and the terminal does not.
     pub fn typing(&self) -> bool {
-        self.form.is_open() || self.context.wants_keyboard_input()
+        self.form.is_open() || self.snippet_form.is_open() || self.context.wants_keyboard_input()
     }
 
     /// Closes every menu, popup and the settings panel, as Escape does.
@@ -249,6 +367,8 @@ impl Shell {
         self.menu.close();
         self.profile_menu.close();
         self.form.close();
+        self.snippets.close();
+        self.snippet_form.close();
         self.settings.close();
         self.bar.close_menu();
         self.context.request_repaint();

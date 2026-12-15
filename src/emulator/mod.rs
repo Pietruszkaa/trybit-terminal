@@ -222,9 +222,8 @@ fn palette_from(theme: &Theme) -> ColorPalette {
 pub struct Emulator {
     term: Terminal,
     palette: ColorPalette,
-    /// The title the emulator starts with. A pane that never set one must not read as
-    /// if it had, or the tab shows the emulator's own name.
-    default_title: String,
+    /// How far above the newest line the view sits, in rows: 0 is the newest line.
+    scroll: usize,
 }
 
 impl Emulator {
@@ -254,11 +253,10 @@ impl Emulator {
             env!("CARGO_PKG_VERSION"),
             writer,
         );
-        let default_title = term.get_title().to_string();
         Self {
             term,
             palette,
-            default_title,
+            scroll: 0,
         }
     }
 
@@ -283,17 +281,6 @@ impl Emulator {
         });
     }
 
-    /// The title the program set with an escape sequence, or nothing when it did not:
-    /// the emulator's own starting title is not the pane's title.
-    pub fn title(&self) -> String {
-        let title = self.term.get_title();
-        if title == self.default_title {
-            String::new()
-        } else {
-            title.to_string()
-        }
-    }
-
     /// How far along the program says it is: `OSC 9;4`, which a build, a download or a
     /// copy sets. Nothing else guesses at it.
     pub fn progress(&self) -> Progress {
@@ -309,6 +296,10 @@ impl Emulator {
 
     /// Where the cursor is, in cells, or `None` when the program hid it.
     pub fn cursor_cell(&self) -> Option<(usize, usize)> {
+        // A view above the newest line does not hold the cursor.
+        if self.scroll > 0 {
+            return None;
+        }
         let cursor = self.term.cursor_pos();
         // The visibility type lives in another upstream crate, so compare against its
         // default, which is `Visible`, rather than naming the type here.
@@ -347,7 +338,8 @@ impl Emulator {
             underline: false,
         };
         let screen = self.term.screen();
-        let start = screen.phys_row(0);
+        // The view may sit above the newest line: the rows come from the scrollback then.
+        let start = screen.phys_row(0).saturating_sub(self.scroll);
         let end = start + screen.physical_rows;
         let cols = screen.physical_cols;
         screen
@@ -417,5 +409,24 @@ impl Emulator {
         screen
             .scrollback_rows()
             .saturating_sub(screen.physical_rows)
+    }
+
+    /// How far above the newest line the view sits, in rows. Output that arrived while
+    /// the view was up can carry it past the oldest line, so it is read against what is
+    /// kept.
+    pub fn scroll_rows(&self) -> usize {
+        self.scroll.min(self.scrollback_rows())
+    }
+
+    /// Moves the view by `rows`: positive goes back into the scrollback, negative towards
+    /// the newest line. It stops at the newest line and at the oldest line still kept.
+    pub fn scroll_by(&mut self, rows: isize) {
+        let kept = self.scrollback_rows() as isize;
+        self.scroll = (self.scroll as isize + rows).clamp(0, kept) as usize;
+    }
+
+    /// Puts the view back on the newest line, as a key press does.
+    pub fn scroll_to_bottom(&mut self) {
+        self.scroll = 0;
     }
 }

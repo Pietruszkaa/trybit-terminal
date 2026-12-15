@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use serde::Deserialize;
 
 use crate::colour::Colour;
+use crate::keys::{Action, Chord, Keys};
 use crate::theme::Theme;
 
 /// The file written on first run. It is the same defaults `Config::default()` gives.
@@ -24,6 +25,11 @@ pub const FONT_WEIGHT: std::ops::RangeInclusive<u16> = 100..=900;
 pub const MARGIN: std::ops::RangeInclusive<u32> = 0..=64;
 /// The largest scrollback the config accepts, in lines.
 pub const SCROLLBACK: std::ops::RangeInclusive<usize> = 0..=1_000_000;
+/// The width the unfolded sidebar opens at, and the room a drag may give it, in points.
+pub const SIDEBAR_WIDE: f32 = 176.0;
+pub const SIDEBAR_WIDE_MIN: f32 = 112.0;
+pub const SIDEBAR_WIDE_MAX: f32 = 360.0;
+pub const SIDEBAR_WIDTH: std::ops::RangeInclusive<f32> = SIDEBAR_WIDE_MIN..=SIDEBAR_WIDE_MAX;
 
 /// How the right sidebar holds itself: the slim rail is the size of its tiles, and the
 /// names come out of it or stay out.
@@ -229,6 +235,19 @@ fn expand(path: &str) -> String {
     }
 }
 
+/// One saved command: its text, the profiles it shows under, and the chord that runs it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Snippet {
+    pub name: String,
+    pub text: String,
+    /// The profiles it belongs to. More than one is allowed, and then it shows under each.
+    /// A name no profile has is a past host: the snippet shows `(gone)` under it, so
+    /// deleting a profile writes nothing here.
+    pub pins: Vec<String>,
+    /// The chord that runs it, as written in the file.
+    pub key: Option<String>,
+}
+
 /// The settings the window runs on.
 #[derive(Debug, Clone)]
 pub struct Config {
@@ -248,8 +267,13 @@ pub struct Config {
     /// config, one entry per profile. Empty when the file names none, and then the
     /// menu starts the same shell as a new terminal.
     pub profiles: Vec<Profile>,
+    /// The saved commands: `[snippets]` in the config, one table per snippet. A snippet
+    /// pinned to a profile that no longer exists shows `(gone)` in the Snippets group.
+    pub snippets: Vec<Snippet>,
     /// How the right sidebar holds itself: folded, dynamic or unfolded.
     pub sidebar: SidebarMode,
+    /// The width the unfolded sidebar opens at: the width the last drag left it.
+    pub sidebar_width: f32,
     /// The directory "Export to file" writes to. Empty means beside the program.
     pub export_dir: String,
     pub scrollback: usize,
@@ -260,6 +284,13 @@ pub struct Config {
     pub tab_bar: bool,
     /// One off switch for the status bar at the bottom, and one per number it shows.
     pub status_bar: bool,
+    /// Whether a profile tab closes when its session ends by itself. A connection that
+    /// was lost keeps its pane whatever this says: it says so and starts again on the
+    /// next key.
+    pub close_profile_tabs: bool,
+    /// The chord each action answers: `[keys]` in the file, one line per action. An
+    /// action the table does not name keeps its default chord.
+    pub keys: Keys,
     pub status: Status,
     /// Whether the band draws a percentage or a bar for each share.
     pub status_style: StatusStyle,
@@ -301,12 +332,16 @@ impl Default for Config {
             font_bold_weight: 700,
             margin: 0,
             profiles: Vec::new(),
+            snippets: Vec::new(),
             sidebar: SidebarMode::default(),
+            sidebar_width: SIDEBAR_WIDE,
             export_dir: String::new(),
             scrollback: 3500,
             disk_mounts: vec!["/".to_string()],
             tab_bar: true,
             status_bar: true,
+            close_profile_tabs: true,
+            keys: Keys::default(),
             status: Status::default(),
             status_style: StatusStyle::default(),
         }
@@ -420,6 +455,14 @@ impl Config {
             })?,
             None => defaults.sidebar,
         };
+        let sidebar_width = raw.ui.sidebar_width.unwrap_or(defaults.sidebar_width);
+        if !SIDEBAR_WIDTH.contains(&sidebar_width) {
+            return Err(format!(
+                "ui.sidebar_width {sidebar_width} is outside {} to {}",
+                SIDEBAR_WIDTH.start(),
+                SIDEBAR_WIDTH.end()
+            ));
+        }
         let mut profiles = Vec::with_capacity(raw.profiles.len());
         for (name, raw) in raw.profiles {
             let name = name.trim().to_string();
@@ -474,6 +517,102 @@ impl Config {
                 colour,
             });
         }
+        let mut snippets = Vec::with_capacity(raw.snippets.len());
+        for (name, raw) in raw.snippets {
+            let name = name.trim().to_string();
+            let (text, mut pins, key) = match raw {
+                RawSnippet::Text(text) => (text, Vec::new(), None),
+                RawSnippet::Detail(detail) => (
+                    detail.text,
+                    detail.profiles,
+                    detail
+                        .key
+                        .as_deref()
+                        .map(str::trim)
+                        .filter(|key| !key.is_empty())
+                        .map(str::to_string),
+                ),
+            };
+            let text = text.trim_end().to_string();
+            if name.is_empty() || text.trim().is_empty() {
+                return Err(format!(
+                    "snippets: '{name}' has no text, so it would type nothing"
+                ));
+            }
+            // A pin is a profile name: the same name twice is the same pin.
+            pins = pins
+                .into_iter()
+                .map(|pin| pin.trim().to_string())
+                .filter(|pin| !pin.is_empty())
+                .collect();
+            pins.sort();
+            pins.dedup();
+            // A chord is kept in one spelling, so two snippets that ask for the same key
+            // are the same text.
+            let key = match key {
+                Some(key) => Some(
+                    Chord::parse(&key)
+                        .ok_or_else(|| {
+                            format!("snippets: '{name}' asks for '{key}', which is not a chord")
+                        })?
+                        .text(),
+                ),
+                None => None,
+            };
+            snippets.push(Snippet {
+                name,
+                text,
+                pins,
+                key,
+            });
+        }
+        // The keys: an action the table does not name keeps its default chord. Two actions
+        // on one chord are refused, because one of them would never run.
+        let mut keys = Keys::default();
+        for (action, text) in raw.keys.pairs() {
+            let Some(text) = text.map(str::trim).filter(|text| !text.is_empty()) else {
+                continue;
+            };
+            let chord = Chord::parse(text)
+                .ok_or_else(|| format!("keys.{}: '{text}' is not a chord", action.name()))?;
+            keys.set(action, chord.text());
+        }
+        for action in Action::ALL {
+            if let Some(other) = keys.holder(keys.chord(action), action) {
+                return Err(format!(
+                    "keys.{}: '{}' is already keys.{}",
+                    action.name(),
+                    keys.chord(action),
+                    other.name()
+                ));
+            }
+        }
+        // A chord answers one thing: a snippet's key may not take a window action's chord,
+        // and two snippets may not ask for the same one.
+        for (index, snippet) in snippets.iter().enumerate() {
+            let Some(key) = &snippet.key else {
+                continue;
+            };
+            if let Some(action) = keys.action(key) {
+                return Err(format!(
+                    "snippets: '{}' asks for {key}, which is keys.{}",
+                    snippet.name,
+                    action.name()
+                ));
+            }
+            if let Some(other) = snippets[..index].iter().find(|other| {
+                other
+                    .key
+                    .as_deref()
+                    .is_some_and(|held| Chord::same(held, key))
+            }) {
+                return Err(format!(
+                    "snippets: '{}' and '{}' both ask for {key}",
+                    other.name, snippet.name
+                ));
+            }
+        }
+
         Ok(Self {
             theme_name,
             theme,
@@ -484,12 +623,19 @@ impl Config {
             font_bold_weight,
             margin,
             profiles,
+            snippets,
             sidebar,
+            sidebar_width,
             export_dir,
             scrollback,
             disk_mounts,
             tab_bar: raw.ui.tab_bar.unwrap_or(defaults.tab_bar),
             status_bar: raw.ui.status_bar.unwrap_or(defaults.status_bar),
+            close_profile_tabs: raw
+                .ui
+                .close_profile_tabs
+                .unwrap_or(defaults.close_profile_tabs),
+            keys,
             status: Status {
                 cpu: raw.status.cpu.unwrap_or(defaults.status.cpu),
                 memory: raw.status.memory.unwrap_or(defaults.status.memory),
@@ -599,10 +745,36 @@ impl Config {
                 }
             }
         }
+        let mut snippet_names: Vec<&Snippet> = self.snippets.iter().collect();
+        snippet_names.sort_by(|a, b| a.name.cmp(&b.name));
+        for snippet in snippet_names {
+            out.push_str(&format!("\n[snippets.{}]\n", key(&snippet.name)));
+            out.push_str(&format!("text = {}\n", text(&snippet.text)));
+            if !snippet.pins.is_empty() {
+                let pins: Vec<String> = snippet.pins.iter().map(|pin| text(pin)).collect();
+                out.push_str(&format!("profiles = [{}]\n", pins.join(", ")));
+            }
+            if let Some(chord) = &snippet.key {
+                out.push_str(&format!("key = {}\n", text(chord)));
+            }
+        }
         out.push_str("\n[ui]\n");
         out.push_str(&format!("tab_bar = {}\n", self.tab_bar));
         out.push_str(&format!("status_bar = {}\n", self.status_bar));
+        out.push_str(&format!(
+            "close_profile_tabs = {}\n",
+            self.close_profile_tabs
+        ));
         out.push_str(&format!("sidebar = {}\n", text(self.sidebar.name())));
+        out.push_str(&format!("sidebar_width = {}\n", self.sidebar_width));
+        out.push_str("\n[keys]\n");
+        for action in Action::ALL {
+            out.push_str(&format!(
+                "{} = {}\n",
+                action.name(),
+                text(self.keys.chord(action))
+            ));
+        }
         out.push_str("\n[status]\n");
         out.push_str(&format!("cpu = {}\n", self.status.cpu));
         out.push_str(&format!("memory = {}\n", self.status.memory));
@@ -694,10 +866,45 @@ struct RawConfig {
     /// icon and colour.
     #[serde(default)]
     profiles: std::collections::BTreeMap<String, RawProfile>,
+    /// A name and its saved command, per snippet.
+    #[serde(default)]
+    snippets: std::collections::BTreeMap<String, RawSnippet>,
     #[serde(default)]
     ui: RawUi,
     #[serde(default)]
+    keys: RawKeys,
+    #[serde(default)]
     status: RawStatus,
+}
+
+/// The `[keys]` table: one chord per action, named as [`Action::name`] names them.
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+struct RawKeys {
+    new_tab: Option<String>,
+    close_pane: Option<String>,
+    split_horizontal: Option<String>,
+    split_vertical: Option<String>,
+    copy: Option<String>,
+    paste: Option<String>,
+    sidebar_mode: Option<String>,
+    settings: Option<String>,
+}
+
+impl RawKeys {
+    /// Each action with the chord the table names for it, if it names one.
+    fn pairs(&self) -> [(Action, Option<&str>); 8] {
+        [
+            (Action::NewTab, self.new_tab.as_deref()),
+            (Action::ClosePane, self.close_pane.as_deref()),
+            (Action::SplitHorizontal, self.split_horizontal.as_deref()),
+            (Action::SplitVertical, self.split_vertical.as_deref()),
+            (Action::Copy, self.copy.as_deref()),
+            (Action::Paste, self.paste.as_deref()),
+            (Action::SidebarMode, self.sidebar_mode.as_deref()),
+            (Action::Settings, self.settings.as_deref()),
+        ]
+    }
 }
 
 #[derive(Deserialize, Default)]
@@ -705,7 +912,9 @@ struct RawConfig {
 struct RawUi {
     tab_bar: Option<bool>,
     status_bar: Option<bool>,
+    close_profile_tabs: Option<bool>,
     sidebar: Option<String>,
+    sidebar_width: Option<f32>,
 }
 
 /// A profile as the file writes it: the command alone, or a table that also says how
@@ -724,6 +933,24 @@ struct RawProfileDetail {
     ssh: Option<RawSsh>,
     icon: Option<String>,
     colour: Option<String>,
+}
+
+/// A snippet as the file writes it: the text alone, or a table that also says which
+/// profiles it belongs to and which chord runs it.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum RawSnippet {
+    Text(String),
+    Detail(RawSnippetDetail),
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawSnippetDetail {
+    text: String,
+    #[serde(default)]
+    profiles: Vec<String>,
+    key: Option<String>,
 }
 
 /// An SSH profile as the file writes it.

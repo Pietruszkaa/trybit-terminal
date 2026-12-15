@@ -9,16 +9,17 @@ into shortcuts or into bytes for the shell, and keeps every pty the size of its 
 
 ## Keys
 
-| Keys | Action |
-|---|---|
-| Ctrl+Shift+T | New tab |
-| Ctrl+Shift+W | Close the focused pane; the last pane of the last tab closes the window |
-| Ctrl+Shift+D | Split the focused pane into two side by side |
-| Ctrl+Shift+E | Split the focused pane into two, one above the other |
-| Ctrl+Shift+Left / Right | Resize the split that holds the focused pane |
-| Ctrl+Tab | Next tab |
-| Alt+Left / Right / Up / Down | Move the focus to the pane in that direction |
-| Anything else | Encoded by the emulator and written to the focused pane's pty |
+The window's own chords are the file's: `[keys]` holds one per action (`new_tab`,
+`close_pane`, `split_horizontal`, `split_vertical`, `copy`, `paste`, `sidebar_mode` and
+`settings`), each a `Ctrl+Shift+letter` until the file or the settings panel's Keys group
+names another. A chord no action holds falls through to the program. `Ctrl+Shift+Left /
+Right` resizes the split that holds the focused pane and `Ctrl+Tab` shows the next tab;
+neither is in the table. `Alt` and an arrow moves the focus to the pane in that
+direction. `Shift` with `PageUp` and `PageDown` moves the view over the scrollback by a
+page, and `Shift+End` puts it back on the newest line; the wheel over the grid does the
+same, three lines a notch. A key, a paste or a snippet sent to the program puts the view
+back on the newest line. Anything else is encoded by the emulator and written to the
+focused pane's pty.
 
 ## Composition
 
@@ -93,5 +94,8 @@ the input-latency budget are read against that: see `docs/perf/input-latency-met
 - A shortcut that changes the layout must call `relayout`, which resizes the ptys and
   asks for a frame. A pane whose pty was not resized draws at the old size.
 - `Session::cells()` allocates a grid per pane per frame. The damage model removes it.
-- The tab title comes from the focused pane's escape-sequence title, and falls back to
-  the shell's name.
+- The tab title is the name of the profile the tab was opened with, else `user@host`.
+  The pane's escape-sequence title is not used.
+- A dead pane is still in `sessions`, so `compose` draws the words `Session::say` wrote
+  into it. A key or a press in it calls `reconnect`, which replaces the session, not the
+  pane. The pane of a profile that starts a command is never kept.

@@ -1,7 +1,7 @@
 //! The settings panel and the profile popup: one frame of each, drawn in a real egui
 //! context, so the layout runs even though no window is open.
 
-use egui::{pos2, vec2, Context, RawInput, Rect};
+use egui::{pos2, vec2, Context, Event, Pos2, RawInput, Rect};
 use trybit_terminal::config::{Config, Profile};
 use trybit_terminal::theme::Theme;
 use trybit_terminal::ui::profile_form;
@@ -91,4 +91,40 @@ fn the_profile_popup_draws_a_new_profile_and_an_old_one() {
     assert!(state.is_open(), "an edit opens the same popup");
     state.close();
     assert!(!state.is_open());
+}
+
+/// Runs two frames of a new popup with the pointer over `at`, and answers whether egui
+/// holds the pointer there. The shell hands a mouse press to egui while the pointer is over
+/// an area, so a press the popup covers never reaches the terminal.
+fn popup_hovered(ctx: &Context, at: Pos2) -> bool {
+    let mut state = profile_form::State::default();
+    state.open_new();
+    for _ in 0..2 {
+        let hover = RawInput {
+            events: vec![Event::PointerMoved(at)],
+            ..input()
+        };
+        let _ = ctx.run(hover, |ctx| {
+            let _ = state.show(ctx, &Theme::default(), &[]);
+        });
+    }
+    ctx.wants_pointer_input()
+}
+
+/// The popup's frame is a place egui holds, so a press on it is the popup's and does not
+/// reach the grid under it.
+#[test]
+fn the_popup_holds_the_pointer_on_its_own_frame() {
+    // The popup is 620 wide with 20 of frame on each side, centred in a 960 wide window:
+    // its left frame starts near 150, and the middle of the window is inside its height.
+    let ctx = context();
+    assert!(
+        popup_hovered(&ctx, pos2(155.0, 320.0)),
+        "the frame's padding holds the pointer"
+    );
+    let ctx = context();
+    assert!(
+        !popup_hovered(&ctx, pos2(20.0, 20.0)),
+        "the grid at the window's corner is the terminal's"
+    );
 }

@@ -9,7 +9,7 @@ use trybit_terminal::emulator::Progress;
 use trybit_terminal::stats::{Disk, Stats};
 use trybit_terminal::theme::Theme;
 use trybit_terminal::ui::icons::Icon;
-use trybit_terminal::ui::status_bar::{network, segments, show, HEIGHT};
+use trybit_terminal::ui::status_bar::{network, scrolled, segments, show, HEIGHT};
 
 fn stats() -> Stats {
     Stats {
@@ -131,11 +131,40 @@ fn a_frame_draws_for_every_progress_state_and_every_switch() {
                     &theme,
                     &stats(),
                     progress,
+                    None,
                     &status,
                     StatusStyle::default(),
                 );
-                show(ctx, &theme, &stats(), progress, &status, StatusStyle::Bars);
+                show(
+                    ctx,
+                    &theme,
+                    &stats(),
+                    progress,
+                    None,
+                    &status,
+                    StatusStyle::Bars,
+                );
+                // A view above the newest line adds a word of its own.
+                show(
+                    ctx,
+                    &theme,
+                    &stats(),
+                    progress,
+                    Some(12),
+                    &status,
+                    StatusStyle::default(),
+                );
             });
         }
     }
+}
+
+/// A view above the newest line says how far back it is, and is not a reading of the
+/// machine: no share, and its own word.
+#[test]
+fn a_view_above_the_newest_line_says_how_far_back_it_is() {
+    let segment = scrolled(12);
+    assert_eq!(segment.text, "12 back");
+    assert_eq!(segment.icon, Icon::Up);
+    assert_eq!(segment.share, None, "it is not a share of anything");
 }

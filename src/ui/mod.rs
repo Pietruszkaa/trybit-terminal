@@ -13,6 +13,8 @@ pub mod profile_menu;
 pub mod settings;
 pub mod shell;
 pub mod sidebar;
+pub mod snippet_form;
+pub mod snippet_list;
 pub mod status_bar;
 pub mod strings;
 pub mod title_bar;
@@ -30,6 +32,10 @@ pub enum Chosen {
     ProfileMenu(profile_menu::Item),
     /// What the profile popup answered.
     Profile(profile_form::Answer),
+    /// A press in the snippet list: run one, or open the form.
+    Snippets(snippet_list::Event),
+    /// What the snippet popup answered.
+    Snippet(snippet_form::Answer),
     /// One setting the panel changed.
     Settings(settings::Change),
 }

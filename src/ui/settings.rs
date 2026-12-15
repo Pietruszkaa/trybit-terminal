@@ -14,6 +14,7 @@
 use egui::{Align, Color32, Layout, Pos2, Rect, RichText, Stroke, Vec2};
 
 use crate::config::{Config, SidebarMode, Status, StatusStyle, FONT_SIZE, FONT_WEIGHT, SCROLLBACK};
+use crate::keys::Action;
 use crate::theme::Theme;
 
 use super::strings;
@@ -46,12 +47,19 @@ pub enum Change {
     BoldWeight(u16),
     Scrollback(usize),
     Sidebar(SidebarMode),
-    TabBar(bool),
     StatusBar(bool),
+    /// Whether a profile tab closes when its session ends by itself.
+    CloseProfileTabs(bool),
     /// The five switches of the status bar, as they now stand.
     Status(Status),
     /// Whether the band draws a percentage or a bar for each share.
     StatusStyle(StatusStyle),
+    /// Takes the snippet at `index` out of the config.
+    SnippetDropped(usize),
+    /// Opens the snippet popup on a snippet that does not exist yet.
+    SnippetNew,
+    /// Opens the snippet popup on the snippet at `index`.
+    SnippetEdit(usize),
 }
 
 /// The groups the panel shows on its left.
@@ -62,10 +70,21 @@ enum Page {
     Terminal,
     Interface,
     Status,
+    Keys,
+    Snippets,
+    Vault,
 }
 
 impl Page {
-    const ALL: [Page; 4] = [Page::Look, Page::Terminal, Page::Interface, Page::Status];
+    const ALL: [Page; 7] = [
+        Page::Look,
+        Page::Terminal,
+        Page::Interface,
+        Page::Status,
+        Page::Keys,
+        Page::Snippets,
+        Page::Vault,
+    ];
 
     fn label(self) -> &'static str {
         match self {
@@ -73,6 +92,9 @@ impl Page {
             Page::Terminal => strings::SETTINGS_TERMINAL,
             Page::Interface => strings::SETTINGS_WINDOW,
             Page::Status => strings::SETTINGS_STATUS_SECTION,
+            Page::Keys => strings::SETTINGS_KEYS,
+            Page::Snippets => strings::SETTINGS_SNIPPETS,
+            Page::Vault => strings::SETTINGS_VAULT,
         }
     }
 }
@@ -83,6 +105,10 @@ pub struct State {
     /// 0 is beyond the window's right edge, 1 is its place inside the window.
     slide: f32,
     page: Page,
+    /// The action whose row was pressed, and which waits for the next key to be its chord.
+    listening: Option<Action>,
+    /// Why the last chord was refused. It stays until the next row press or chord.
+    refused: Option<String>,
 }
 
 impl Default for State {
@@ -91,6 +117,8 @@ impl Default for State {
             open: false,
             slide: 0.0,
             page: Page::default(),
+            listening: None,
+            refused: None,
         }
     }
 }
@@ -110,6 +138,18 @@ impl State {
 
     pub fn close(&mut self) {
         self.open = false;
+        self.listening = None;
+    }
+
+    /// The action the panel waits for a chord for, if it is listening.
+    pub fn listening(&self) -> Option<Action> {
+        self.listening
+    }
+
+    /// Stops listening. `why` is the word about a chord another action already answers.
+    pub fn stop_listening(&mut self, why: Option<String>) {
+        self.listening = None;
+        self.refused = why;
     }
 
     /// True while the panel's surface is over `at`, in logical points: a press there belongs
@@ -149,7 +189,9 @@ impl State {
                 .input(|input| input.pointer.interact_pos())
                 .is_some_and(|pos| !here.contains(pos));
             if pressed && away {
-                self.open = false;
+                // A panel that goes away stops listening too: no key is given to an
+                // action the panel no longer shows.
+                self.close();
             }
         }
         let target = if self.open { 1.0 } else { 0.0 };
@@ -172,6 +214,8 @@ impl State {
         let mut page = self.page;
         let mut pick = None;
         let names = Theme::names();
+        let mut listening = self.listening;
+        let mut refused = self.refused.clone();
 
         egui::Area::new(egui::Id::new("settings-panel"))
             .order(egui::Order::Foreground)
@@ -289,6 +333,17 @@ impl State {
                                                 Page::Status => {
                                                     status(ui, theme, config, &mut change)
                                                 }
+                                                Page::Keys => keys(
+                                                    ui,
+                                                    theme,
+                                                    config,
+                                                    &mut listening,
+                                                    &mut refused,
+                                                ),
+                                                Page::Snippets => {
+                                                    snippets(ui, theme, config, &mut change)
+                                                }
+                                                Page::Vault => vault(ui, theme),
                                             }
                                         });
                                 });
@@ -301,6 +356,8 @@ impl State {
             page = next;
         }
         self.page = page;
+        self.listening = listening;
+        self.refused = refused;
         if close {
             self.open = false;
         }
@@ -509,14 +566,14 @@ fn interface(ui: &mut egui::Ui, theme: &Theme, config: &Config, change: &mut Opt
             *change = Some(Change::Sidebar(config.sidebar.next()));
         }
     });
-    row(ui, theme, strings::SETTINGS_TAB_BAR, |ui| {
-        if let Some(on) = toggle(ui, config.tab_bar) {
-            *change = Some(Change::TabBar(on));
-        }
-    });
     row(ui, theme, strings::SETTINGS_STATUS_BAR, |ui| {
         if let Some(on) = toggle(ui, config.status_bar) {
             *change = Some(Change::StatusBar(on));
+        }
+    });
+    row(ui, theme, strings::SETTINGS_CLOSE_PROFILE_TABS, |ui| {
+        if let Some(on) = toggle(ui, config.close_profile_tabs) {
+            *change = Some(Change::CloseProfileTabs(on));
         }
     });
 }
@@ -574,6 +631,127 @@ fn status(ui: &mut egui::Ui, theme: &Theme, config: &Config, change: &mut Option
             }));
         }
     });
+}
+
+/// The keys: one row per action, with the chord that runs it. A press on a row starts
+/// listening; the app catches the next key and names it to the action, or says which
+/// action already answers it.
+fn keys(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    config: &Config,
+    listening: &mut Option<Action>,
+    refused: &mut Option<String>,
+) {
+    heading(ui, theme, strings::SETTINGS_KEYS);
+    for action in Action::ALL {
+        let waiting = *listening == Some(action);
+        row(ui, theme, action.label(), |ui| {
+            let word = if waiting {
+                strings::SETTINGS_KEYS_PRESS.to_string()
+            } else {
+                config.keys.chord(action).to_string()
+            };
+            let button =
+                egui::Button::new(RichText::new(word).size(14.0).color(colour(theme.ui.text)))
+                    .min_size(Vec2::new(170.0, ROW));
+            if ui.add(button).clicked() {
+                *listening = Some(action);
+                *refused = None;
+            }
+        });
+    }
+    if let Some(why) = refused {
+        ui.label(
+            RichText::new(why.as_str())
+                .size(12.0)
+                .color(colour(theme.ui.danger)),
+        );
+    }
+    ui.add_space(8.0);
+    ui.label(
+        RichText::new(strings::SETTINGS_KEYS_NOTE)
+            .size(12.0)
+            .color(colour(theme.ui.text_muted)),
+    );
+}
+
+/// Every snippet: its name, the text it types, the chord that runs it, and the two
+/// buttons that change or take it away. `+ New snippet` opens the same popup the sidebar's
+/// list opens, so a snippet is made and changed in one place.
+fn snippets(ui: &mut egui::Ui, theme: &Theme, config: &Config, change: &mut Option<Change>) {
+    heading(ui, theme, strings::SETTINGS_SNIPPETS);
+    if config.snippets.is_empty() {
+        ui.colored_label(colour(theme.ui.text_muted), strings::SNIPPETS_NONE);
+        ui.add_space(8.0);
+    }
+    for (index, snippet) in config.snippets.iter().enumerate() {
+        ui.horizontal(|ui| {
+            ui.add_sized(
+                Vec2::new(120.0, ROW),
+                egui::Label::new(
+                    RichText::new(&snippet.name)
+                        .size(14.0)
+                        .color(colour(theme.ui.text)),
+                ),
+            );
+            ui.add_sized(
+                Vec2::new(150.0, ROW),
+                egui::Label::new(
+                    RichText::new(one_line(&snippet.text))
+                        .size(12.0)
+                        .color(colour(theme.ui.text_muted)),
+                )
+                .truncate(),
+            );
+            let key = snippet.key.as_deref().unwrap_or(strings::SNIPPET_NO_KEY);
+            ui.add_sized(
+                Vec2::new(96.0, ROW),
+                egui::Label::new(
+                    RichText::new(key)
+                        .size(12.0)
+                        .color(colour(theme.ui.text_muted)),
+                ),
+            );
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if ui.button(strings::SNIPPET_DELETE).clicked() {
+                    *change = Some(Change::SnippetDropped(index));
+                }
+                if ui.button(strings::SNIPPETS_EDIT).clicked() {
+                    *change = Some(Change::SnippetEdit(index));
+                }
+            });
+        });
+        ui.add_space(4.0);
+    }
+    ui.add_space(8.0);
+    if ui.button(strings::SNIPPETS_NEW).clicked() {
+        *change = Some(Change::SnippetNew);
+    }
+    ui.add_space(8.0);
+    ui.label(
+        RichText::new(strings::SNIPPETS_NOTE)
+            .size(12.0)
+            .color(colour(theme.ui.text_muted)),
+    );
+}
+
+/// The Vault: a place kept for the secrets and credentials of a later slice. The snippets
+/// it used to hold are all in the Snippets group now, so nothing waits here.
+fn vault(ui: &mut egui::Ui, theme: &Theme) {
+    heading(ui, theme, strings::SETTINGS_VAULT);
+    ui.colored_label(colour(theme.ui.text_muted), strings::VAULT_FUTURE);
+}
+
+/// A snippet's text on one line, short enough for a row: the panel shows a memory of the
+/// command, not the command.
+fn one_line(text: &str) -> String {
+    let joined = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if joined.chars().count() > 48 {
+        joined.chars().take(47).collect::<String>() + "…"
+    } else {
+        joined
+    }
 }
 
 /// The next weight in the ring, by a hundred, kept inside the range the config accepts.

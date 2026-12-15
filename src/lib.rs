@@ -10,6 +10,7 @@ pub mod colour;
 pub mod config;
 pub mod emulator;
 pub mod font;
+pub mod keys;
 pub mod mux;
 pub mod pty;
 pub mod render;

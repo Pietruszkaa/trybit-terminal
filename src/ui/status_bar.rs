@@ -135,6 +135,12 @@ fn rate(value: f64) -> String {
     )
 }
 
+/// The word for a view that sits above the newest line: how many rows back it is. It is
+/// drawn in the accent, so a number that is not a reading does not read as one.
+pub fn scrolled(rows: usize) -> Segment {
+    Segment::new(Icon::Up, format!("{rows} {}", strings::SCROLLED_BACK))
+}
+
 /// Whether a segment draws as a bar rather than as a number.
 fn as_bar(segment: &Segment, style: StatusStyle) -> Option<f32> {
     match style {
@@ -164,12 +170,14 @@ fn width(segment: &Segment, style: StatusStyle, painter: &egui::Painter, font: &
 }
 
 /// Draws the band for one frame: the numbers on the left, the network on the right, and
-/// the progress line along the bottom edge when a program reports one.
+/// the progress line along the bottom edge when a program reports one. `scroll` is how
+/// far the focused pane's view sits above the newest line, when it does.
 pub fn show(
     ctx: &egui::Context,
     theme: &Theme,
     stats: &Stats,
     progress: Progress,
+    scroll: Option<usize>,
     status: &Status,
     style: StatusStyle,
 ) {
@@ -257,8 +265,16 @@ pub fn show(
                 x += width(segment, style, painter, &font) + GAP;
             }
 
-            // The right group: what the network did since the sample before, right to left.
+            // The right group: a view above the newest line first, then what the network
+            // did since the sample before, right to left.
             let mut right = full.right() - PADDING;
+            if let Some(rows) = scroll.filter(|rows| *rows > 0) {
+                let segment = scrolled(rows);
+                let w = width(&segment, style, painter, &font);
+                right -= w;
+                draw(&segment, right, colour(ui_theme.accent));
+                right -= GAP;
+            }
             for segment in network(stats, status).iter().rev() {
                 let w = width(segment, style, painter, &font);
                 right -= w;
