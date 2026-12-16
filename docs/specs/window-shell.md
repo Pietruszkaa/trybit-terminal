@@ -68,19 +68,23 @@ the profile and snippet popups, and the command palette. `App::on_key` asks the 
 question, so a typed key never reaches both.
 
 The window's chords are the file's: `[keys]` names one chord per action (the new tab, the
-close, the two splits, copy, paste, the sidebar's three modes, this panel and the command
-palette), each `Ctrl+Shift+letter` by default, and the panel's Keys group catches a new one
-for any of them. A chord no action holds goes to the program, so no key does nothing by
-accident.
+close, the two splits, the four focus moves, copy, paste, the sidebar's three modes, this
+panel and the command palette), each `Ctrl+Shift+letter` by default except the focus
+moves, which use `Ctrl+Shift+Alt` and an arrow so no desktop, window manager or editor
+takes them first. The panel's Keys group catches a new one for any of them. A chord no
+action holds goes to the program, so no key does nothing by accident.
 
 ## The command palette
 
 `Ctrl+Shift+P` opens the command palette (`src/ui/palette.rs`) near the top of the window:
 a search field, then one row per window action, with the chord that also runs it at the
 right. The rows are the window's own actions (the Keys group's rows, the palette itself
-aside), the tabs (next, previous, go to a tab, close the active tab), the focus and the
-split's size, the scrollback's three moves, the profiles (open, edit, delete, new), the
-snippets (run one, new) and the eight themes.
+aside), the four split sides, copy current path and export to file, the tabs (next,
+previous, go to a tab, close the active tab), the focus and the split's size, the
+scrollback's three moves, the profiles (open, edit, delete, new), the snippets (run one,
+new) and the eight themes. The two split keys appear as the right and down rows, with
+their chords; the left and up sides have no chord and run from the palette, as the
+terminal's menu offers all four.
 
 Typing narrows the list: a row stays while the query, in any case, is in its words or in
 its chord. The first row that matches is selected, the up and down arrows move the
@@ -90,6 +94,16 @@ out it holds the keyboard, as a popup does: `Shell::typing` is true, so the type
 reach the search field and not the program. The keys the palette reads (arrows, Enter,
 Escape) are taken before the search field sees them, so the field neither moves its own
 cursor nor takes a line break.
+
+## The tab switcher
+
+`Ctrl+Tab` walks the tabs forward and `Ctrl+Shift+Tab` walks them back, and while Ctrl is
+held the switcher (`src/ui/switcher.rs`) lists every tab over the window with the active
+one lit in `ui.accent`, as a browser or a desktop switcher does. Each press moves the
+lit row and switches the tab at once, so letting Ctrl go keeps the tab that is lit. A
+press on a row picks that tab and closes the list; the list also goes away when any
+other key is pressed or the window loses the focus. A window with fewer than two tabs
+shows no list. The list is drawn with the shell's own family and the theme's tokens.
 
 ## The sidebar
 
@@ -175,12 +189,14 @@ the profile names, and slides back out when it closes. It takes the full height 
 the tab bar and the window's floor. Its groups are a column on the left, and one group is
 shown at a time on the right:
 
-- **Look**: the theme, the font family, the font size, the weight of normal text and the
-  weight of bold text;
-- **Terminal**: the scrollback;
-- **User interface**: the sidebar's three modes, the status bar switch and whether a
-  profile tab closes at the end (the unfolded panel's width is the drag's);
-- **Status bar**: the style (percents or bars) and the five switches of the band;
+- **Look**: the theme, the font family, the bold family (or the font's own bold cut), the
+  font size, the weight of normal text and the weight of bold text;
+- **Terminal**: the scrollback, and the directory "Export to file" writes to;
+- **User interface**: the sidebar's three modes, the width the unfolded panel opens at,
+  the empty border around the grid, the status bar switch and whether a profile tab
+  closes at the end;
+- **Status bar**: the style (percents or bars), the five switches of the band and the
+  mounts it measures;
 - **Keys**: one row per action, with the chord that runs it;
 - **Snippets**: every snippet, with the popup behind `Edit` and `+ New snippet`
   (`docs/specs/snippets-and-keys.md`);
@@ -189,10 +205,14 @@ shown at a time on the right:
 The tab bar has no switch in the panel: `ui.tab_bar` in the file is the only way to take
 it away.
 
-Every control is a choice, a switch or the name of an installed font, so the panel needs
-no keyboard. A typed value, such as `export_dir`, is not in the panel and stays a line in
-the file. A change is put into the config, applied at once (a theme recolours the grid, a
-font rebuilds the atlas, a mode moves the grid), and written to the file.
+Most controls are a choice, a switch or the name of an installed font. Two values are
+typed: the export directory and the disk mounts, one line each. A typed value is a draft
+while the field has the keys, and it is put into the config when the field loses them, so
+the file is not rewritten on every letter. A mount that is not a path from the root, or an
+export directory that is not a path from the root or from `~`, is not taken, and the
+field goes back to the config's own value. A change is put into the
+config, applied at once (a theme recolours the grid, a font rebuilds the atlas, a mode or
+the margin moves the grid), and written to the file.
 
 The panel is 740 points wide, with a 180 point column of groups: wide enough that the
 longest theme label and the longest family name stay inside its edge. Its background and
@@ -229,7 +249,8 @@ has no tile for this machine: the tab bar's "+" is that.
 ## Selecting, copying and pasting
 
 A press on the grid starts a selection at that cell, a drag moves its other end under the
-pointer, and the release leaves it in place. The selected cells take
+pointer, and the release leaves it in place. A left press on a pane first gives that pane
+the focus, so a press in another pane never selects in the old one. The selected cells take
 `terminal.selection` behind their text at `SELECTION_ALPHA`, so a selection is the theme's
 colour and not a second palette. A press on a bar or on the menu starts no selection.
 
@@ -250,6 +271,8 @@ Paste
 Copy current path
 Export to file
 ──────
+Split  ▸
+──────
 New terminal
 New terminal with profile  ▸
 ──────
@@ -267,6 +290,9 @@ Close current terminal
 - A selection holds only lines with text: blank lines above and below it are not part of
   it, and the space right of the last character is not copied. A press in the empty
   screen below the last line starts no selection.
+- Split opens a submenu of four sides: Right, Left, Up and Down. The focused pane is
+  split in two halves with a divider between them, and the new pane goes on that side of
+  the old one and takes the focus. Right and Left sit side by side; Up and Down stack.
 - New terminal opens a tab in the configured shell; New terminal with profile lists the
   `[profiles]` of the config and starts the one chosen, and is grey when the file names
   none.

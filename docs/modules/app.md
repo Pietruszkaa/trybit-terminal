@@ -10,13 +10,18 @@ into shortcuts or into bytes for the shell, and keeps every pty the size of its 
 ## Keys
 
 The window's own chords are the file's: `[keys]` holds one per action (`new_tab`,
-`close_pane`, `split_horizontal`, `split_vertical`, `copy`, `paste`, `sidebar_mode`,
-`settings` and `palette`), each a `Ctrl+Shift+letter` until the file or the settings
-panel's Keys group names another. The palette's chord opens a search list over every
-window action; a chosen row runs the same function its key, tile or menu row runs. A chord no action holds falls through to the program. `Ctrl+Shift+Left /
-Right` resizes the split that holds the focused pane and `Ctrl+Tab` shows the next tab;
-neither is in the table. `Alt` and an arrow moves the focus to the pane in that
-direction. `Shift` with `PageUp` and `PageDown` moves the view over the scrollback by a
+`close_pane`, `split_horizontal`, `split_vertical`, `focus_left`, `focus_right`,
+`focus_up`, `focus_down`, `copy`, `paste`, `sidebar_mode`, `settings` and `palette`),
+each a `Ctrl+Shift+letter` until the file or the settings panel's Keys group names
+another; the four focus actions default to `Ctrl+Shift+Alt` with an arrow. The palette's
+chord opens a search list over every window action; a chosen row runs the same function
+its key, tile or menu row runs. A chord no action holds falls through to the program.
+`Ctrl+Shift+Left / Right` resizes the split that holds the focused pane and `Ctrl+Tab` /
+`Ctrl+Shift+Tab` walk the tabs with the switcher shown until Ctrl is let go; neither is in
+the table. The four focus actions move the focus to the
+pane next in that direction. A left press on a pane also gives it the focus, before the
+press selects text in it (`layout::pane_at` finds the pane under the pointer). `Shift`
+with `PageUp` and `PageDown` moves the view over the scrollback by a
 page, and `Shift+End` puts it back on the newest line; the wheel over the grid does the
 same, three lines a notch. A key, a paste or a snippet sent to the program puts the view
 back on the newest line. Anything else is encoded by the emulator and written to the

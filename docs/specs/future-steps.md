@@ -1,3 +1,5 @@
+Summary: the profile and settings ideas that are not in the window yet, kept so they are not lost or half-built.
+
 # Future steps
 
 The parts of the profile and settings work that are not in the window yet, kept here so

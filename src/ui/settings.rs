@@ -13,7 +13,10 @@
 
 use egui::{Align, Color32, Layout, Pos2, Rect, RichText, Stroke, Vec2};
 
-use crate::config::{Config, SidebarMode, Status, StatusStyle, FONT_SIZE, FONT_WEIGHT, SCROLLBACK};
+use crate::config::{
+    Config, SidebarMode, Status, StatusStyle, FONT_SIZE, FONT_WEIGHT, MARGIN, SCROLLBACK,
+    SIDEBAR_WIDTH,
+};
 use crate::keys::Action;
 use crate::theme::Theme;
 
@@ -42,11 +45,21 @@ pub enum Change {
     Theme(String),
     /// The family of the grid's face, as an installed font names it.
     FontFamily(String),
+    /// The family of bold text, or empty for the font's own bold cut.
+    BoldFamily(String),
     FontSize(f32),
     FontWeight(u16),
     BoldWeight(u16),
     Scrollback(usize),
+    /// The directory "Export to file" writes to; empty means beside the program.
+    ExportDir(String),
+    /// The mounts the status bar measures, as the file names them.
+    DiskMounts(Vec<String>),
     Sidebar(SidebarMode),
+    /// The width the unfolded sidebar opens at.
+    SidebarWidth(f32),
+    /// The empty border the grid keeps from every edge of the window.
+    Margin(u32),
     StatusBar(bool),
     /// Whether a profile tab closes when its session ends by itself.
     CloseProfileTabs(bool),
@@ -109,6 +122,10 @@ pub struct State {
     listening: Option<Action>,
     /// Why the last chord was refused. It stays until the next row press or chord.
     refused: Option<String>,
+    /// The export directory as it is being typed, before it is committed.
+    export_dir: Option<String>,
+    /// The disk mounts as they are being typed, before they are committed.
+    disk_mounts: Option<String>,
 }
 
 impl Default for State {
@@ -119,6 +136,8 @@ impl Default for State {
             page: Page::default(),
             listening: None,
             refused: None,
+            export_dir: None,
+            disk_mounts: None,
         }
     }
 }
@@ -130,10 +149,17 @@ impl State {
 
     pub fn open(&mut self) {
         self.open = true;
+        // A panel that opens shows the config as it is, not a draft left behind.
+        self.export_dir = None;
+        self.disk_mounts = None;
     }
 
     pub fn toggle(&mut self) {
-        self.open = !self.open;
+        if self.open {
+            self.close();
+        } else {
+            self.open();
+        }
     }
 
     pub fn close(&mut self) {
@@ -324,15 +350,23 @@ impl State {
                                                     &names,
                                                     &mut change,
                                                 ),
-                                                Page::Terminal => {
-                                                    terminal(ui, theme, config, &mut change)
-                                                }
+                                                Page::Terminal => terminal(
+                                                    ui,
+                                                    theme,
+                                                    config,
+                                                    &mut change,
+                                                    &mut self.export_dir,
+                                                ),
                                                 Page::Interface => {
                                                     interface(ui, theme, config, &mut change)
                                                 }
-                                                Page::Status => {
-                                                    status(ui, theme, config, &mut change)
-                                                }
+                                                Page::Status => status(
+                                                    ui,
+                                                    theme,
+                                                    config,
+                                                    &mut change,
+                                                    &mut self.disk_mounts,
+                                                ),
                                                 Page::Keys => keys(
                                                     ui,
                                                     theme,
@@ -429,6 +463,38 @@ fn row(ui: &mut egui::Ui, theme: &Theme, label: &str, add: impl FnOnce(&mut egui
     ui.add_space(ROW_GAP);
 }
 
+/// One text field whose value is committed when it loses the keys. The panel shows the
+/// config as it is, so the text is a draft until then: `commit` answers the change to
+/// make, or `None` when the text is not a value the config takes.
+#[allow(clippy::too_many_arguments)]
+fn text_row(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    label: &str,
+    hint: &str,
+    draft: &mut Option<String>,
+    shown: &str,
+    commit: impl FnOnce(&str) -> Option<Change>,
+    change: &mut Option<Change>,
+) {
+    row(ui, theme, label, |ui| {
+        let text = draft.get_or_insert_with(|| shown.to_string());
+        let response = ui.add_sized(
+            Vec2::new(CONTROL, ROW),
+            egui::TextEdit::singleline(text).hint_text(hint),
+        );
+        if response.lost_focus() {
+            let typed = draft.take().unwrap_or_default();
+            let typed = typed.trim();
+            if typed != shown {
+                if let Some(value) = commit(typed) {
+                    *change = Some(value);
+                }
+            }
+        }
+    });
+}
+
 /// A value between two buttons. Answers which button was pressed.
 fn stepped(ui: &mut egui::Ui, theme: &Theme, value: &str) -> (bool, bool) {
     let mut back = false;
@@ -514,6 +580,28 @@ fn look(
                 }
             });
     });
+    row(ui, theme, strings::SETTINGS_BOLD_FONT, |ui| {
+        egui::ComboBox::from_id_salt("settings-bold-font")
+            .width(CONTROL)
+            .selected_text(RichText::new(bold_face_name(&config.font_bold_family)).size(14.0))
+            .show_ui(ui, |ui| {
+                if ui
+                    .selectable_label(
+                        config.font_bold_family.is_empty(),
+                        strings::SETTINGS_BOLD_FONT_SAME,
+                    )
+                    .clicked()
+                {
+                    *change = Some(Change::BoldFamily(String::new()));
+                }
+                for family in families {
+                    let chosen = *family == config.font_bold_family;
+                    if ui.selectable_label(chosen, family).clicked() {
+                        *change = Some(Change::BoldFamily(family.clone()));
+                    }
+                }
+            });
+    });
     row(ui, theme, strings::SETTINGS_FONT_SIZE, |ui| {
         let (back, forward) = stepped(ui, theme, &format!("{:.0}", config.font_size));
         if back || forward {
@@ -536,8 +624,14 @@ fn look(
     });
 }
 
-/// The terminal: how much it keeps above the screen.
-fn terminal(ui: &mut egui::Ui, theme: &Theme, config: &Config, change: &mut Option<Change>) {
+/// The terminal: how much it keeps above the screen, and where an export goes.
+fn terminal(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    config: &Config,
+    change: &mut Option<Change>,
+    export_dir: &mut Option<String>,
+) {
     heading(ui, theme, strings::SETTINGS_TERMINAL);
     row(ui, theme, strings::SETTINGS_SCROLLBACK, |ui| {
         let (back, forward) = stepped(ui, theme, &config.scrollback.to_string());
@@ -552,6 +646,21 @@ fn terminal(ui: &mut egui::Ui, theme: &Theme, config: &Config, change: &mut Opti
             *change = Some(Change::Scrollback(lines));
         }
     });
+    text_row(
+        ui,
+        theme,
+        strings::SETTINGS_EXPORT_DIR,
+        strings::SETTINGS_EXPORT_HINT,
+        export_dir,
+        &config.export_dir,
+        // The file's own check: a path from the root or from ~, or empty for beside the
+        // program. Anything else is not taken, so the file stays loadable.
+        |text| {
+            (text.is_empty() || text.starts_with('/') || text.starts_with('~'))
+                .then(|| Change::ExportDir(text.to_string()))
+        },
+        change,
+    );
 }
 
 /// The user interface: the sidebar, the tab bar and the status bar.
@@ -566,6 +675,24 @@ fn interface(ui: &mut egui::Ui, theme: &Theme, config: &Config, change: &mut Opt
             *change = Some(Change::Sidebar(config.sidebar.next()));
         }
     });
+    row(ui, theme, strings::SETTINGS_SIDEBAR_WIDTH, |ui| {
+        let (back, forward) = stepped(ui, theme, &format!("{:.0}", config.sidebar_width));
+        if back || forward {
+            let step = if forward { 8.0 } else { -8.0 };
+            let width =
+                (config.sidebar_width + step).clamp(*SIDEBAR_WIDTH.start(), *SIDEBAR_WIDTH.end());
+            *change = Some(Change::SidebarWidth(width));
+        }
+    });
+    row(ui, theme, strings::SETTINGS_MARGIN, |ui| {
+        let (back, forward) = stepped(ui, theme, &config.margin.to_string());
+        if back || forward {
+            let step: i64 = if forward { 1 } else { -1 };
+            let margin = (i64::from(config.margin) + step)
+                .clamp(i64::from(*MARGIN.start()), i64::from(*MARGIN.end()));
+            *change = Some(Change::Margin(margin as u32));
+        }
+    });
     row(ui, theme, strings::SETTINGS_STATUS_BAR, |ui| {
         if let Some(on) = toggle(ui, config.status_bar) {
             *change = Some(Change::StatusBar(on));
@@ -578,8 +705,14 @@ fn interface(ui: &mut egui::Ui, theme: &Theme, config: &Config, change: &mut Opt
     });
 }
 
-/// The status bar: its style, and one switch per number it shows.
-fn status(ui: &mut egui::Ui, theme: &Theme, config: &Config, change: &mut Option<Change>) {
+/// The status bar: its style, one switch per number it shows, and the mounts it measures.
+fn status(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    config: &Config,
+    change: &mut Option<Change>,
+    disk_mounts: &mut Option<String>,
+) {
     heading(ui, theme, strings::SETTINGS_STATUS_SECTION);
     row(ui, theme, strings::SETTINGS_STATUS_STYLE, |ui| {
         for (style, label) in [
@@ -615,6 +748,28 @@ fn status(ui: &mut egui::Ui, theme: &Theme, config: &Config, change: &mut Option
             *change = Some(Change::Status(Status { disk: on, ..status }));
         }
     });
+    text_row(
+        ui,
+        theme,
+        strings::SETTINGS_DISK_MOUNTS,
+        strings::SETTINGS_DISK_MOUNTS_HINT,
+        disk_mounts,
+        &config.disk_mounts.join(", "),
+        |text| {
+            let mounts: Vec<String> = text
+                .split(',')
+                .map(str::trim)
+                .filter(|mount| !mount.is_empty())
+                .map(str::to_string)
+                .collect();
+            // A mount is a path from the root, as the file's own check says.
+            mounts
+                .iter()
+                .all(|mount| mount.starts_with('/'))
+                .then_some(Change::DiskMounts(mounts))
+        },
+        change,
+    );
     row(ui, theme, strings::SETTINGS_NETWORK, |ui| {
         if let Some(on) = toggle(ui, status.network) {
             *change = Some(Change::Status(Status {
@@ -748,7 +903,7 @@ fn vault(ui: &mut egui::Ui, theme: &Theme) {
 fn one_line(text: &str) -> String {
     let joined = text.split_whitespace().collect::<Vec<_>>().join(" ");
     if joined.chars().count() > 48 {
-        joined.chars().take(47).collect::<String>() + "…"
+        joined.chars().take(47).collect::<String>() + strings::SETTINGS_CUT
     } else {
         joined
     }
@@ -762,6 +917,15 @@ fn weight(current: u16, forward: bool) -> u16 {
         current.saturating_sub(100)
     };
     value.clamp(*FONT_WEIGHT.start(), *FONT_WEIGHT.end())
+}
+
+/// The bold family as the panel shows it: empty is the font's own bold cut.
+fn bold_face_name(family: &str) -> String {
+    if family.trim().is_empty() {
+        strings::SETTINGS_BOLD_FONT_SAME.to_string()
+    } else {
+        family.to_string()
+    }
 }
 
 /// The font family as the panel shows it: the bundled face keeps its own name, and an

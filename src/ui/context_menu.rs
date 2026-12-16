@@ -7,6 +7,7 @@
 use egui::{Align2, Color32, Pos2, Rect, Sense, Stroke, Vec2};
 
 use crate::config::Profile;
+use crate::mux::Side;
 use crate::theme::Theme;
 
 use super::strings;
@@ -31,6 +32,8 @@ pub enum Item {
     CopyPath,
     /// The visible screen goes to a file.
     Export,
+    /// The focused terminal is split, and the new pane sits on `side` of it.
+    Split(Side),
     /// A new tab in the configured shell.
     NewTerminal,
     /// A new tab in the profile at this place in the config's list.
@@ -92,6 +95,7 @@ impl State {
             strings::MENU_PASTE,
             strings::MENU_COPY_PATH,
             strings::MENU_EXPORT,
+            strings::MENU_SPLIT,
             strings::MENU_NEW_TERMINAL,
             strings::MENU_NEW_PROFILE,
             strings::MENU_CLOSE_TERMINAL,
@@ -163,6 +167,23 @@ impl State {
                 }
                 if row(ui, strings::MENU_EXPORT, true) {
                     chosen = Some(Item::Export);
+                }
+                separator(ui, theme);
+                let mut split = None;
+                ui.menu_button(strings::MENU_SPLIT, |ui| {
+                    for (side, word) in [
+                        (Side::Right, strings::MENU_SPLIT_RIGHT),
+                        (Side::Left, strings::MENU_SPLIT_LEFT),
+                        (Side::Up, strings::MENU_SPLIT_UP),
+                        (Side::Down, strings::MENU_SPLIT_DOWN),
+                    ] {
+                        if ui.button(word).clicked() {
+                            split = Some(side);
+                        }
+                    }
+                });
+                if let Some(side) = split {
+                    chosen = Some(Item::Split(side));
                 }
                 separator(ui, theme);
                 if row(ui, strings::MENU_NEW_TERMINAL, true) {

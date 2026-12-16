@@ -18,6 +18,7 @@ pub mod snippet_form;
 pub mod snippet_list;
 pub mod status_bar;
 pub mod strings;
+pub mod switcher;
 pub mod title_bar;
 
 /// What one frame of the shell answered.
@@ -39,6 +40,8 @@ pub enum Chosen {
     Snippet(snippet_form::Answer),
     /// The action the command palette chose.
     Palette(palette::Action),
+    /// A press on a row of the tab switcher: the tab at that index.
+    Switcher(usize),
     /// One setting the panel changed.
     Settings(settings::Change),
 }

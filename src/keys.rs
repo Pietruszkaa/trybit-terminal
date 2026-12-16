@@ -16,6 +16,10 @@ pub enum Action {
     ClosePane,
     SplitHorizontal,
     SplitVertical,
+    FocusLeft,
+    FocusRight,
+    FocusUp,
+    FocusDown,
     Copy,
     Paste,
     SidebarMode,
@@ -25,11 +29,15 @@ pub enum Action {
 
 impl Action {
     /// Every action, in the order the panel lists them.
-    pub const ALL: [Action; 9] = [
+    pub const ALL: [Action; 13] = [
         Action::NewTab,
         Action::ClosePane,
         Action::SplitHorizontal,
         Action::SplitVertical,
+        Action::FocusLeft,
+        Action::FocusRight,
+        Action::FocusUp,
+        Action::FocusDown,
         Action::Copy,
         Action::Paste,
         Action::SidebarMode,
@@ -44,6 +52,10 @@ impl Action {
             Action::ClosePane => "close_pane",
             Action::SplitHorizontal => "split_horizontal",
             Action::SplitVertical => "split_vertical",
+            Action::FocusLeft => "focus_left",
+            Action::FocusRight => "focus_right",
+            Action::FocusUp => "focus_up",
+            Action::FocusDown => "focus_down",
             Action::Copy => "copy",
             Action::Paste => "paste",
             Action::SidebarMode => "sidebar_mode",
@@ -59,6 +71,10 @@ impl Action {
             Action::ClosePane => strings::KEYS_CLOSE_PANE,
             Action::SplitHorizontal => strings::KEYS_SPLIT_HORIZONTAL,
             Action::SplitVertical => strings::KEYS_SPLIT_VERTICAL,
+            Action::FocusLeft => strings::KEYS_FOCUS_LEFT,
+            Action::FocusRight => strings::KEYS_FOCUS_RIGHT,
+            Action::FocusUp => strings::KEYS_FOCUS_UP,
+            Action::FocusDown => strings::KEYS_FOCUS_DOWN,
             Action::Copy => strings::KEYS_COPY,
             Action::Paste => strings::KEYS_PASTE,
             Action::SidebarMode => strings::KEYS_SIDEBAR,
@@ -74,6 +90,12 @@ impl Action {
             Action::ClosePane => "Ctrl+Shift+W",
             Action::SplitHorizontal => "Ctrl+Shift+D",
             Action::SplitVertical => "Ctrl+Shift+E",
+            // Three modifiers and an arrow: no default of a desktop, a window manager,
+            // an editor or another terminal claims them.
+            Action::FocusLeft => "Ctrl+Shift+Alt+Left",
+            Action::FocusRight => "Ctrl+Shift+Alt+Right",
+            Action::FocusUp => "Ctrl+Shift+Alt+Up",
+            Action::FocusDown => "Ctrl+Shift+Alt+Down",
             Action::Copy => "Ctrl+Shift+C",
             Action::Paste => "Ctrl+Shift+V",
             Action::SidebarMode => "Ctrl+Shift+B",
@@ -277,5 +299,30 @@ mod tests {
         );
         assert_eq!(default.holder("Ctrl+Shift+B", Action::SidebarMode), None);
         assert_eq!(default.action("Ctrl+Shift+Q"), None, "a free chord");
+    }
+
+    #[test]
+    fn the_focus_actions_have_their_own_chords() {
+        let default = Keys::default();
+        assert_eq!(
+            default.action("Ctrl+Shift+Alt+Left"),
+            Some(Action::FocusLeft)
+        );
+        assert_eq!(
+            default.action("Ctrl+Shift+Alt+Right"),
+            Some(Action::FocusRight)
+        );
+        assert_eq!(default.action("Ctrl+Shift+Alt+Up"), Some(Action::FocusUp));
+        assert_eq!(
+            default.action("Ctrl+Shift+Alt+Down"),
+            Some(Action::FocusDown)
+        );
+        let mut seen = std::collections::BTreeSet::new();
+        for action in Action::ALL {
+            assert!(
+                seen.insert(default.chord(action).to_string()),
+                "{action:?} shares its chord"
+            );
+        }
     }
 }

@@ -885,6 +885,10 @@ struct RawKeys {
     close_pane: Option<String>,
     split_horizontal: Option<String>,
     split_vertical: Option<String>,
+    focus_left: Option<String>,
+    focus_right: Option<String>,
+    focus_up: Option<String>,
+    focus_down: Option<String>,
     copy: Option<String>,
     paste: Option<String>,
     sidebar_mode: Option<String>,
@@ -894,12 +898,16 @@ struct RawKeys {
 
 impl RawKeys {
     /// Each action with the chord the table names for it, if it names one.
-    fn pairs(&self) -> [(Action, Option<&str>); 9] {
+    fn pairs(&self) -> [(Action, Option<&str>); 13] {
         [
             (Action::NewTab, self.new_tab.as_deref()),
             (Action::ClosePane, self.close_pane.as_deref()),
             (Action::SplitHorizontal, self.split_horizontal.as_deref()),
             (Action::SplitVertical, self.split_vertical.as_deref()),
+            (Action::FocusLeft, self.focus_left.as_deref()),
+            (Action::FocusRight, self.focus_right.as_deref()),
+            (Action::FocusUp, self.focus_up.as_deref()),
+            (Action::FocusDown, self.focus_down.as_deref()),
             (Action::Copy, self.copy.as_deref()),
             (Action::Paste, self.paste.as_deref()),
             (Action::SidebarMode, self.sidebar_mode.as_deref()),

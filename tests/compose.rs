@@ -7,6 +7,7 @@ use trybit_terminal::emulator::{Cell, Emulator, Geometry, Policy};
 use trybit_terminal::mux::{Axis, Mux};
 use trybit_terminal::render::offscreen::{write_png, Offscreen};
 use trybit_terminal::theme::Theme;
+use trybit_terminal::ui::layout;
 
 fn theme() -> Theme {
     Theme::default()
@@ -27,6 +28,23 @@ fn view(text: &str, cursor: Option<(usize, usize)>) -> PaneView {
 
 fn line(screen: &[Vec<Cell>], row: usize) -> String {
     screen[row].iter().map(|cell| cell.ch).collect()
+}
+
+#[test]
+fn the_focused_pane_has_its_own_rectangle() {
+    let mut mux = Mux::new(0);
+    mux.split(1, Axis::Horizontal).expect("split");
+    let rects = mux.active_tab().rects(pane_area((80, 24)));
+    let (_, rect) = rects
+        .iter()
+        .find(|(pane, _)| *pane == mux.focused())
+        .expect("the focused pane");
+    // The divider takes a column of its own, so the right pane starts after it.
+    assert_eq!((rect.x, rect.y, rect.width, rect.height), (41, 0, 39, 24));
+    // A 9 by 20 pixel cell, a 4 pixel margin and a 34 point bar, at scale 2: the marker
+    // sits on the focused pane in logical points.
+    let (x, y, width, height) = layout::pane_points(*rect, (4, 34 + 4), (9, 20), 2.0);
+    assert_eq!((x, y, width, height), (186.5, 19.0, 175.5, 240.0));
 }
 
 #[test]
@@ -140,4 +158,32 @@ fn render_all(offscreen: &mut Offscreen, screen: &[Vec<Cell>]) -> Vec<u8> {
             return pixels;
         }
     }
+}
+
+#[test]
+fn a_point_picks_the_pane_it_lands_in() {
+    use trybit_terminal::mux::{Mux, Rect, Side};
+    use trybit_terminal::ui::layout::pane_at;
+    let mut mux = Mux::new(0);
+    mux.split_side(1, Side::Right).expect("split");
+    let rects = mux.active_tab().rects(Rect::new(0, 0, 80, 24));
+    let origin = (4, 38);
+    let cell = (9, 20);
+    let y = 38.0 + 5.0 * 20.0;
+    // Pane 0 holds columns 0 to 39; the divider is column 40; pane 1 starts at column 41.
+    let left = 4.0 + 20.0 * 9.0;
+    let divider = 4.0 + 40.0 * 9.0 + 4.5;
+    let right = 4.0 + 60.0 * 9.0;
+    assert_eq!(pane_at(&rects, origin, cell, left, y), Some(0));
+    assert_eq!(pane_at(&rects, origin, cell, right, y), Some(1));
+    assert_eq!(
+        pane_at(&rects, origin, cell, divider, y),
+        None,
+        "the divider belongs to neither pane"
+    );
+    assert_eq!(
+        pane_at(&rects, origin, cell, left, 4.0),
+        None,
+        "the title bar is no pane"
+    );
 }

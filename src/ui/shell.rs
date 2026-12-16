@@ -22,6 +22,7 @@ use super::sidebar;
 use super::snippet_form;
 use super::snippet_list;
 use super::status_bar;
+use super::switcher;
 use super::title_bar::{self, Bar, Tab};
 use super::Chosen;
 
@@ -54,6 +55,8 @@ pub struct Shell {
     snippet_form: snippet_form::State,
     /// The search list over every window action.
     palette: palette::State,
+    /// The list of tabs shown while `Ctrl+Tab` walks them.
+    switcher: switcher::State,
     /// The settings panel at the bottom-left of the window.
     settings: settings::State,
     /// The faces the two layers draw with: the bar's, then the grid's. They are printed
@@ -99,6 +102,7 @@ impl Shell {
             snippets: snippet_list::State::default(),
             snippet_form: snippet_form::State::default(),
             palette: palette::State::default(),
+            switcher: switcher::State::default(),
             settings: settings::State::default(),
             families: crate::font::families(),
             faces,
@@ -144,6 +148,7 @@ impl Shell {
         stats: &Stats,
         progress: Progress,
         scroll: Option<usize>,
+        focus: Option<egui::Rect>,
         menu: &context_menu::Menu<'_>,
         sidebar: &mut sidebar::Sidebar,
         rows: &[sidebar::Row<'_>],
@@ -193,6 +198,20 @@ impl Shell {
             if let Some(event) = sidebar.show(ctx, theme, rows) {
                 chosen = Some(Chosen::Sidebar(event));
             }
+            // The focused pane of a split gets a line in the accent, so the focus is
+            // visible even when the program hides the cursor.
+            if let Some(rect) = focus {
+                let painter = ctx.layer_painter(egui::LayerId::new(
+                    egui::Order::Middle,
+                    egui::Id::new("focus-marker"),
+                ));
+                painter.rect_stroke(
+                    rect.shrink(1.0),
+                    egui::CornerRadius::same(2),
+                    egui::Stroke::new(2.0_f32, colour(theme.ui.accent)),
+                    egui::StrokeKind::Inside,
+                );
+            }
             if config.status_bar {
                 status_bar::show(
                     ctx,
@@ -230,6 +249,10 @@ impl Shell {
             // The palette is drawn last: it sits over every other surface while it is out.
             if let Some(action) = self.palette.show(ctx, theme, config, tabs) {
                 chosen = Some(Chosen::Palette(action));
+            }
+            // The switcher sits over the palette's place while `Ctrl+Tab` walks the tabs.
+            if let Some(index) = self.switcher.show(ctx, theme, tabs) {
+                chosen = Some(Chosen::Switcher(index));
             }
         });
         self.state
@@ -298,6 +321,23 @@ impl Shell {
     pub fn open_edit_snippet(&mut self, index: usize, snippet: &Snippet) {
         self.snippet_form.open_edit(index, snippet);
         self.context.request_repaint();
+    }
+
+    /// Shows the tab switcher with the tab at `active` lit, as `Ctrl+Tab` walks them.
+    pub fn follow_tabs(&mut self, active: usize, count: usize) {
+        self.switcher.follow(active, count);
+        self.context.request_repaint();
+    }
+
+    /// Puts the tab switcher away: the Ctrl key that walked it was let go.
+    pub fn close_switcher(&mut self) {
+        self.switcher.close();
+        self.context.request_repaint();
+    }
+
+    /// True while the tab switcher is out.
+    pub fn switcher_open(&self) -> bool {
+        self.switcher.is_open()
     }
 
     /// Opens the command palette, or closes it when it is already out.
@@ -392,6 +432,7 @@ impl Shell {
         self.snippets.close();
         self.snippet_form.close();
         self.palette.close();
+        self.switcher.close();
         self.settings.close();
         self.bar.close_menu();
         self.context.request_repaint();
@@ -576,4 +617,8 @@ fn set_font(context: &egui::Context, family: &str) -> (String, String) {
         .push("terminal".to_owned());
     context.set_fonts(fonts);
     (ui_name, terminal_name)
+}
+
+fn colour(colour: crate::colour::Colour) -> egui::Color32 {
+    egui::Color32::from_rgb(colour.r, colour.g, colour.b)
 }

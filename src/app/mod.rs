@@ -23,7 +23,7 @@ use crate::config::{self, Config};
 use crate::emulator::Progress;
 use crate::emulator::{Cell, Geometry, Key, Mods, Policy};
 use crate::keys::{self, Action, Chord};
-use crate::mux::{Axis, Close, Direction, Mux, PaneId, Rect};
+use crate::mux::{Close, Direction, Mux, PaneId, Rect, Side};
 use crate::pty::CellSize;
 use crate::render::Renderer;
 use crate::session::Session;
@@ -206,6 +206,72 @@ impl App {
     /// The empty border the grid keeps from every edge of the window, in pixels.
     fn margin_px(&self) -> u32 {
         (f64::from(self.config.margin) * self.scale).round() as u32
+    }
+
+    /// The grid's top left corner and one cell's size, in physical pixels.
+    fn grid_geometry(&self) -> ((u32, u32), (u32, u32)) {
+        (
+            (self.margin_px(), self.bar_px() + self.margin_px()),
+            (u32::from(self.cell.width), u32::from(self.cell.height)),
+        )
+    }
+
+    /// The focused pane's rectangle in logical points, when its tab holds more than one
+    /// pane: the window marks it so the focus is visible even when the cursor is hidden.
+    fn focus_marker(&self) -> Option<egui::Rect> {
+        let mux = self.mux.as_ref()?;
+        let tab = mux.active_tab();
+        if tab.panes().len() < 2 {
+            return None;
+        }
+        let rect = tab
+            .rects(self.pane_area())
+            .into_iter()
+            .find(|(pane, _)| *pane == mux.focused())?
+            .1;
+        let (origin, cell) = self.grid_geometry();
+        let (x, y, width, height) = layout::pane_points(rect, origin, cell, self.scale);
+        Some(egui::Rect::from_min_size(
+            egui::pos2(x, y),
+            egui::vec2(width, height),
+        ))
+    }
+
+    /// The pane of the active tab under a point in physical pixels.
+    fn pane_at(&self, x: f64, y: f64) -> Option<PaneId> {
+        let mux = self.mux.as_ref()?;
+        let rects = mux.active_tab().rects(self.pane_area());
+        let (origin, cell) = self.grid_geometry();
+        layout::pane_at(&rects, origin, cell, x, y)
+    }
+
+    /// Gives the focus to the pane the pointer is on.
+    fn focus_pane_at(&mut self, x: f64, y: f64) {
+        let Some(pane) = self.pane_at(x, y) else {
+            return;
+        };
+        if self.mux.as_mut().is_some_and(|mux| mux.focus_pane(pane)) {
+            self.redraw();
+        }
+    }
+
+    /// Moves the focus to the pane next in `direction`, when the active tab has one.
+    fn focus_direction(&mut self, direction: Direction) {
+        let area = self.pane_area();
+        if let Some(mux) = &mut self.mux {
+            mux.focus_direction(direction, area);
+        }
+        self.redraw();
+    }
+
+    /// Puts the tab switcher away when it is out, and asks for a new frame.
+    fn close_switcher(&mut self) {
+        if self.ui.as_ref().is_some_and(Shell::switcher_open) {
+            if let Some(shell) = &mut self.ui {
+                shell.close_switcher();
+            }
+            self.redraw();
+        }
     }
 
     /// The cell grid a window of `size` holds between the two bars and the margin.
@@ -601,13 +667,14 @@ impl App {
         }
     }
 
-    /// Splits the focused pane and starts a session in the new one.
-    fn split(&mut self, axis: Axis) {
+    /// Splits the focused pane and starts a session in the new one, which sits on `side`
+    /// of the old pane and takes the focus.
+    fn split_side(&mut self, side: Side) {
         let Some(mux) = &mut self.mux else {
             return;
         };
         let pane = mux.next_pane();
-        if let Err(message) = mux.split(pane, axis) {
+        if let Err(message) = mux.split_side(pane, side) {
             eprintln!("{message}");
             return;
         }
@@ -854,39 +921,37 @@ impl App {
                 return;
             }
         }
-        if ctrl && shift {
+        if ctrl && shift && !alt {
             match event.logical_key {
                 WinitKey::Named(NamedKey::ArrowLeft) => return self.resize(-0.05),
                 WinitKey::Named(NamedKey::ArrowRight) => return self.resize(0.05),
                 _ => {}
             }
         }
-        if ctrl && !shift {
+        // Ctrl+Tab walks the tabs and Ctrl+Shift+Tab walks them back. The switcher shows
+        // the list while Ctrl is held, so the hand sees where it is before it lets go.
+        if ctrl && !alt {
             if let WinitKey::Named(NamedKey::Tab) = event.logical_key {
-                if let Some(mux) = &mut self.mux {
+                let Some(mux) = &mut self.mux else {
+                    return;
+                };
+                if shift {
+                    mux.previous_tab();
+                } else {
                     mux.next_tab();
                 }
+                let active = mux.active();
+                let count = mux.tabs().len();
                 self.relayout();
-                return;
-            }
-        }
-        if alt {
-            let direction = match event.logical_key {
-                WinitKey::Named(NamedKey::ArrowLeft) => Some(Direction::Left),
-                WinitKey::Named(NamedKey::ArrowRight) => Some(Direction::Right),
-                WinitKey::Named(NamedKey::ArrowUp) => Some(Direction::Up),
-                WinitKey::Named(NamedKey::ArrowDown) => Some(Direction::Down),
-                _ => None,
-            };
-            if let Some(direction) = direction {
-                let area = self.pane_area();
-                if let Some(mux) = &mut self.mux {
-                    mux.focus_direction(direction, area);
+                if let Some(shell) = &mut self.ui {
+                    shell.follow_tabs(active, count);
                 }
                 self.redraw();
                 return;
             }
         }
+        // Any other key lets the switcher go: the walk is over, the tab it left stands.
+        self.close_switcher();
         // Shift with PageUp, PageDown or End moves the view over the scrollback, so the
         // wheel is not the only way to read it. A page keeps one line of the old view.
         if shift && !ctrl && !alt {
@@ -955,6 +1020,12 @@ impl App {
             },
             Chosen::Settings(change) => self.apply_setting(change),
             Chosen::Palette(action) => self.run_palette(event_loop, action),
+            Chosen::Switcher(index) => {
+                let changed = self.mux.as_mut().is_some_and(|mux| mux.select_tab(index));
+                if changed {
+                    self.relayout();
+                }
+            }
             Chosen::Snippets(event) => self.handle_snippets(event),
             Chosen::Snippet(answer) => match answer {
                 snippet_form::Answer::Save { editing, snippet } => {
@@ -1243,6 +1314,15 @@ impl App {
                     self.config.font_family = old;
                 }
             }
+            settings::Change::BoldFamily(family) => {
+                let old = self.config.font_bold_family.clone();
+                self.config.font_bold_family = family;
+                // A family that does not build leaves the file and the window on the old
+                // one, as the font's own family does.
+                if !self.apply_font() {
+                    self.config.font_bold_family = old;
+                }
+            }
             settings::Change::FontSize(size) => {
                 let old = self.config.font_size;
                 self.config.font_size = size;
@@ -1268,9 +1348,26 @@ impl App {
                 }
             }
             settings::Change::Scrollback(lines) => self.config.scrollback = lines,
+            settings::Change::ExportDir(dir) => self.config.export_dir = dir,
+            settings::Change::DiskMounts(mounts) => {
+                self.config.disk_mounts = mounts.clone();
+                self.sampler.set_mounts(mounts);
+            }
             settings::Change::Sidebar(mode) => {
                 self.config.sidebar = mode;
                 self.sidebar.set_mode(mode);
+            }
+            settings::Change::SidebarWidth(width) => {
+                self.config.sidebar_width = width;
+                self.sidebar.set_wide(width);
+            }
+            settings::Change::Margin(value) => {
+                let old = self.config.margin;
+                self.config.margin = value;
+                // The margin moves the grid, so the cells are counted again.
+                if !self.apply_font() {
+                    self.config.margin = old;
+                }
             }
             settings::Change::StatusBar(on) => self.config.status_bar = on,
             settings::Change::CloseProfileTabs(on) => self.config.close_profile_tabs = on,
@@ -1375,8 +1472,12 @@ impl App {
         match action {
             keys::Action::NewTab => self.new_tab(),
             keys::Action::ClosePane => self.close_pane(event_loop),
-            keys::Action::SplitHorizontal => self.split(Axis::Horizontal),
-            keys::Action::SplitVertical => self.split(Axis::Vertical),
+            keys::Action::SplitHorizontal => self.split_side(Side::Right),
+            keys::Action::SplitVertical => self.split_side(Side::Down),
+            keys::Action::FocusLeft => self.focus_direction(Direction::Left),
+            keys::Action::FocusRight => self.focus_direction(Direction::Right),
+            keys::Action::FocusUp => self.focus_direction(Direction::Up),
+            keys::Action::FocusDown => self.focus_direction(Direction::Down),
             keys::Action::Copy => self.copy_selection(),
             keys::Action::Paste => self.paste(),
             keys::Action::SidebarMode => {
@@ -1428,13 +1529,9 @@ impl App {
                 };
                 self.close_tab(event_loop, index);
             }
-            palette::Action::Focus(direction) => {
-                let area = self.pane_area();
-                if let Some(mux) = &mut self.mux {
-                    mux.focus_direction(direction, area);
-                }
-                self.redraw();
-            }
+            palette::Action::Split(side) => self.split_side(side),
+            palette::Action::CopyPath => self.copy_path(),
+            palette::Action::ExportFile => self.export(),
             palette::Action::ResizeLeft => self.resize(-0.05),
             palette::Action::ResizeRight => self.resize(0.05),
             palette::Action::ScrollBack => {
@@ -1470,6 +1567,7 @@ impl App {
             MenuItem::Paste => self.paste(),
             MenuItem::CopyPath => self.copy_path(),
             MenuItem::Export => self.export(),
+            MenuItem::Split(side) => self.split_side(side),
             MenuItem::NewTerminal => self.new_tab(),
             MenuItem::NewProfile(index) => self.new_tab_with_profile(index, true),
             MenuItem::Close => self.close_pane(event_loop),
@@ -1619,6 +1717,8 @@ impl App {
         match (state, button) {
             (ElementState::Pressed, MouseButton::Left) => {
                 self.pointer_down = true;
+                // A press on a pane gives it the focus, before the press selects in it.
+                self.focus_pane_at(self.pointer.0, self.pointer.1);
                 // Only a line with text starts a selection: the empty part of the screen
                 // below the last line holds nothing to select.
                 let screen = self.compose();
@@ -1786,6 +1886,7 @@ impl App {
                 .and_then(|mux| self.sessions.get(&mux.focused()))
                 .map(Session::scroll_rows)
                 .filter(|rows| *rows > 0);
+            let focus = self.focus_marker();
             if let Some(chosen) = shell.run(
                 window,
                 &self.config,
@@ -1793,6 +1894,7 @@ impl App {
                 &stats,
                 progress,
                 scroll,
+                focus,
                 &menu,
                 &mut self.sidebar,
                 &rows,
@@ -2039,7 +2141,11 @@ impl ApplicationHandler<Wake> for App {
             // the next key; one that ended by itself (`exit`) closes the tab, unless the
             // setting says otherwise.
             let lost = code != 0;
-            if self.ssh_profile(pane).is_some() && (lost || !self.config.close_profile_tabs) {
+            if keeps_pane(
+                self.ssh_profile(pane).is_some(),
+                lost,
+                self.config.close_profile_tabs,
+            ) {
                 if let Some(session) = self.sessions.get_mut(&pane) {
                     session.say(if lost {
                         crate::ui::strings::SESSION_LOST
@@ -2130,8 +2236,19 @@ impl ApplicationHandler<Wake> for App {
                 if self.latency.is_on() {
                     eprintln!("latency: focus {focused}");
                 }
+                // A window that loses the focus never hears the Ctrl key come up, so the
+                // switcher goes away here instead of staying over the terminal.
+                if !focused {
+                    self.close_switcher();
+                }
             }
-            WindowEvent::ModifiersChanged(modifiers) => self.mods = modifiers.state(),
+            WindowEvent::ModifiersChanged(modifiers) => {
+                self.mods = modifiers.state();
+                // Letting Ctrl go ends the walk through the tabs: the lit tab stays.
+                if !self.mods.control_key() {
+                    self.close_switcher();
+                }
+            }
             WindowEvent::Resized(size) => self.on_resized(size.width, size.height),
             WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
                 self.on_scale_changed(scale_factor);
@@ -2144,6 +2261,13 @@ impl ApplicationHandler<Wake> for App {
             self.redraw();
         }
     }
+}
+
+/// Whether a pane whose shell ended keeps its place: a profile's connection always keeps
+/// it when the connection was lost, and keeps it when it ended by itself while
+/// `ui.close_profile_tabs` is false. A plain local shell still closes.
+fn keeps_pane(profile: bool, lost: bool, close_at_end: bool) -> bool {
+    profile && (lost || !close_at_end)
 }
 
 /// One cell of the grid, by its row and then its column.
@@ -2308,4 +2432,28 @@ fn watch_files(paths: Vec<PathBuf>, proxy: EventLoopProxy<Wake>) -> config::watc
     config::watch::spawn(paths, config::watch::POLL, move || {
         let _ = proxy.send_event(Wake::Config);
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::keeps_pane;
+
+    #[test]
+    fn a_profile_pane_keeps_its_place_by_the_switch() {
+        assert!(!keeps_pane(false, false, true), "a local shell closes");
+        assert!(
+            !keeps_pane(false, true, false),
+            "a local shell is not a connection"
+        );
+        assert!(keeps_pane(true, true, true), "a lost connection stays");
+        assert!(keeps_pane(true, true, false), "a lost connection stays");
+        assert!(
+            !keeps_pane(true, false, true),
+            "a profile that exited closes with the switch on"
+        );
+        assert!(
+            keeps_pane(true, false, false),
+            "and waits for a key with the switch off"
+        );
+    }
 }

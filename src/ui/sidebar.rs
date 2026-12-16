@@ -133,6 +133,11 @@ impl Sidebar {
         self.mode
     }
 
+    /// Sets the unfolded panel's width, as a drag or the settings panel does.
+    pub fn set_wide(&mut self, wide: f32) {
+        self.wide = wide.clamp(WIDE_MIN, WIDE_MAX);
+    }
+
     /// Puts the rail in `mode`, as the settings panel asks.
     pub fn set_mode(&mut self, mode: SidebarMode) {
         self.mode = mode;

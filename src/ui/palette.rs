@@ -5,11 +5,11 @@
 //! chord that also runs it. Enter or a press on a row runs the selected row, and Escape or
 //! a press outside closes the palette.
 
-use egui::{Align, Align2, Color32, Key, Modifiers, Rect, ScrollArea, Sense, Stroke, Vec2};
+use egui::{Align2, Color32, Key, Modifiers, Rect, Sense, Stroke, Vec2};
 
 use crate::config::Config;
 use crate::keys::Action as KeyAction;
-use crate::mux::Direction;
+use crate::mux::Side;
 use crate::theme::Theme;
 
 use super::strings;
@@ -22,8 +22,9 @@ const FIELD: f32 = 32.0;
 const ROW: f32 = 28.0;
 /// Room left and right of a row's words.
 const PAD: f32 = 10.0;
-/// How many rows the list shows before it scrolls.
+/// How many rows the list shows before it scrolls, and the gap between two rows.
 const ROWS: usize = 10;
+const GAP: f32 = 2.0;
 /// The frame's own margin around the panel.
 const MARGIN: f32 = 6.0;
 /// How far below the window's top edge the panel sits.
@@ -40,8 +41,12 @@ pub enum Action {
     SelectTab(usize),
     /// Closes the active tab and its panes.
     CloseTab,
-    /// Moves the focus to the pane next in that direction.
-    Focus(Direction),
+    /// Splits the focused pane and puts the new pane on that side.
+    Split(Side),
+    /// Puts the focused pane's working directory on the clipboard.
+    CopyPath,
+    /// Writes the visible screen to a file.
+    ExportFile,
     ResizeLeft,
     ResizeRight,
     ScrollBack,
@@ -79,22 +84,49 @@ fn entry(action: Action, label: &str, chord: Option<&str>) -> Entry {
 
 /// Every action the window offers, in the order the palette lists them.
 pub fn entries(config: &Config, tabs: &[Tab]) -> Vec<Entry> {
+    let chord = |action: KeyAction| {
+        let text = config.keys.chord(action);
+        (!text.is_empty()).then(|| text.to_string())
+    };
     let mut out = Vec::new();
     for action in KeyAction::ALL {
-        if action == KeyAction::Palette {
+        // The palette itself has no row, and the two split keys are listed as the four
+        // sides below, beside the other sides only the terminal's menu has.
+        if matches!(
+            action,
+            KeyAction::Palette | KeyAction::SplitHorizontal | KeyAction::SplitVertical
+        ) {
             continue;
         }
-        let chord = config.keys.chord(action);
         out.push(Entry {
             action: Action::Key(action),
             label: action.label().to_string(),
-            chord: (!chord.is_empty()).then(|| chord.to_string()),
+            chord: chord(action),
         });
     }
+    // Right and down carry the two split keys; left and up have no chord.
+    for (side, label, chord) in [
+        (
+            Side::Right,
+            strings::PALETTE_SPLIT_RIGHT,
+            chord(KeyAction::SplitHorizontal),
+        ),
+        (Side::Left, strings::PALETTE_SPLIT_LEFT, None),
+        (Side::Up, strings::PALETTE_SPLIT_UP, None),
+        (
+            Side::Down,
+            strings::PALETTE_SPLIT_DOWN,
+            chord(KeyAction::SplitVertical),
+        ),
+    ] {
+        out.push(entry(Action::Split(side), label, chord.as_deref()));
+    }
+    out.push(entry(Action::CopyPath, strings::PALETTE_COPY_PATH, None));
+    out.push(entry(Action::ExportFile, strings::PALETTE_EXPORT, None));
     out.push(entry(
         Action::NextTab,
         strings::PALETTE_NEXT_TAB,
-        Some("Ctrl+Tab"),
+        Some(strings::PALETTE_CHORD_NEXT_TAB),
     ));
     out.push(entry(
         Action::PreviousTab,
@@ -109,38 +141,30 @@ pub fn entries(config: &Config, tabs: &[Tab]) -> Vec<Entry> {
         });
     }
     out.push(entry(Action::CloseTab, strings::PALETTE_CLOSE_TAB, None));
-    for (direction, words, chord) in [
-        (Direction::Left, strings::PALETTE_FOCUS_LEFT, "Alt+Left"),
-        (Direction::Right, strings::PALETTE_FOCUS_RIGHT, "Alt+Right"),
-        (Direction::Up, strings::PALETTE_FOCUS_UP, "Alt+Up"),
-        (Direction::Down, strings::PALETTE_FOCUS_DOWN, "Alt+Down"),
-    ] {
-        out.push(entry(Action::Focus(direction), words, Some(chord)));
-    }
     out.push(entry(
         Action::ResizeLeft,
         strings::PALETTE_RESIZE_LEFT,
-        Some("Ctrl+Shift+Left"),
+        Some(strings::PALETTE_CHORD_RESIZE_LEFT),
     ));
     out.push(entry(
         Action::ResizeRight,
         strings::PALETTE_RESIZE_RIGHT,
-        Some("Ctrl+Shift+Right"),
+        Some(strings::PALETTE_CHORD_RESIZE_RIGHT),
     ));
     out.push(entry(
         Action::ScrollBack,
         strings::PALETTE_SCROLL_BACK,
-        Some("Shift+PageUp"),
+        Some(strings::PALETTE_CHORD_SCROLL_BACK),
     ));
     out.push(entry(
         Action::ScrollForward,
         strings::PALETTE_SCROLL_FORWARD,
-        Some("Shift+PageDown"),
+        Some(strings::PALETTE_CHORD_SCROLL_FORWARD),
     ));
     out.push(entry(
         Action::ScrollBottom,
         strings::PALETTE_SCROLL_BOTTOM,
-        Some("Shift+End"),
+        Some(strings::PALETTE_CHORD_SCROLL_BOTTOM),
     ));
     out.push(entry(Action::NewProfile, strings::PROFILE_NEW, None));
     for (index, profile) in config.profiles.iter().enumerate() {
@@ -198,6 +222,10 @@ pub struct State {
     query: String,
     /// The place in the filtered list the keyboard is on.
     selected: usize,
+    /// The first row the list shows: the window of rows moves with the selection.
+    scroll: usize,
+    /// The wheel's points that are not a whole row yet.
+    scroll_acc: f32,
     /// The search field asks for the keys on the first frame the palette is out.
     focus: bool,
     rect: Option<Rect>,
@@ -209,6 +237,8 @@ impl State {
         self.open = true;
         self.query.clear();
         self.selected = 0;
+        self.scroll = 0;
+        self.scroll_acc = 0.0;
         self.focus = true;
         self.rect = None;
     }
@@ -221,6 +251,8 @@ impl State {
         self.open = false;
         self.query.clear();
         self.selected = 0;
+        self.scroll = 0;
+        self.scroll_acc = 0.0;
         self.focus = false;
         self.rect = None;
     }
@@ -260,15 +292,12 @@ impl State {
         } else if self.selected >= shown {
             self.selected = shown - 1;
         }
-        let mut moved = false;
         if shown > 0 {
             if down {
                 self.selected = (self.selected + 1) % shown;
-                moved = true;
             }
             if up {
                 self.selected = (self.selected + shown - 1) % shown;
-                moved = true;
             }
         }
         if enter && shown > 0 {
@@ -308,6 +337,8 @@ impl State {
                     // A new query starts again at the first row that matches it.
                     if self.query != before {
                         self.selected = 0;
+                        self.scroll = 0;
+                        self.scroll_acc = 0.0;
                     }
                     ui.add_space(4.0);
                     let shown: Vec<&Entry> = all
@@ -326,61 +357,94 @@ impl State {
                         if self.selected >= shown.len() {
                             self.selected = shown.len() - 1;
                         }
-                        ScrollArea::vertical()
-                            .max_height(ROW * ROWS as f32)
-                            .show(ui, |ui| {
-                                ui.spacing_mut().item_spacing = Vec2::new(0.0, 2.0);
-                                for (index, entry) in shown.iter().enumerate() {
-                                    let (rect, response) = ui
-                                        .allocate_exact_size(Vec2::new(WIDTH, ROW), Sense::click());
-                                    let selected = index == self.selected;
-                                    if selected {
-                                        ui.painter().rect_filled(
-                                            rect,
-                                            egui::CornerRadius::same(5),
-                                            colour(theme.ui.accent),
-                                        );
-                                    } else if response.hovered() {
-                                        self.selected = index;
-                                        ui.painter().rect_filled(
-                                            rect,
-                                            egui::CornerRadius::same(5),
-                                            colour(theme.ui.surface_2),
-                                        );
-                                    }
-                                    let ink = if selected {
+                        // The list shows a window of rows and moves it with the selection,
+                        // so the panel is as tall as the rows it shows: a search that
+                        // narrows the list shrinks it, and clearing the search grows it
+                        // back.
+                        let visible = shown.len().min(ROWS);
+                        if self.selected < self.scroll {
+                            self.scroll = self.selected;
+                        }
+                        if self.selected >= self.scroll + visible {
+                            self.scroll = self.selected + 1 - visible;
+                        }
+                        let last = shown.len().saturating_sub(visible);
+                        self.scroll = self.scroll.min(last);
+                        let stride = ROW + GAP;
+                        let height =
+                            visible as f32 * ROW + (visible.saturating_sub(1)) as f32 * GAP;
+                        let (outer, _) =
+                            ui.allocate_exact_size(Vec2::new(WIDTH, height), Sense::hover());
+                        // A wheel over the list moves the window by whole rows.
+                        if ui.rect_contains_pointer(outer) {
+                            let delta = ui.input(|input| input.smooth_scroll_delta.y);
+                            self.scroll_acc += delta;
+                            let rows = (self.scroll_acc / stride).trunc();
+                            if rows != 0.0 {
+                                self.scroll_acc -= rows * stride;
+                                let next = self.scroll as isize - rows as isize;
+                                self.scroll = next.clamp(0, last as isize) as usize;
+                            }
+                        }
+                        let mut y = outer.top();
+                        for (offset, entry) in
+                            shown[self.scroll..self.scroll + visible].iter().enumerate()
+                        {
+                            let index = self.scroll + offset;
+                            let rect = Rect::from_min_size(
+                                egui::pos2(outer.left(), y),
+                                Vec2::new(WIDTH, ROW),
+                            );
+                            let response = ui.interact(
+                                rect,
+                                egui::Id::new(("palette-row", index)),
+                                Sense::click(),
+                            );
+                            let selected = index == self.selected;
+                            if selected {
+                                ui.painter().rect_filled(
+                                    rect,
+                                    egui::CornerRadius::same(5),
+                                    colour(theme.ui.accent),
+                                );
+                            } else if response.hovered() {
+                                self.selected = index;
+                                ui.painter().rect_filled(
+                                    rect,
+                                    egui::CornerRadius::same(5),
+                                    colour(theme.ui.surface_2),
+                                );
+                            }
+                            let ink = if selected {
+                                theme.ui.accent_contrast
+                            } else {
+                                theme.ui.text
+                            };
+                            ui.painter().text(
+                                egui::pos2(rect.left() + PAD, rect.center().y),
+                                Align2::LEFT_CENTER,
+                                &entry.label,
+                                font.clone(),
+                                colour(ink),
+                            );
+                            if let Some(chord) = &entry.chord {
+                                ui.painter().text(
+                                    egui::pos2(rect.right() - PAD, rect.center().y),
+                                    Align2::RIGHT_CENTER,
+                                    chord,
+                                    small.clone(),
+                                    colour(if selected {
                                         theme.ui.accent_contrast
                                     } else {
-                                        theme.ui.text
-                                    };
-                                    ui.painter().text(
-                                        egui::pos2(rect.left() + PAD, rect.center().y),
-                                        Align2::LEFT_CENTER,
-                                        &entry.label,
-                                        font.clone(),
-                                        colour(ink),
-                                    );
-                                    if let Some(chord) = &entry.chord {
-                                        ui.painter().text(
-                                            egui::pos2(rect.right() - PAD, rect.center().y),
-                                            Align2::RIGHT_CENTER,
-                                            chord,
-                                            small.clone(),
-                                            colour(if selected {
-                                                theme.ui.accent_contrast
-                                            } else {
-                                                theme.ui.text_muted
-                                            }),
-                                        );
-                                    }
-                                    if moved && selected {
-                                        ui.scroll_to_rect(rect, Some(Align::Center));
-                                    }
-                                    if response.clicked() {
-                                        chosen = Some(entry.action.clone());
-                                    }
-                                }
-                            });
+                                        theme.ui.text_muted
+                                    }),
+                                );
+                            }
+                            if response.clicked() {
+                                chosen = Some(entry.action.clone());
+                            }
+                            y += stride;
+                        }
                     }
                 });
             });

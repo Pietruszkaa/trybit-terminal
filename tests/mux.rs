@@ -206,3 +206,59 @@ fn closing_a_pane_that_does_not_exist_does_nothing() {
     assert_eq!(mux.close_pane(99), None);
     assert_eq!(mux.panes(), vec![0]);
 }
+
+fn rect_of(mux: &Mux, pane: u64) -> Rect {
+    mux.active_tab()
+        .rects(area())
+        .into_iter()
+        .find(|(id, _)| *id == pane)
+        .map(|(_, rect)| rect)
+        .unwrap_or_else(|| panic!("pane {pane} is in the tab"))
+}
+
+#[test]
+fn a_split_on_a_side_puts_the_new_pane_there() {
+    use trybit_terminal::mux::Side;
+    // Right: the old pane stays where it was and the new one takes the columns after it.
+    let mut mux = Mux::new(0);
+    mux.split_side(1, Side::Right).expect("split right");
+    assert_eq!(mux.focused(), 1, "the new pane takes the focus");
+    assert_eq!(rect_of(&mux, 0).x, 0);
+    assert_eq!(rect_of(&mux, 1).x, 41);
+    assert_eq!(rect_of(&mux, 1).width, 39);
+    // Left: the new pane takes the left half and the old pane moves right.
+    let mut mux = Mux::new(0);
+    mux.split_side(1, Side::Left).expect("split left");
+    assert_eq!(mux.focused(), 1);
+    assert_eq!(rect_of(&mux, 1).x, 0);
+    assert_eq!(rect_of(&mux, 1).width, 40);
+    assert_eq!(rect_of(&mux, 0).x, 41);
+    // Down: the new pane takes the rows after the old one, full width.
+    let mut mux = Mux::new(0);
+    mux.split_side(1, Side::Down).expect("split down");
+    assert_eq!(mux.focused(), 1);
+    assert_eq!(rect_of(&mux, 0).y, 1);
+    assert_eq!(rect_of(&mux, 1).y, 13);
+    assert_eq!(rect_of(&mux, 1).width, 80);
+    // Up: the new pane takes the top rows and the old pane moves down.
+    let mut mux = Mux::new(0);
+    mux.split_side(1, Side::Up).expect("split up");
+    assert_eq!(mux.focused(), 1);
+    assert_eq!(rect_of(&mux, 1).y, 1);
+    assert_eq!(rect_of(&mux, 1).height, 11);
+    assert_eq!(rect_of(&mux, 0).y, 13);
+    assert_eq!(rect_of(&mux, 0).height, 11);
+}
+
+#[test]
+fn focus_moves_to_a_pressed_pane() {
+    use trybit_terminal::mux::Side;
+    let mut mux = Mux::new(0);
+    mux.split_side(1, Side::Left).expect("split");
+    assert_eq!(mux.focused(), 1);
+    assert!(mux.focus_pane(0), "the other pane takes the focus");
+    assert_eq!(mux.focused(), 0);
+    assert!(!mux.focus_pane(0), "the focused pane keeps the focus");
+    assert!(!mux.focus_pane(9), "a pane the tab lacks takes no focus");
+    assert_eq!(mux.focused(), 0);
+}

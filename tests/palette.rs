@@ -4,7 +4,6 @@
 use egui::{pos2, vec2, Context, Event, Key, Modifiers, RawInput, Rect};
 use trybit_terminal::config::Config;
 use trybit_terminal::keys::Action as KeyAction;
-use trybit_terminal::mux::Direction;
 use trybit_terminal::theme::Theme;
 use trybit_terminal::ui::palette::{self, Action};
 use trybit_terminal::ui::title_bar::Tab;
@@ -74,13 +73,28 @@ fn every_window_action_is_in_the_list() {
     let entries = palette::entries(&config, &tabs());
     let actions: Vec<Action> = entries.iter().map(|entry| entry.action.clone()).collect();
     // Every chord the Keys group lists is in the palette, the palette's own chord aside.
+    // The two split keys are the four sides below, since the menu offers all four sides.
     for action in KeyAction::ALL {
-        if action == KeyAction::Palette {
+        if matches!(
+            action,
+            KeyAction::Palette | KeyAction::SplitHorizontal | KeyAction::SplitVertical
+        ) {
             continue;
         }
         assert!(
             actions.contains(&Action::Key(action)),
             "{action:?} is missing from the palette"
+        );
+    }
+    for side in [
+        trybit_terminal::mux::Side::Right,
+        trybit_terminal::mux::Side::Left,
+        trybit_terminal::mux::Side::Up,
+        trybit_terminal::mux::Side::Down,
+    ] {
+        assert!(
+            actions.contains(&Action::Split(side)),
+            "the split to {side:?} is missing from the palette"
         );
     }
     for wanted in [
@@ -89,10 +103,8 @@ fn every_window_action_is_in_the_list() {
         Action::SelectTab(0),
         Action::SelectTab(1),
         Action::CloseTab,
-        Action::Focus(Direction::Left),
-        Action::Focus(Direction::Right),
-        Action::Focus(Direction::Up),
-        Action::Focus(Direction::Down),
+        Action::CopyPath,
+        Action::ExportFile,
         Action::ResizeLeft,
         Action::ResizeRight,
         Action::ScrollBack,
@@ -190,9 +202,45 @@ fn the_arrows_move_the_selection() {
     });
     assert_eq!(
         chosen,
-        Some(Action::Focus(Direction::Right)),
+        Some(Action::Key(KeyAction::FocusRight)),
         "down moves from the left row to the right one"
     );
+}
+
+#[test]
+fn clearing_the_search_grows_the_panel_back() {
+    let ctx = context();
+    let mut state = palette::State::default();
+    state.open();
+    let config = config();
+    let tabs = tabs();
+    for _ in 0..2 {
+        let _ = ctx.run(raw(Vec::new()), |ctx| {
+            let _ = state.show(ctx, &Theme::default(), &config, &tabs);
+        });
+    }
+    let full = state.rect().expect("the palette was drawn").height();
+    let _ = ctx.run(raw(vec![Event::Text("zzzz".to_string())]), |ctx| {
+        let _ = state.show(ctx, &Theme::default(), &config, &tabs);
+    });
+    let small = state.rect().expect("the palette was drawn").height();
+    assert!(
+        small < full,
+        "a search with no match shrinks the panel: {small} is not below {full}"
+    );
+    // Four backspaces clear the query again.
+    let backspace = Event::Key {
+        key: Key::Backspace,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers::NONE,
+    };
+    let _ = ctx.run(raw(vec![backspace; 4]), |ctx| {
+        let _ = state.show(ctx, &Theme::default(), &config, &tabs);
+    });
+    let back = state.rect().expect("the palette was drawn").height();
+    assert_eq!(back, full, "clearing the search grows the panel back");
 }
 
 #[test]

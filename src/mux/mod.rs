@@ -26,6 +26,31 @@ pub enum Direction {
     Down,
 }
 
+/// The side of the focused pane a new split goes on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Side {
+    Left,
+    Right,
+    Up,
+    Down,
+}
+
+impl Side {
+    /// The axis the split runs across: left and right sit side by side, up and down
+    /// stack.
+    pub fn axis(self) -> Axis {
+        match self {
+            Side::Left | Side::Right => Axis::Horizontal,
+            Side::Up | Side::Down => Axis::Vertical,
+        }
+    }
+
+    /// True when the new pane is the first of the two: left of or above the old one.
+    fn new_first(self) -> bool {
+        matches!(self, Side::Left | Side::Up)
+    }
+}
+
 /// A rectangle of cells. `x` and `y` are the top left cell.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Rect {
@@ -249,15 +274,37 @@ impl Mux {
         self.active
     }
 
-    /// Splits the focused pane and focuses the new one.
+    /// Splits the focused pane and focuses the new one. The new pane goes after the old
+    /// one: on the right for a horizontal split, below for a vertical one.
     pub fn split(&mut self, pane: PaneId, axis: Axis) -> Result<(), String> {
+        let side = match axis {
+            Axis::Horizontal => Side::Right,
+            Axis::Vertical => Side::Down,
+        };
+        self.split_side(pane, side)
+    }
+
+    /// Splits the focused pane and puts the new pane on `side` of it; the new pane takes
+    /// the focus.
+    pub fn split_side(&mut self, pane: PaneId, side: Side) -> Result<(), String> {
         let tab = &mut self.tabs[self.active];
         let target = tab.focus;
         let node = std::mem::replace(&mut tab.root, Node::Leaf(target));
-        tab.root = insert_split(node, target, pane, axis)
+        tab.root = insert_split(node, target, pane, side)
             .ok_or_else(|| format!("pane {target} is not in this tab"))?;
         tab.focus = pane;
         Ok(())
+    }
+
+    /// Gives the focus to `pane` when the active tab holds it, and answers whether the
+    /// focus moved.
+    pub fn focus_pane(&mut self, pane: PaneId) -> bool {
+        let tab = &mut self.tabs[self.active];
+        if tab.focus == pane || !tab.root.contains(pane) {
+            return false;
+        }
+        tab.focus = pane;
+        true
     }
 
     /// Closes the focused pane, unless it is the last pane of the last tab.
@@ -374,14 +421,22 @@ impl Mux {
     }
 }
 
-fn insert_split(node: Node, target: PaneId, pane: PaneId, axis: Axis) -> Option<Node> {
+fn insert_split(node: Node, target: PaneId, pane: PaneId, side: Side) -> Option<Node> {
     match node {
-        Node::Leaf(id) if id == target => Some(Node::Split {
-            axis,
-            ratio: 0.5,
-            first: Box::new(Node::Leaf(id)),
-            second: Box::new(Node::Leaf(pane)),
-        }),
+        Node::Leaf(id) if id == target => {
+            // The tree's first child is the left or upper pane.
+            let (first, second) = if side.new_first() {
+                (pane, id)
+            } else {
+                (id, pane)
+            };
+            Some(Node::Split {
+                axis: side.axis(),
+                ratio: 0.5,
+                first: Box::new(Node::Leaf(first)),
+                second: Box::new(Node::Leaf(second)),
+            })
+        }
         Node::Leaf(id) => Some(Node::Leaf(id)),
         Node::Split {
             axis: split_axis,
@@ -393,7 +448,7 @@ fn insert_split(node: Node, target: PaneId, pane: PaneId, axis: Axis) -> Option<
                 Some(Node::Split {
                     axis: split_axis,
                     ratio,
-                    first: Box::new(insert_split(*first, target, pane, axis)?),
+                    first: Box::new(insert_split(*first, target, pane, side)?),
                     second,
                 })
             } else if second.contains(target) {
@@ -401,7 +456,7 @@ fn insert_split(node: Node, target: PaneId, pane: PaneId, axis: Axis) -> Option<
                     axis: split_axis,
                     ratio,
                     first,
-                    second: Box::new(insert_split(*second, target, pane, axis)?),
+                    second: Box::new(insert_split(*second, target, pane, side)?),
                 })
             } else {
                 None

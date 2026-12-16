@@ -28,6 +28,11 @@ pub const MENU_EXPORT: &str = "Export to file";
 pub const MENU_NEW_TERMINAL: &str = "New terminal";
 pub const MENU_NEW_PROFILE: &str = "New terminal with profile";
 pub const MENU_CLOSE_TERMINAL: &str = "Close current terminal";
+pub const MENU_SPLIT: &str = "Split";
+pub const MENU_SPLIT_RIGHT: &str = "Right";
+pub const MENU_SPLIT_LEFT: &str = "Left";
+pub const MENU_SPLIT_UP: &str = "Up";
+pub const MENU_SPLIT_DOWN: &str = "Down";
 
 /// The tile under the profiles, which opens the new profile popup.
 pub const SIDEBAR_NEW_PROFILE: &str = "New profile";
@@ -107,11 +112,17 @@ pub const SETTINGS_STATUS_PERCENT: &str = "Percents";
 pub const SETTINGS_STATUS_BARS: &str = "Bars";
 pub const SETTINGS_THEME: &str = "Theme";
 pub const SETTINGS_FONT: &str = "Font";
+pub const SETTINGS_BOLD_FONT: &str = "Bold font";
+pub const SETTINGS_BOLD_FONT_SAME: &str = "Same as the font";
 pub const SETTINGS_FONT_SIZE: &str = "Font size";
 pub const SETTINGS_FONT_WEIGHT: &str = "Weight";
 pub const SETTINGS_BOLD_WEIGHT: &str = "Bold weight";
 pub const SETTINGS_SCROLLBACK: &str = "Scrollback";
+pub const SETTINGS_EXPORT_DIR: &str = "Export directory";
+pub const SETTINGS_EXPORT_HINT: &str = "Empty: beside the program";
 pub const SETTINGS_SIDEBAR: &str = "Sidebar";
+pub const SETTINGS_SIDEBAR_WIDTH: &str = "Sidebar width";
+pub const SETTINGS_MARGIN: &str = "Margin";
 pub const SETTINGS_STATUS_BAR: &str = "Status bar";
 pub const SETTINGS_CLOSE_PROFILE_TABS: &str = "Close a profile tab at the end";
 
@@ -119,13 +130,22 @@ pub const SETTINGS_CLOSE_PROFILE_TABS: &str = "Close a profile tab at the end";
 pub const PALETTE_TITLE: &str = "Search actions";
 pub const PALETTE_NONE: &str = "No action matches.";
 pub const PALETTE_NEXT_TAB: &str = "Next tab";
+pub const PALETTE_SPLIT_RIGHT: &str = "Split pane right";
+pub const PALETTE_SPLIT_LEFT: &str = "Split pane left";
+pub const PALETTE_SPLIT_UP: &str = "Split pane up";
+pub const PALETTE_SPLIT_DOWN: &str = "Split pane down";
+pub const PALETTE_COPY_PATH: &str = "Copy current path";
+pub const PALETTE_EXPORT: &str = "Export to file";
+/// The chords the palette shows for the keys that are not rows of `[keys]`.
+pub const PALETTE_CHORD_NEXT_TAB: &str = "Ctrl+Tab";
+pub const PALETTE_CHORD_RESIZE_LEFT: &str = "Ctrl+Shift+Left";
+pub const PALETTE_CHORD_RESIZE_RIGHT: &str = "Ctrl+Shift+Right";
+pub const PALETTE_CHORD_SCROLL_BACK: &str = "Shift+PageUp";
+pub const PALETTE_CHORD_SCROLL_FORWARD: &str = "Shift+PageDown";
+pub const PALETTE_CHORD_SCROLL_BOTTOM: &str = "Shift+End";
 pub const PALETTE_PREVIOUS_TAB: &str = "Previous tab";
 pub const PALETTE_TAB: &str = "Go to tab";
 pub const PALETTE_CLOSE_TAB: &str = "Close tab";
-pub const PALETTE_FOCUS_LEFT: &str = "Focus pane left";
-pub const PALETTE_FOCUS_RIGHT: &str = "Focus pane right";
-pub const PALETTE_FOCUS_UP: &str = "Focus pane up";
-pub const PALETTE_FOCUS_DOWN: &str = "Focus pane down";
 pub const PALETTE_RESIZE_LEFT: &str = "Shrink pane";
 pub const PALETTE_RESIZE_RIGHT: &str = "Grow pane";
 pub const PALETTE_SCROLL_BACK: &str = "Scroll back a page";
@@ -144,6 +164,10 @@ pub const KEYS_NEW_TAB: &str = "New tab";
 pub const KEYS_CLOSE_PANE: &str = "Close pane";
 pub const KEYS_SPLIT_HORIZONTAL: &str = "Split side by side";
 pub const KEYS_SPLIT_VERTICAL: &str = "Split stacked";
+pub const KEYS_FOCUS_LEFT: &str = "Focus pane left";
+pub const KEYS_FOCUS_RIGHT: &str = "Focus pane right";
+pub const KEYS_FOCUS_UP: &str = "Focus pane up";
+pub const KEYS_FOCUS_DOWN: &str = "Focus pane down";
 pub const KEYS_COPY: &str = "Copy";
 pub const KEYS_PASTE: &str = "Paste";
 pub const KEYS_SIDEBAR: &str = "Sidebar mode";
@@ -155,6 +179,8 @@ pub const SETTINGS_KEYS_NOTE: &str =
 pub const SETTINGS_CPU: &str = "Processor";
 pub const SETTINGS_MEMORY: &str = "Memory";
 pub const SETTINGS_DISK: &str = "Disks";
+pub const SETTINGS_DISK_MOUNTS: &str = "Mounts";
+pub const SETTINGS_DISK_MOUNTS_HINT: &str = "/ and /home, comma separated";
 pub const SETTINGS_NETWORK: &str = "Network";
 pub const SETTINGS_PROGRESS: &str = "Progress";
 pub const SETTINGS_CLOSE: &str = "Close";
@@ -167,6 +193,8 @@ pub const VAULT_FUTURE: &str = "Secrets and credentials will live here.";
 /// The two buttons that step a setting back and forward.
 pub const SETTINGS_BACK: &str = "‹";
 pub const SETTINGS_FORWARD: &str = "›";
+/// What a snippet's one-line text ends with when it was cut to fit its row.
+pub const SETTINGS_CUT: &str = "…";
 
 /// The title bar's menu, which a right press on the bar opens.
 pub const MENU_NEW_TAB: &str = "New tab";
