@@ -92,6 +92,9 @@ the input-latency budget are read against that: see `docs/perf/input-latency-met
 - The loop waits when nothing happens: a frame is requested by a key, a layout change or
   a chunk from a reader thread, never by a timer.
 - One renderer, one surface, one cell grid.
+- `config` stays the file's values. The window draws with the resolved look: the
+  focused tab's profile theme and font over `config`. `refresh_look` applies it from
+  `relayout`, and a font that does not build restores the previous view values.
 - `Drop for App` drops the renderer before the window. The other order segfaults on
   Wayland, which is how the app's first exit check failed.
 
@@ -99,6 +102,9 @@ the input-latency budget are read against that: see `docs/perf/input-latency-met
 
 - A shortcut that changes the layout must call `relayout`, which resizes the ptys and
   asks for a frame. A pane whose pty was not resized draws at the old size.
+- Changing the focused tab or closing a tab calls `relayout`, which is also what
+  brings the new profile's look into force. A profile's password entry adds only the
+  askpass environment to the child; the secret stays in the keyring.
 - `Session::cells()` allocates a grid per pane per frame. The damage model removes it.
 - The tab title is the name of the profile the tab was opened with, else `user@host`.
   The pane's escape-sequence title is not used.

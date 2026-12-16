@@ -12,6 +12,8 @@ output, and the state the pane needs. `Pty` owns the child and the pseudo termin
 | Call | What it does |
 |---|---|
 | `Session::spawn(program, args, geometry, cell, wake)` | Starts the child, the emulator and the reader thread. `wake` is called after every chunk. |
+| `Session::spawn_with_env(program, args, env, geometry, cell, wake)` | The same with extra environment values for the child, such as the askpass entry name. |
+| `Session::text()` | The visible screen as plain text, used to recognise an SSH host key refusal. |
 | `Session::poll()` | Feeds everything the child wrote since the last call. Returns whether the screen may have changed. |
 | `Session::key(key, mods)` | Encodes one key press and writes it to the pty. |
 | `Session::paste(text)` | Writes text without key encoding, wrapped in the bracketed-paste markers when the program asked for them (DECSET 2004). |

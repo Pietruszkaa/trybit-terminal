@@ -19,6 +19,8 @@ pub const FALLBACK_TITLE: &str = "shell";
 /// they last until the next session draws over them.
 pub const SESSION_LOST: &str = "[connection lost: press a key to connect again]";
 pub const SESSION_ENDED: &str = "[session ended: press a key to connect again]";
+pub const SESSION_HOST_KEY_REFUSED: &str =
+    "[host key refused: the host key changed; press a key to connect again]";
 
 /// The terminal's menu, which a right press on the grid opens.
 pub const MENU_COPY: &str = "Copy";
@@ -85,6 +87,17 @@ pub const PROFILE_CHANNEL_GREEN: &str = "G";
 pub const PROFILE_CHANNEL_BLUE: &str = "B";
 pub const PROFILE_FORM_CREDENTIALS: &str = "Host credentials";
 pub const PROFILE_FORM_KEY: &str = "Identity file (left empty, ssh uses its own)";
+pub const PROFILE_FORM_PASSWORD: &str = "Password (saved in the system keyring)";
+pub const PROFILE_FORM_PASSWORD_HINT: &str = "Type a password to save it in the keyring";
+pub const PROFILE_FORM_PASSWORD_SAVED: &str = "Saved in the keyring; type a new one to replace it";
+pub const PROFILE_FORM_PASSWORD_PENDING: &str =
+    "Saved password will be removed on Save; type a new one to replace it";
+pub const PROFILE_FORM_CREDENTIALS_PENDING: &str = "Host credentials (will be removed on Save)";
+pub const PROFILE_FORM_FORGET: &str = "Forget";
+pub const PROFILE_FORM_LOOK: &str = "Look overrides (empty inherits the global setting)";
+pub const PROFILE_FORM_THEME: &str = "Theme";
+pub const PROFILE_FORM_FONT: &str = "Font family";
+pub const PROFILE_FORM_FONT_SIZE: &str = "Font size (6 to 48)";
 pub const PROFILE_FORM_KEY_HINT: &str = "No file chosen";
 pub const PROFILE_PICK_FILE: &str = "Choose a file";
 pub const PROFILE_KEY_CLEAR: &str = "Clear";
@@ -99,6 +112,7 @@ pub const PROFILE_CANCEL: &str = "Cancel";
 pub const PROFILE_NO_NAME: &str = "A profile needs a name and something to start.";
 pub const PROFILE_NO_HOST: &str = "An SSH profile needs a host.";
 pub const PROFILE_BAD_PORT: &str = "The port must be a number from 1 to 65535.";
+pub const PROFILE_BAD_FONT_SIZE: &str = "The font size must be a number from 6 to 48.";
 
 /// The settings panel at the bottom-right of the window.
 pub const SETTINGS_TITLE: &str = "Settings";
@@ -189,7 +203,8 @@ pub const SETTINGS_CLOSE: &str = "Close";
 pub const SETTINGS_VAULT: &str = "Vault";
 /// The button that takes a snippet away.
 pub const SNIPPET_DELETE: &str = "Delete";
-pub const VAULT_FUTURE: &str = "Secrets and credentials will live here.";
+pub const VAULT_FUTURE: &str =
+    "Passwords are stored in the system keyring. Add one in a profile's credentials.";
 /// The two buttons that step a setting back and forward.
 pub const SETTINGS_BACK: &str = "‹";
 pub const SETTINGS_FORWARD: &str = "›";

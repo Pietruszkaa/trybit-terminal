@@ -156,7 +156,7 @@ names do.
 
 A profile is an entry in `[profiles]`, and the rail is its list, so the rail can change it.
 
-- The `+` under the profiles opens a popup (`src/ui/profile_form.rs`) in the middle of
+- The `+` under the profiles opens a popup (`src/ui/profile_form/mod.rs`) in the middle of
   the window. A profile is one of two kinds: a **command**, or an **SSH** host. The SSH
   form asks for the host, the user, the port and any hops (`user@host`, comma separated);
   it starts the system `ssh`, so `~/.ssh/config` and the agent keep working. A button
@@ -359,9 +359,16 @@ as strokes rather than a font:
   `user@host`, the name of the login and of the machine. A split does not rename the tab.
 - A pane an SSH profile opened does not vanish when its session ends. A connection that
   was lost keeps the pane, writes `[connection lost: press a key to connect again]` into
-  it, and starts the profile again on the next key or press in that pane. A session that
-  ended by itself (`exit`) closes the tab while `ui.close_profile_tabs` is true, and
-  waits for a key like a lost connection when it is false.
+  it, and starts the profile again on the next key or press in that pane. When `ssh`
+  refused the host key, the pane writes `[host key refused: the host key changed; press
+  a key to connect again]` instead. A session that ended by itself (`exit`) closes the tab
+  while `ui.close_profile_tabs` is true, and waits for a key like a lost connection when it
+  is false.
+- The command palette ranks its rows by match score: word starts and adjacent letters
+  score higher, so two letters of a profile's name put `Open profile: <name>` on top and
+  Enter opens it. The focused tab's profile overrides the window's theme and font until a
+  tab without an override gains the focus. A profile form entry for a password is masked,
+  saved in the system keyring and referenced by entry name only.
 
 ## The face
 

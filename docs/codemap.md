@@ -15,7 +15,11 @@ knows nothing about sessions or layout.
 | `src/app/latency.rs` | The input-latency probe, off unless a variable names a file. | nothing | `docs/modules/app.md` |
 | `src/app/present.rs` | `wp_presentation` feedback for our own surface, only while the probe is on. | `wayland-client`, `wayland-protocols` | `docs/modules/app.md` |
 | `src/colour.rs` | The program's only colour type: hex, blends. | nothing | `docs/modules/config-and-theme.md` |
-| `src/config/mod.rs` | The TOML config: defaults, validation, first-run file. | `theme`, `serde`, `toml` | `docs/modules/config-and-theme.md` |
+| `src/config/mod.rs` | The TOML config: defaults, validation, first-run file, SSH argument list. | `theme`, `serde`, `toml` | `docs/modules/config-and-theme.md` |
+| `src/profile/mod.rs` | Profile look overrides, their resolution over the config, and the launcher's search score. | `config` | `docs/specs/profiles-and-ssh.md` |
+| `src/ssh/mod.rs` | Host key refusal recognition and the askpass environment for the SSH child. | `config`, `secrets` | `docs/specs/profiles-and-ssh.md` |
+| `src/secrets/mod.rs` | The redacted `Secret` type, the keyring through `secret-tool`, and the askpass helper core. | nothing | `docs/specs/profiles-and-ssh.md` |
+| `src/bin/trybit-terminal-askpass.rs` | The helper `ssh` runs for a keyring password; prints only the value. | `secrets` | `docs/specs/profiles-and-ssh.md` |
 | `src/config/watch.rs` | Wakes the app when the config or theme file changes. | nothing | `docs/modules/config-and-theme.md` |
 | `src/ui/mod.rs` | The window shell: the title bar now, the sidebar and the panels next. | `theme`, `egui` | `docs/specs/window-shell.md` |
 | `src/ui/shell.rs` | The one egui context: events in, one frame of widgets, shapes drawn into the grid's render pass. | `egui`, `egui-winit`, `egui-wgpu`, `winit` | `docs/specs/window-shell.md` |
@@ -58,3 +62,4 @@ knows nothing about sessions or layout.
   a literal in the code is a test failure.
 - "Why does the window not match my config?" → `src/config/mod.rs` (`load`), then the
   `config:` lines on stderr.
+- "What should I check by hand?" → `docs/manual-verification.md`.

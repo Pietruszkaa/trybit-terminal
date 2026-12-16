@@ -10,7 +10,7 @@ pub mod latency;
 pub mod present;
 
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use winit::application::ApplicationHandler;
@@ -22,12 +22,15 @@ use winit::window::{Window, WindowId};
 use crate::config::{self, Config};
 use crate::emulator::Progress;
 use crate::emulator::{Cell, Geometry, Key, Mods, Policy};
+use crate::font::Fonts;
 use crate::keys::{self, Action, Chord};
 use crate::mux::{Close, Direction, Mux, PaneId, Rect, Side};
+use crate::profile::Look;
 use crate::pty::CellSize;
 use crate::render::Renderer;
 use crate::session::Session;
 use crate::stats::{self, Sampler};
+use crate::theme::Theme;
 use crate::ui::context_menu::{self, Item as MenuItem};
 use crate::ui::icons;
 use crate::ui::layout;
@@ -67,6 +70,14 @@ pub fn run() -> Result<(), String> {
 struct App {
     proxy: EventLoopProxy<Wake>,
     config: Config,
+    /// The look the window draws with now: the global settings with the focused tab's
+    /// profile overrides on top. `config` stays the file's values.
+    view_theme: Theme,
+    /// The profile theme target last applied, so a bad profile theme is tried once.
+    view_theme_target: String,
+    /// The font request and size the window draws with now.
+    view_font: Fonts,
+    view_font_size: f32,
     config_path: Option<PathBuf>,
     /// Kept alive for the life of the app; dropping it stops the watcher. It is
     /// replaced when the config starts naming other files.
@@ -141,9 +152,17 @@ impl App {
         let watch = config_path
             .as_ref()
             .map(|path| watch_files(config::watch_paths(path, &config), proxy.clone()));
+        let view_theme = config.theme.clone();
+        let view_theme_target = config.theme_name.clone();
+        let view_font = config.fonts();
+        let view_font_size = config.font_size;
         Self {
             proxy,
             config,
+            view_theme,
+            view_theme_target,
+            view_font,
+            view_font_size,
             config_path,
             watch,
             window: None,
@@ -251,7 +270,7 @@ impl App {
             return;
         };
         if self.mux.as_mut().is_some_and(|mux| mux.focus_pane(pane)) {
-            self.redraw();
+            self.relayout();
         }
     }
 
@@ -261,7 +280,7 @@ impl App {
         if let Some(mux) = &mut self.mux {
             mux.focus_direction(direction, area);
         }
-        self.redraw();
+        self.relayout();
     }
 
     /// Puts the tab switcher away when it is out, and asks for a new frame.
@@ -330,24 +349,27 @@ impl App {
     /// Starts a session for `pane` at `rect` in the configured shell.
     fn start_session(&mut self, pane: PaneId, rect: Rect) -> Result<(), String> {
         let shell = self.shell.clone();
-        self.start_session_with(pane, rect, &shell, &[])
+        self.start_session_with(pane, rect, &shell, &[], &[])
     }
 
-    /// Starts a session for `pane` at `rect` in `program`, with `args`.
+    /// Starts a session for `pane` at `rect` in `program`, with `args` and extra
+    /// environment values.
     fn start_session_with(
         &mut self,
         pane: PaneId,
         rect: Rect,
         program: &str,
         args: &[String],
+        env: &[(String, String)],
     ) -> Result<(), String> {
         let proxy = self.proxy.clone();
         let policy = Policy {
             scrollback: self.config.scrollback,
         };
-        let mut session = Session::spawn(
+        let mut session = Session::spawn_with_env(
             program,
             args,
+            env,
             self.geometry(rect),
             self.cell,
             policy,
@@ -355,13 +377,15 @@ impl App {
                 let _ = proxy.send_event(Wake::Output);
             },
         )?;
-        session.set_theme(&self.config.theme);
+        session.set_theme(&self.view_theme);
         self.sessions.insert(pane, session);
         Ok(())
     }
 
-    /// Gives every pane the size of its rectangle, so each pty has its own size.
+    /// Gives every pane the size of its rectangle, so each pty has its own size. The
+    /// focused tab's profile may change the window's look before the panes are sized.
     fn relayout(&mut self) {
+        self.refresh_look(false);
         let Some(mux) = &self.mux else {
             return;
         };
@@ -385,12 +409,35 @@ impl App {
 
     /// Adds a tab and starts `program` in it, with `args`. Answers the tab's focus pane.
     fn new_tab_with(&mut self, program: &str, args: &[String]) -> Option<PaneId> {
+        self.new_tab_with_env(program, args, &[], None)
+    }
+
+    /// Adds a tab and starts `program` with `args`, extra environment values and an
+    /// optional profile name. The profile look is applied before the child starts, so the
+    /// pty gets the grid the profile's font makes from the first frame.
+    fn new_tab_with_env(
+        &mut self,
+        program: &str,
+        args: &[String],
+        env: &[(String, String)],
+        profile: Option<&str>,
+    ) -> Option<PaneId> {
+        let pane = {
+            let mux = self.mux.as_mut()?;
+            let pane = mux.next_pane();
+            mux.new_tab(pane);
+            pane
+        };
+        if let Some(name) = profile {
+            self.tab_profiles.insert(pane, name.to_string());
+        }
+        self.refresh_look(false);
         let rect = self.pane_area();
-        let mux = self.mux.as_mut()?;
-        let pane = mux.next_pane();
-        mux.new_tab(pane);
-        if let Err(message) = self.start_session_with(pane, rect, program, args) {
+        if let Err(message) = self.start_session_with(pane, rect, program, args, env) {
             eprintln!("{message}");
+            if profile.is_some() {
+                self.tab_profiles.remove(&pane);
+            }
         }
         self.relayout();
         Some(pane)
@@ -428,9 +475,8 @@ impl App {
             eprintln!("profile {}: nothing to start", profile.name);
             return;
         };
-        if let Some(pane) = self.new_tab_with(&program, &args) {
-            self.tab_profiles.insert(pane, profile.name);
-        }
+        let env = self.profile_env(&profile);
+        let _ = self.new_tab_with_env(&program, &args, &env, Some(&profile.name));
     }
 
     /// The cell under a point in physical pixels, or `None` when the point is not on
@@ -518,7 +564,7 @@ impl App {
         let Some((start, end)) = self.selection_bounds(screen) else {
             return;
         };
-        let tint = self.config.theme.terminal.selection;
+        let tint = self.view_theme.terminal.selection;
         let alpha = crate::theme::SELECTION_ALPHA;
         for (row, line) in screen
             .iter_mut()
@@ -712,26 +758,16 @@ impl App {
         match Config::load(&path) {
             Ok(config) => {
                 let old = self.config.clone();
-                let font_changed = config.font_size != old.font_size
-                    || config.fonts() != old.fonts()
-                    || config.margin != old.margin;
                 eprintln!("config: reloaded {}", path.display());
                 self.config = config;
                 self.sampler.set_mounts(self.config.disk_mounts.clone());
                 // A font that does not build stays out of the config, so the file and the
                 // window never disagree about the font that is on screen.
-                if font_changed && !self.apply_font() {
+                if !self.refresh_look(true) {
                     self.config = self.config.clone().keep_font_of(&old);
+                    self.refresh_look(true);
                 }
                 self.retarget_watch();
-                if let Some(renderer) = self.renderer.as_mut() {
-                    // The leftover strip below the last whole row takes the terminal's own
-                    // background, so the window ends where the grid ends.
-                    renderer.set_background(self.config.theme.terminal.background);
-                }
-                for session in self.sessions.values_mut() {
-                    session.set_theme(&self.config.theme);
-                }
                 self.relayout();
                 self.redraw();
             }
@@ -759,15 +795,96 @@ impl App {
         self.watch = Some(watch_files(paths, self.proxy.clone()));
     }
 
+    /// The directory the config file lives in, where a named theme file resolves from.
+    fn config_dir(&self) -> PathBuf {
+        self.config_path
+            .as_ref()
+            .and_then(|path| path.parent())
+            .map(Path::to_path_buf)
+            .unwrap_or_else(|| PathBuf::from("."))
+    }
+
+    /// The environment for a profile's child: the askpass helper and the keyring entry
+    /// name when the profile has a password reference. The secret never enters it.
+    fn profile_env(&self, profile: &config::Profile) -> Vec<(String, String)> {
+        let Some(ssh) = &profile.ssh else {
+            return Vec::new();
+        };
+        let helper = crate::ssh::askpass_helper();
+        if ssh
+            .password
+            .as_deref()
+            .map(str::trim)
+            .is_some_and(|entry| !entry.is_empty())
+            && helper.is_none()
+        {
+            eprintln!(
+                "ssh: {} not found beside the program; ssh will ask for the password in the terminal",
+                crate::ssh::ASKPASS_BINARY
+            );
+        }
+        crate::ssh::env(ssh, helper.as_deref())
+    }
+
+    /// Brings the window's look in line with the focused tab's profile: theme, font and
+    /// the renderer's background. Answers false when a font did not build and the old one
+    /// was kept.
+    fn refresh_look(&mut self, theme_dirty: bool) -> bool {
+        let active = self.active_profile();
+        let profile = active.as_deref().and_then(|name| {
+            self.config
+                .profiles
+                .iter()
+                .find(|profile| profile.name == name)
+        });
+        let look = Look::resolve(&self.config, profile);
+        if theme_dirty || self.view_theme_target != look.theme_name {
+            self.view_theme_target = look.theme_name.clone();
+            let theme = if look.theme_name == self.config.theme_name {
+                self.config.theme.clone()
+            } else {
+                let dir = self.config_dir();
+                match Theme::load(&look.theme_name, &dir) {
+                    Ok(theme) => theme,
+                    Err(message) => {
+                        eprintln!("profile: {message}; keeping the global theme");
+                        self.config.theme.clone()
+                    }
+                }
+            };
+            self.view_theme = theme;
+            if let Some(renderer) = self.renderer.as_mut() {
+                renderer.set_background(self.view_theme.terminal.background);
+            }
+            for session in self.sessions.values_mut() {
+                session.set_theme(&self.view_theme);
+            }
+        }
+        let font = look.fonts();
+        if self.view_font == font && self.view_font_size == look.font_size {
+            return true;
+        }
+        let previous_font = self.view_font.clone();
+        let previous_size = self.view_font_size;
+        self.view_font = font;
+        self.view_font_size = look.font_size;
+        if !self.apply_font() {
+            self.view_font = previous_font;
+            self.view_font_size = previous_size;
+            return false;
+        }
+        true
+    }
+
     /// Rasterises the configured font again and takes the new cell size and grid.
     /// The window, the device and the surface stay. A font that does not build
     /// leaves the old one in place, exactly as at start, and answers false.
     fn apply_font(&mut self) -> bool {
+        let size = font_pixels(self.view_font_size, self.scale);
+        let fonts = self.view_font.clone();
         let Some(renderer) = self.renderer.as_mut() else {
             return false;
         };
-        let size = font_pixels(self.config.font_size, self.scale);
-        let fonts = self.config.fonts();
         let (width, height) = match renderer.set_font(size, &fonts) {
             Ok(cell) => cell,
             Err(message) => {
@@ -784,7 +901,7 @@ impl App {
         };
         // The bar keeps its own face; only the grid's family changes.
         if let Some(shell) = &mut self.ui {
-            shell.set_font(&self.config.font_family);
+            shell.set_font(&self.view_font.family);
             let (bar_face, grid_face) = shell.faces();
             eprintln!("config: the bar draws '{bar_face}', the grid draws '{grid_face}'");
         }
@@ -799,10 +916,10 @@ impl App {
         }
         eprintln!(
             "config: font {} at {} gave a {}x{} cell, grid {}x{}",
-            if self.config.font_family.is_empty() {
+            if self.view_font.family.is_empty() {
                 "the default monospace"
             } else {
-                &self.config.font_family
+                &self.view_font.family
             },
             size,
             self.cell.width,
@@ -812,12 +929,10 @@ impl App {
         );
         // Saying so once is the difference between "the font did not apply" and "that
         // family is not installed".
-        if !self.config.font_family.trim().is_empty()
-            && !same_family(&face, &self.config.font_family)
-        {
+        if !self.view_font.family.trim().is_empty() && !same_family(&face, &self.view_font.family) {
             eprintln!(
                 "config: the family '{}' is not installed, so '{face}' is drawn instead",
-                self.config.font_family
+                self.view_font.family
             );
         }
         true
@@ -828,7 +943,7 @@ impl App {
         let Some(mux) = &self.mux else {
             return Vec::new();
         };
-        compose(mux, self.grid, &self.config.theme, |pane| {
+        compose(mux, self.grid, &self.view_theme, |pane| {
             self.sessions.get(&pane).map(|session| PaneView {
                 cells: session.cells(),
                 cursor: session.cursor_cell(),
@@ -1014,7 +1129,7 @@ impl App {
             Chosen::ProfileMenu(item) => self.handle_profile_menu(item),
             Chosen::Profile(answer) => match answer {
                 profile_form::Answer::Save { editing, profile } => {
-                    self.save_profile(editing, profile)
+                    self.save_profile(editing, *profile)
                 }
                 profile_form::Answer::Cancel => {}
             },
@@ -1154,21 +1269,25 @@ impl App {
         let Some(name) = self.tab_profiles.get(&pane).cloned() else {
             return;
         };
-        let Some((program, args)) = self
+        let Some(profile) = self
             .config
             .profiles
             .iter()
             .find(|profile| profile.name == name)
-            .and_then(|profile| profile.start(&self.config.profiles))
+            .cloned()
         else {
             return;
         };
+        let Some((program, args)) = profile.start(&self.config.profiles) else {
+            return;
+        };
+        let env = self.profile_env(&profile);
         if let Some(mut session) = self.sessions.remove(&pane) {
             session.close();
         }
         self.dead.remove(&pane);
         let rect = self.pane_area();
-        if let Err(message) = self.start_session_with(pane, rect, &program, &args) {
+        if let Err(message) = self.start_session_with(pane, rect, &program, &args, &env) {
             eprintln!("{message}");
         }
         self.relayout();
@@ -1232,6 +1351,8 @@ impl App {
                     // profile has, so they show `(gone)` until it is made again.
                     eprintln!("profiles: removed {name}");
                     self.save_config();
+                    self.refresh_look(false);
+                    self.relayout();
                 }
                 self.redraw();
             }
@@ -1274,6 +1395,8 @@ impl App {
             None => self.config.profiles.push(profile),
         }
         self.save_config();
+        self.refresh_look(false);
+        self.relayout();
         self.redraw();
     }
 
@@ -1282,22 +1405,12 @@ impl App {
     fn apply_setting(&mut self, change: settings::Change) {
         match change {
             settings::Change::Theme(name) => {
-                let dir = self
-                    .config_path
-                    .as_ref()
-                    .and_then(|path| path.parent())
-                    .map(|dir| dir.to_path_buf())
-                    .unwrap_or_else(|| PathBuf::from("."));
+                let dir = self.config_dir();
                 match crate::theme::Theme::load(&name, &dir) {
                     Ok(theme) => {
                         self.config.theme_name = name;
                         self.config.theme = theme;
-                        if let Some(renderer) = self.renderer.as_mut() {
-                            renderer.set_background(self.config.theme.terminal.background);
-                        }
-                        for session in self.sessions.values_mut() {
-                            session.set_theme(&self.config.theme);
-                        }
+                        self.refresh_look(true);
                     }
                     Err(message) => {
                         eprintln!("settings: {message}");
@@ -1310,7 +1423,7 @@ impl App {
                 self.config.font_family = family;
                 // A family that does not build leaves the file and the window on the old
                 // one, exactly as a size that does not build does.
-                if !self.apply_font() {
+                if !self.refresh_look(false) {
                     self.config.font_family = old;
                 }
             }
@@ -1319,7 +1432,7 @@ impl App {
                 self.config.font_bold_family = family;
                 // A family that does not build leaves the file and the window on the old
                 // one, as the font's own family does.
-                if !self.apply_font() {
+                if !self.refresh_look(false) {
                     self.config.font_bold_family = old;
                 }
             }
@@ -1327,7 +1440,7 @@ impl App {
                 let old = self.config.font_size;
                 self.config.font_size = size;
                 // A font that does not build leaves the file and the window on the old one.
-                if !self.apply_font() {
+                if !self.refresh_look(false) {
                     self.config.font_size = old;
                 }
             }
@@ -1336,14 +1449,14 @@ impl App {
                 self.config.font_weight = weight;
                 // A weight that does not build leaves the file and the window on the old
                 // one, as a family and a size do.
-                if !self.apply_font() {
+                if !self.refresh_look(false) {
                     self.config.font_weight = old;
                 }
             }
             settings::Change::BoldWeight(weight) => {
                 let old = self.config.font_bold_weight;
                 self.config.font_bold_weight = weight;
-                if !self.apply_font() {
+                if !self.refresh_look(false) {
                     self.config.font_bold_weight = old;
                 }
             }
@@ -1866,7 +1979,7 @@ impl App {
             .map(|profile| sidebar::Row {
                 name: &profile.name,
                 icon: icons::Icon::named(&profile.icon).unwrap_or(icons::Icon::FALLBACK),
-                colour: profile.colour.unwrap_or(self.config.theme.ui.surface_2),
+                colour: profile.colour.unwrap_or(self.view_theme.ui.surface_2),
             })
             .collect();
         let profile = self.active_profile();
@@ -1890,6 +2003,7 @@ impl App {
             if let Some(chosen) = shell.run(
                 window,
                 &self.config,
+                &self.view_theme,
                 &tabs,
                 &stats,
                 progress,
@@ -2016,9 +2130,9 @@ impl ApplicationHandler<Wake> for App {
         let renderer = match Renderer::new(
             window.clone(),
             wgpu::Backends::all(),
-            self.config.theme.terminal.background,
-            font_pixels(self.config.font_size, self.scale),
-            &self.config.fonts(),
+            self.view_theme.terminal.background,
+            font_pixels(self.view_font_size, self.scale),
+            &self.view_font,
         ) {
             Ok(renderer) => renderer,
             Err(message) => {
@@ -2036,9 +2150,9 @@ impl ApplicationHandler<Wake> for App {
         eprintln!(
             "config: scale {}, font {} px ({} x {}) gave a {cell_w}x{cell_h} cell, grid {}x{}",
             self.scale,
-            font_pixels(self.config.font_size, self.scale),
-            self.config.font_size,
-            self.config.font_family,
+            font_pixels(self.view_font_size, self.scale),
+            self.view_font_size,
+            self.view_font.family,
             self.grid.0,
             self.grid.1
         );
@@ -2046,12 +2160,10 @@ impl ApplicationHandler<Wake> for App {
         // once is the difference between "the font did not apply" and "that family is
         // not installed".
         let face = renderer.font_name();
-        if !self.config.font_family.trim().is_empty()
-            && !same_family(face, &self.config.font_family)
-        {
+        if !self.view_font.family.trim().is_empty() && !same_family(face, &self.view_font.family) {
             eprintln!(
                 "config: the family '{}' is not installed, so '{face}' is drawn instead",
-                self.config.font_family
+                self.view_font.family
             );
         }
         // Which cut bold text gets: the family's own, or a doubled normal glyph.
@@ -2069,7 +2181,7 @@ impl ApplicationHandler<Wake> for App {
             renderer.device(),
             renderer.format(),
             self.scale,
-            &self.config.font_family,
+            &self.view_font.family,
         );
         // A Wayland desktop shows its own window menu, with its own actions, and it is
         // the one a right press should bring.
@@ -2146,8 +2258,15 @@ impl ApplicationHandler<Wake> for App {
                 lost,
                 self.config.close_profile_tabs,
             ) {
+                let refused = lost
+                    && self
+                        .sessions
+                        .get(&pane)
+                        .is_some_and(|session| crate::ssh::host_key_refused(&session.text()));
                 if let Some(session) = self.sessions.get_mut(&pane) {
-                    session.say(if lost {
+                    session.say(if refused {
+                        crate::ui::strings::SESSION_HOST_KEY_REFUSED
+                    } else if lost {
                         crate::ui::strings::SESSION_LOST
                     } else {
                         crate::ui::strings::SESSION_ENDED

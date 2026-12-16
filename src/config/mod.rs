@@ -128,8 +128,19 @@ impl StatusStyle {
     }
 }
 
+/// The look overrides a profile carries. `None` means the global setting is used.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Overrides {
+    pub theme: Option<String>,
+    pub font_family: Option<String>,
+    pub font_size: Option<f32>,
+    pub font_weight: Option<u16>,
+    pub font_bold_family: Option<String>,
+    pub font_bold_weight: Option<u16>,
+}
+
 /// One profile: a name, what its tab starts, and the tile the sidebar draws.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Profile {
     pub name: String,
     /// The command of a custom profile. Empty when `ssh` is set.
@@ -141,6 +152,8 @@ pub struct Profile {
     pub icon: String,
     /// The tile's background, or `None` for the theme's own.
     pub colour: Option<Colour>,
+    /// The theme and font overrides that apply while this profile's pane has the keyboard.
+    pub look: Overrides,
 }
 
 impl Profile {
@@ -171,6 +184,9 @@ pub struct Ssh {
     /// The identity file passed with `-i`. `None` leaves the choice to the system `ssh`,
     /// which reads `~/.ssh/config` and the agent.
     pub key: Option<String>,
+    /// The name of the system keyring entry that holds the password. This is a reference,
+    /// never the password itself.
+    pub password: Option<String>,
 }
 
 impl Ssh {
@@ -179,6 +195,10 @@ impl Ssh {
     /// kept in one place.
     pub fn start(&self, profiles: &[Profile]) -> (String, Vec<String>) {
         let mut args = Vec::new();
+        // A changed host key is refused, and a new one asks in the terminal. Passing the
+        // policy explicitly keeps a user's config from turning refusal off by accident.
+        args.push("-o".to_string());
+        args.push("StrictHostKeyChecking=ask".to_string());
         if let Some(key) = self.key.as_deref().map(str::trim).filter(|k| !k.is_empty()) {
             args.push("-i".to_string());
             args.push(expand(key));
@@ -466,15 +486,53 @@ impl Config {
         let mut profiles = Vec::with_capacity(raw.profiles.len());
         for (name, raw) in raw.profiles {
             let name = name.trim().to_string();
-            let (command, ssh, icon, colour) = match raw {
-                RawProfile::Command(command) => (command, None, String::new(), None),
+            let (command, ssh, icon, colour, look) = match raw {
+                RawProfile::Command(command) => {
+                    (command, None, String::new(), None, Overrides::default())
+                }
                 RawProfile::Detail(detail) => {
+                    let detail = *detail;
                     let colour = match detail.colour.as_deref().map(str::trim) {
                         Some(text) if !text.is_empty() => {
                             Some(Colour::from_hex(&format!("profiles.{name}.colour"), text)?)
                         }
                         _ => None,
                     };
+                    let look = Overrides {
+                        theme: clean(detail.theme),
+                        font_family: clean(detail.font_family),
+                        font_size: detail.font_size,
+                        font_weight: detail.font_weight,
+                        font_bold_family: clean(detail.font_bold_family),
+                        font_bold_weight: detail.font_bold_weight,
+                    };
+                    if let Some(size) = look.font_size {
+                        if !FONT_SIZE.contains(&size) {
+                            return Err(format!(
+                                "profiles.{name}.font_size {size} is outside {} to {}",
+                                FONT_SIZE.start(),
+                                FONT_SIZE.end()
+                            ));
+                        }
+                    }
+                    if let Some(weight) = look.font_weight {
+                        if !FONT_WEIGHT.contains(&weight) {
+                            return Err(format!(
+                                "profiles.{name}.font_weight {weight} is outside {} to {}",
+                                FONT_WEIGHT.start(),
+                                FONT_WEIGHT.end()
+                            ));
+                        }
+                    }
+                    if let Some(weight) = look.font_bold_weight {
+                        if !FONT_WEIGHT.contains(&weight) {
+                            return Err(format!(
+                                "profiles.{name}.font_bold_weight {weight} is outside {} to {}",
+                                FONT_WEIGHT.start(),
+                                FONT_WEIGHT.end()
+                            ));
+                        }
+                    }
                     let ssh = detail.ssh.map(|ssh| Ssh {
                         host: ssh.host.trim().to_string(),
                         user: ssh.user.unwrap_or_default().trim().to_string(),
@@ -492,16 +550,28 @@ impl Config {
                             .map(str::trim)
                             .filter(|key| !key.is_empty())
                             .map(str::to_string),
+                        password: ssh
+                            .password
+                            .as_deref()
+                            .map(str::trim)
+                            .filter(|entry| !entry.is_empty())
+                            .map(str::to_string),
                     });
                     (
                         detail.command.unwrap_or_default(),
                         ssh,
                         detail.icon.unwrap_or_default().trim().to_string(),
                         colour,
+                        look,
                     )
                 }
             };
             let command = command.trim().to_string();
+            if ssh.is_some() && !command.is_empty() {
+                return Err(format!(
+                    "profiles: '{name}' sets both command and ssh; choose one"
+                ));
+            }
             let starts =
                 ssh.as_ref().is_some_and(|ssh| !ssh.host.is_empty()) || !command.is_empty();
             if name.is_empty() || !starts {
@@ -515,6 +585,7 @@ impl Config {
                 ssh,
                 icon,
                 colour,
+                look,
             });
         }
         let mut snippets = Vec::with_capacity(raw.snippets.len());
@@ -722,6 +793,7 @@ impl Config {
                 if let Some(colour) = profile.colour {
                     out.push_str(&format!("colour = {}\n", text(&colour.to_hex())));
                 }
+                write_look(&mut out, &profile.look);
                 out.push_str(&format!("\n[profiles.{}.ssh]\n", key(&profile.name)));
                 out.push_str(&format!("host = {}\n", text(&ssh.host)));
                 if !ssh.user.is_empty() {
@@ -735,6 +807,9 @@ impl Config {
                     let hops: Vec<String> = ssh.hops.iter().map(|hop| text(hop)).collect();
                     out.push_str(&format!("hops = [{}]\n", hops.join(", ")));
                 }
+                if let Some(password) = &ssh.password {
+                    out.push_str(&format!("password = {}\n", text(password)));
+                }
             } else {
                 out.push_str(&format!("command = {}\n", text(&profile.command)));
                 if !profile.icon.is_empty() {
@@ -743,6 +818,7 @@ impl Config {
                 if let Some(colour) = profile.colour {
                     out.push_str(&format!("colour = {}\n", text(&colour.to_hex())));
                 }
+                write_look(&mut out, &profile.look);
             }
         }
         let mut snippet_names: Vec<&Snippet> = self.snippets.iter().collect();
@@ -809,6 +885,37 @@ impl Config {
     }
 }
 
+/// A non-empty trimmed string from the file, or `None` when it is absent or blank.
+fn clean(value: Option<String>) -> Option<String> {
+    value
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string)
+}
+
+/// Writes a profile's look overrides into its table, only the fields it sets.
+fn write_look(out: &mut String, look: &Overrides) {
+    if let Some(theme) = &look.theme {
+        out.push_str(&format!("theme = {}\n", text(theme)));
+    }
+    if let Some(family) = &look.font_family {
+        out.push_str(&format!("font_family = {}\n", text(family)));
+    }
+    if let Some(size) = look.font_size {
+        out.push_str(&format!("font_size = {size}\n"));
+    }
+    if let Some(weight) = look.font_weight {
+        out.push_str(&format!("font_weight = {weight}\n"));
+    }
+    if let Some(family) = &look.font_bold_family {
+        out.push_str(&format!("font_bold_family = {}\n", text(family)));
+    }
+    if let Some(weight) = look.font_bold_weight {
+        out.push_str(&format!("font_bold_weight = {weight}\n"));
+    }
+}
+
 /// A TOML string: the quotes, and the two characters a basic string escapes.
 fn text(value: &str) -> String {
     let mut out = String::with_capacity(value.len() + 2);
@@ -843,9 +950,20 @@ fn key(name: &str) -> String {
 /// theme is a path rather than a built-in name.
 pub fn watch_paths(path: &Path, config: &Config) -> Vec<PathBuf> {
     let mut paths = vec![path.to_path_buf()];
+    let dir = path.parent().unwrap_or_else(|| Path::new("."));
     if !Theme::names().contains(&config.theme_name.as_str()) {
-        let dir = path.parent().unwrap_or_else(|| Path::new("."));
         paths.push(dir.join(&config.theme_name));
+    }
+    // A profile may name a theme file of its own; its edits reload the window too.
+    for profile in &config.profiles {
+        if let Some(theme) = &profile.look.theme {
+            if !Theme::names().contains(&theme.as_str()) {
+                let profile_theme = dir.join(theme);
+                if !paths.contains(&profile_theme) {
+                    paths.push(profile_theme);
+                }
+            }
+        }
     }
     paths
 }
@@ -933,7 +1051,7 @@ struct RawUi {
 #[serde(untagged)]
 enum RawProfile {
     Command(String),
-    Detail(RawProfileDetail),
+    Detail(Box<RawProfileDetail>),
 }
 
 #[derive(Deserialize)]
@@ -943,6 +1061,12 @@ struct RawProfileDetail {
     ssh: Option<RawSsh>,
     icon: Option<String>,
     colour: Option<String>,
+    theme: Option<String>,
+    font_family: Option<String>,
+    font_size: Option<f32>,
+    font_weight: Option<u16>,
+    font_bold_family: Option<String>,
+    font_bold_weight: Option<u16>,
 }
 
 /// A snippet as the file writes it: the text alone, or a table that also says which
@@ -972,6 +1096,7 @@ struct RawSsh {
     port: Option<u16>,
     hops: Option<Vec<String>>,
     key: Option<String>,
+    password: Option<String>,
 }
 
 #[derive(Deserialize, Default)]

@@ -307,6 +307,26 @@ fn the_watch_list_holds_the_config_and_a_theme_file() {
     let paths = trybit_terminal::config::watch_paths(&path, &custom);
     assert_eq!(paths.len(), 2);
     assert_eq!(paths[1], dir.join("mine.toml"));
+
+    // A profile's custom theme file is watched too, without a duplicate entry.
+    let profile = Config::parse(
+        "theme = \"mine.toml\"\n\n[profiles.box]\ntheme = \"mine.toml\"\ncommand = \"sh\"\n",
+        &dir,
+    )
+    .expect("profile with the same theme file");
+    let paths = trybit_terminal::config::watch_paths(&path, &profile);
+    assert_eq!(paths, vec![path.clone(), dir.join("mine.toml")]);
+    let other = Config::parse(
+        "[profiles.box]\ntheme = \"other.toml\"\ncommand = \"sh\"\n",
+        &dir,
+    )
+    .expect("profile with its own theme file");
+    let paths = trybit_terminal::config::watch_paths(&path, &other);
+    assert_eq!(
+        paths,
+        vec![path.clone(), dir.join("other.toml")],
+        "a profile theme file is polled"
+    );
     std::fs::remove_dir_all(&dir).ok();
 }
 
@@ -414,7 +434,18 @@ fn an_ssh_profile_round_trips_and_starts_the_system_ssh() {
     assert_eq!(ssh.port, 2222);
     let (program, args) = profile.start(&config.profiles).expect("something to start");
     assert_eq!(program, "ssh");
-    assert_eq!(args, ["-p", "2222", "-J", "gate", "lester@box.example.org"]);
+    assert_eq!(
+        args,
+        [
+            "-o",
+            "StrictHostKeyChecking=ask",
+            "-p",
+            "2222",
+            "-J",
+            "gate",
+            "lester@box.example.org"
+        ]
+    );
     let back = parse(&config.to_toml()).expect("the written file");
     assert_eq!(back.profiles, config.profiles);
 }
@@ -478,6 +509,15 @@ fn a_profile_with_no_command_is_refused() {
 }
 
 #[test]
+fn a_profile_with_both_a_command_and_ssh_is_refused() {
+    let err = parse(
+        "[profiles.both]\ncommand = \"sh\"\n\n[profiles.both.ssh]\nhost = \"box.example.org\"\n",
+    )
+    .expect_err("a profile starts one way, not both");
+    assert!(err.contains("both command and ssh"), "{err}");
+}
+
+#[test]
 fn a_config_written_by_the_panel_reads_back_as_itself() {
     let mut config = parse(DEFAULT_TOML).expect("the committed default file");
     config.profiles.push(trybit_terminal::config::Profile {
@@ -490,6 +530,7 @@ fn a_config_written_by_the_panel_reads_back_as_itself() {
             g: 111,
             b: 79,
         }),
+        look: Default::default(),
     });
     config.sidebar = trybit_terminal::config::SidebarMode::Dynamic;
     config.margin = 6;
@@ -501,4 +542,66 @@ fn a_config_written_by_the_panel_reads_back_as_itself() {
     assert_eq!(back.sidebar, trybit_terminal::config::SidebarMode::Dynamic);
     assert_eq!(back.margin, 6);
     assert_eq!(back.theme_name, config.theme_name);
+}
+
+#[test]
+fn a_profile_can_override_the_theme_and_the_font() {
+    use trybit_terminal::profile::{Look, Overrides};
+    let text = "[profiles.work]\ncommand = \"sh\"\ntheme = \"light\"\nfont_family = \"DejaVu Sans Mono\"\nfont_size = 16\nfont_weight = 500\n\n[profiles.home]\ncommand = \"sh\"\n";
+    let config = parse(text).expect("profiles with look overrides");
+    let work = config
+        .profiles
+        .iter()
+        .find(|profile| profile.name == "work")
+        .expect("the work profile");
+    let home = config
+        .profiles
+        .iter()
+        .find(|profile| profile.name == "home")
+        .expect("the home profile");
+    assert_eq!(
+        work.look,
+        Overrides {
+            theme: Some("light".to_string()),
+            font_family: Some("DejaVu Sans Mono".to_string()),
+            font_size: Some(16.0),
+            font_weight: Some(500),
+            font_bold_family: None,
+            font_bold_weight: None,
+        }
+    );
+    assert_eq!(home.look, Overrides::default());
+    let resolved = Look::resolve(&config, Some(work));
+    assert_eq!(resolved.theme_name, "light");
+    assert_eq!(resolved.font_family, "DejaVu Sans Mono");
+    assert_eq!(resolved.font_size, 16.0);
+    assert_eq!(resolved.font_weight, 500);
+    assert_eq!(resolved.font_bold_family, config.font_bold_family);
+    let plain = Look::resolve(&config, Some(home));
+    assert_eq!(plain.theme_name, config.theme_name);
+    assert_eq!(plain.font_family, config.font_family);
+    assert_eq!(plain.font_size, config.font_size);
+    assert_eq!(Look::resolve(&config, None), plain);
+    let back = parse(&config.to_toml()).expect("the written file");
+    assert_eq!(back.profiles, config.profiles);
+    let err = parse("[profiles.bad]\ncommand = \"sh\"\nfont_size = 100\n")
+        .expect_err("a font size outside the range is refused");
+    assert!(err.contains("profiles.bad.font_size"), "{err}");
+    let err = parse("[profiles.bad]\ncommand = \"sh\"\nfont_weight = 10\n")
+        .expect_err("a font weight outside the range is refused");
+    assert!(err.contains("profiles.bad.font_weight"), "{err}");
+}
+
+#[test]
+fn an_ssh_profile_keeps_only_the_keyring_entry_name() {
+    let text = "[profiles.box]\ntheme = \"light\"\nfont_size = 14\n\n[profiles.box.ssh]\nhost = \"box.example.org\"\npassword = \"box\"\n";
+    let config = parse(text).expect("a profile with a keyring reference");
+    assert_eq!(config.profiles[0].look.theme.as_deref(), Some("light"));
+    assert_eq!(config.profiles[0].look.font_size, Some(14.0));
+    let ssh = config.profiles[0].ssh.as_ref().expect("a host");
+    assert_eq!(ssh.password.as_deref(), Some("box"));
+    let written = config.to_toml();
+    assert!(written.contains("password = \"box\""), "{written}");
+    let back = parse(&written).expect("the written file");
+    assert_eq!(back.profiles, config.profiles);
 }

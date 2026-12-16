@@ -70,6 +70,20 @@ impl Pty {
         rows: u16,
         cell: CellSize,
     ) -> Result<(Self, WriteQueue), String> {
+        Self::spawn_with_env(program, args, &[], cols, rows, cell)
+    }
+
+    /// Starts `program` with extra environment values on a new pty. The child inherits
+    /// the rest of our environment. The values are inherited by the child and are never
+    /// logged.
+    pub fn spawn_with_env(
+        program: &str,
+        args: &[String],
+        env: &[(String, String)],
+        cols: u16,
+        rows: u16,
+        cell: CellSize,
+    ) -> Result<(Self, WriteQueue), String> {
         let pair = native_pty_system()
             .openpty(size(cols, rows, cell))
             .map_err(|err| format!("cannot open a pty: {err}"))?;
@@ -79,6 +93,9 @@ impl Pty {
         // terminal that started it. These two say what kind of terminal it is.
         command.env("TERM", "xterm-256color");
         command.env("COLORTERM", "truecolor");
+        for (name, value) in env {
+            command.env(name, value);
+        }
         let child = pair
             .slave
             .spawn_command(command)

@@ -42,10 +42,6 @@ config, so it has the same file and the same write as the profiles.
 ## Profiles
 
 - Import every host from `~/.ssh/config` at once, instead of one from the form.
-- The credential store: today a profile takes an identity file (`key`), and the system
-  `ssh` reads `~/.ssh/config` and the agent. Passwords and passphrases are not stored; a
-  per-host store belongs with the keys-kept-in-the-terminal step above, in the desktop's
-  secret service, never in the config file.
 - Port forwards, and a jump host picked from a list of the config's SSH profiles rather
   than typed by name.
 

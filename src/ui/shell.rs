@@ -12,6 +12,7 @@ use crate::config::Profile;
 use crate::config::Snippet;
 use crate::emulator::Progress;
 use crate::stats::Stats;
+use crate::theme::Theme;
 
 use super::context_menu;
 use super::palette;
@@ -144,6 +145,7 @@ impl Shell {
         &mut self,
         window: &Window,
         config: &Config,
+        theme: &Theme,
         tabs: &[Tab],
         stats: &Stats,
         progress: Progress,
@@ -155,7 +157,6 @@ impl Shell {
         profile: Option<&str>,
     ) -> Option<Chosen> {
         let started = std::time::Instant::now();
-        let theme = &config.theme;
         // The snippet list's two groups: the active profile's snippets, then the ones that
         // belong to no profile and run in any terminal.
         let mine: Vec<snippet_list::Row<'_>> = match profile {

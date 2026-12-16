@@ -42,9 +42,24 @@ impl Session {
         policy: Policy,
         wake: impl Fn() + Send + 'static,
     ) -> Result<Self, String> {
-        let (mut pty, writer) = Pty::spawn(
+        Self::spawn_with_env(program, args, &[], geometry, cell, policy, wake)
+    }
+
+    /// Starts `program` with extra environment values, such as the askpass helper's
+    /// entry name. The secret itself is not in the environment.
+    pub fn spawn_with_env(
+        program: &str,
+        args: &[String],
+        env: &[(String, String)],
+        geometry: Geometry,
+        cell: CellSize,
+        policy: Policy,
+        wake: impl Fn() + Send + 'static,
+    ) -> Result<Self, String> {
+        let (mut pty, writer) = Pty::spawn_with_env(
             program,
             args,
+            env,
             geometry.cols as u16,
             geometry.rows as u16,
             cell,
@@ -177,6 +192,17 @@ impl Session {
 
     pub fn cells(&self) -> Vec<Vec<crate::emulator::Cell>> {
         self.emulator.visible_cells()
+    }
+
+    /// The visible screen as plain text, one line per row. Used to recognise a message
+    /// the child printed, such as an ssh host key refusal.
+    pub fn text(&self) -> String {
+        self.emulator
+            .visible_cells()
+            .iter()
+            .map(|line| line.iter().map(|cell| cell.ch).collect::<String>())
+            .collect::<Vec<_>>()
+            .join("\n")
     }
 
     /// What the program last said about its progress, if anything.

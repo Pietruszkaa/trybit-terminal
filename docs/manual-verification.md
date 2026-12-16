@@ -1,0 +1,124 @@
+Summary: the checklist of functions for the owner to verify by hand from the standard work environment, with Phase 7 listed first and the earlier UI phases after it.
+
+# Manual verification list
+
+These checks are for a person at the standard desktop session, with the project
+built from the working tree. Internal tests cover the headless paths; the boxes
+stay open until the owner sees them in the running window.
+
+## Phase 7: profiles and SSH
+
+Start the app with `cargo run --bin trybit-terminal` (or the built binary with
+`trybit-terminal-askpass` beside it). Use a scratch config with
+`TRYBIT_TERMINAL_CONFIG=/tmp/trybit-check/config.toml` so the real config and
+keyring stay untouched, then remove the scratch config and test entries.
+
+### Profile form and look
+
+- [ ] The sidebar `+` opens "New profile". Switching Type between Command and SSH
+  keeps the popup the same width; the SSH User field ends before Port on one row.
+- [ ] A command profile saves and starts its command; the tile shows the chosen icon
+  and colour.
+- [ ] An SSH profile saves host, user, port, comma-separated hops and an identity
+  file (file chooser and `~` path); a name that already exists, an empty host, an
+  empty command, port 0 or a font size outside 6 to 48 keeps Create disabled and
+  shows the matching message.
+- [ ] "Import from ~/.ssh/config" lists hosts, and picking one fills name when empty,
+  host, user, port and hops.
+- [ ] Theme, font family and font size in the profile form save into `[profiles.<name>]`.
+  Config-file `font_weight`, `font_bold_family` and `font_bold_weight` also apply.
+- [ ] Focusing a profile tab changes the whole window to its theme and font;
+  switching to another profile tab changes again, and a plain tab returns the global
+  look. Deleting the profile or a tab also returns the global look.
+- [ ] A missing or broken profile theme logs a `profile:` line and keeps the global
+  theme. A custom profile theme file is watched and an edit applies without a restart.
+
+### Launcher
+
+- [ ] `Ctrl+Shift+P` opens the palette. Two letters of a profile name put
+  `Open profile: <name>` on top; Enter opens that profile's tab (or shows it).
+- [ ] Word-start and adjacent-letter matches rank above scattered letters; `Edit` and
+  `Delete` stay below `Open` for the same profile; clearing the query grows the list
+  back in the same frame.
+
+### Password and keyring
+
+- [ ] Typing a password in the SSH form masks it. Save stores it in the desktop
+  keyring under service `trybit-terminal`, username equal to the profile name or
+  existing entry name, and writes only `password = "<entry name>"` to the config.
+  The value does not appear in the config, app logs, `ps` arguments or the
+  environment of `ssh` (only `TRYBIT_ASKPASS_SECRET=<entry name>`).
+- [ ] `secret-tool lookup service trybit-terminal username <entry>` prints the saved
+  value; `secret-tool search service trybit-terminal` lists only expected entries.
+- [ ] Reopening Edit shows `Saved in the keyring...`, the Forget button and
+  `Host credentials: <entry>`. Typing a new password and Save replaces the value.
+- [ ] Forget keeps the entry in place with a pending-removal hint and note
+  (`Host credentials (will be removed on Save): <entry>`) and hides the Forget button;
+  Save removes the keyring entry and clears `password` in the config. Cancel or closing
+  the popup before Save leaves the keyring entry and config unchanged, and reopening
+  Edit shows the saved wording again.
+- [ ] Deleting the entry outside the app (`secret-tool clear ...`) and reopening Edit
+  shows the unsaved hint with no note or Forget; Save drops the stale reference.
+- [ ] Without `secret-tool` or a Secret Service, typing a password and Save shows an
+  error naming the entry (never the password) and keeps the form open; clearing the
+  password field still saves an SSH profile that uses system `ssh` authentication.
+
+### SSH and askpass
+
+- [ ] Opening an SSH profile starts the system `ssh` with `-o StrictHostKeyChecking=ask`,
+  `-i <expanded key>` when set, `-p <port>` when not 22, `-J` with hop profile names
+  replaced by that profile's `user@host`, and `user@host` as target.
+- [ ] A new host asks for its key in the terminal; a changed host key is refused and
+  the pane shows `[host key refused: the host key changed; press a key to connect again]`
+  instead of the generic lost line. A lost connection keeps its pane and reconnects
+  on the next key or mouse press; `exit` closes the tab with `ui.close_profile_tabs`
+  on and waits for a key when it is off.
+- [ ] A real SSH password login works: save a password in the profile form, connect
+  to a reachable SSH server (temporary local `sshd` is fine), confirm the server's
+  auth log shows password acceptance and the terminal is usable. Confirm the helper
+  `trybit-terminal-askpass` answers the prompt from the keyring and that a missing
+  entry fails silently with a non-zero exit.
+- [ ] With the helper missing beside the terminal binary, the app logs one line and
+  `ssh` asks in the terminal instead. A profile without a password reference uses
+  the system agent, config and prompt as before.
+
+## Phase 4: local sessions
+
+- [ ] A new tab starts the configured shell and accepts typing, paste and resize.
+- [ ] Tabs open, switch, close, and the last pane closes the window.
+- [ ] Splits right, left, up and down work from the menu, keep their sizes, and focus
+  moves between panes with the keyboard and mouse; the focus border is visible.
+- [ ] `vim`, `less`, `htop`, `tmux` and other full-screen programs draw and resize
+  correctly; scrollback stays at the configured limit.
+- [ ] Selection, Copy and Paste work with the clipboard; Copy path copies the focused
+  pane's working directory; Export writes the visible screen to `export_dir`.
+
+## Phase 5: config and theme
+
+- [ ] Editing `config.toml` applies theme, font family, size, weight, bold face, margin,
+  scrollback, sidebar mode and width, UI switches and keys without a restart; an
+  invalid file logs an error and keeps the last good settings.
+- [ ] Switching theme between all eight built-in looks changes the window and terminal
+  colours at once. A custom theme file beside the config loads and its later edits
+  apply without a restart.
+- [ ] Changing scale or moving between displays keeps text at the same logical size;
+  a missing font family falls back and the log names the face actually drawn.
+- [ ] `export_dir`, disk mount rows, status bar style and each status item behave as
+  their settings describe; the settings panel and the file stay in sync.
+
+## Phase 6: app shell
+
+- [ ] The title bar shows the logo dots, numbered tabs, close cross and `+`; clicking
+  each does what it shows and hover feedback works.
+- [ ] The sidebar folds, goes dynamic and unfolds; a drag changes the width and the
+  width survives a restart; profile and snippet tiles list the config entries.
+- [ ] The settings panel opens from the rail, edits every row, closes on Escape or a
+  click outside, and never sends those clicks to the terminal.
+- [ ] Every window action is in the palette and every editable chord can be recorded
+  in settings and is stored in the file. `Ctrl+Tab` and `Ctrl+Shift+Tab` walk tabs and
+  a press picks one; the focus marker stays visible.
+- [ ] Snippets can be created, edited, deleted and run; a plain press types the text
+  and a Shift press also presses Enter; profile-pinned and global groups appear as
+  expected; a deleted profile's pin shows `(gone)`.
+- [ ] The terminal context menu offers Copy, Paste and Split in all four directions;
+  Escape closes menus and popups; tabs with profile names show the profile as title.

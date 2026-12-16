@@ -47,15 +47,21 @@ style = "percent"         # or "bars": a small bar instead of a percentage
 [profiles]                # optional: a name and the command it starts
 work = "fish -l"
 
-[profiles.box]            # or a table, with the tile and an SSH host
+[profiles.box]            # or a table, with the tile, look and an SSH host
 icon = "server"
 colour = "#2f6f4f"
+theme = "light"           # optional: applies while this profile's tab is focused
+font_family = "DejaVu Sans Mono" # optional; empty or absent inherits
+font_size = 16            # optional, 6 to 48
+font_weight = 500         # optional, 100 to 900
+# font_bold_family and font_bold_weight are optional too
 [profiles.box.ssh]
 host = "box.example.org"
 user = "lester"
 port = 22
 hops = ["gate"]          # a host, or the name of another SSH profile
 key = "~/.ssh/id_ed25519" # optional: passed to ssh with -i
+password = "box"          # optional: name of a system keyring entry, never the password
 ```
 
 Saved commands have a table of their own. A snippet's `profiles` is the list of profiles it
@@ -71,10 +77,13 @@ profiles = ["box"]          # optional, and more than one is allowed
 key = "Ctrl+L"              # optional
 ```
 
-An SSH profile starts the system `ssh` with `-p`, `-J` and `user@host` as needed, so its
-keys, agent and `~/.ssh/config` are the machine's own. A profile table carries either
-`command` or `ssh`, never both; the popup writes them that way and the file is read back
-with the same rule.
+An SSH profile starts the system `ssh` with `-o StrictHostKeyChecking=ask`, `-p`, `-J`
+and `user@host` as needed, so its keys, agent and `~/.ssh/config` are the machine's own
+and a changed host key is refused. A profile table carries either `command` or `ssh`,
+never both; the popup writes them that way and the file is read back with the same rule.
+`password` names a keyring entry, not a secret; the profile popup stores the value in the
+system keyring and writes only the entry name here. A profile's `theme` and font fields
+override the global look while its tab has the keyboard (see `docs/specs/profiles-and-ssh.md`).
 
 `export_dir` is a path from the root, or a path that starts with `~`, and the app makes
 the directory when it is not there. Empty means the program's own directory, the same

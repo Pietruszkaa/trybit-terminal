@@ -66,9 +66,11 @@ fn every_window_action_is_in_the_list() {
             port: 22,
             hops: Vec::new(),
             key: None,
+            password: None,
         }),
         icon: String::new(),
         colour: None,
+        look: Default::default(),
     });
     let entries = palette::entries(&config, &tabs());
     let actions: Vec<Action> = entries.iter().map(|entry| entry.action.clone()).collect();
@@ -284,4 +286,69 @@ fn a_query_that_matches_nothing_runs_nothing() {
         state.is_open(),
         "and the palette stays open to fix the query"
     );
+}
+
+#[test]
+fn two_letters_open_a_profile_with_its_own_host_font_and_theme() {
+    use trybit_terminal::config::{Profile, Ssh};
+    use trybit_terminal::profile::Overrides;
+    let mut config = config();
+    config.profiles.push(Profile {
+        name: "work".to_string(),
+        command: String::new(),
+        ssh: Some(Ssh {
+            host: "work.example".to_string(),
+            user: "me".to_string(),
+            port: 22,
+            hops: Vec::new(),
+            key: None,
+            password: None,
+        }),
+        icon: String::new(),
+        colour: None,
+        look: Overrides {
+            theme: Some("light".to_string()),
+            font_family: Some("DejaVu Sans Mono".to_string()),
+            font_size: Some(16.0),
+            ..Overrides::default()
+        },
+    });
+    config.profiles.push(Profile {
+        name: "home".to_string(),
+        command: String::new(),
+        ssh: Some(Ssh {
+            host: "home.example".to_string(),
+            user: "me".to_string(),
+            port: 22,
+            hops: Vec::new(),
+            key: None,
+            password: None,
+        }),
+        icon: String::new(),
+        colour: None,
+        look: Overrides {
+            theme: Some("dark".to_string()),
+            font_size: Some(12.0),
+            ..Overrides::default()
+        },
+    });
+    let ctx = context();
+    let mut state = palette::State::default();
+    state.open();
+    let tabs = tabs();
+    for _ in 0..2 {
+        let _ = ctx.run(raw(Vec::new()), |ctx| {
+            let _ = state.show(ctx, &Theme::default(), &config, &tabs);
+        });
+    }
+    // Two keys: `w` and `o`. The row for opening `work` comes first.
+    let _ = ctx.run(raw(vec![Event::Text("wo".to_string())]), |ctx| {
+        assert_eq!(state.show(ctx, &Theme::default(), &config, &tabs), None);
+    });
+    let mut chosen = None;
+    let _ = ctx.run(key(Key::Enter), |ctx| {
+        chosen = state.show(ctx, &Theme::default(), &config, &tabs);
+    });
+    assert_eq!(chosen, Some(Action::OpenProfile(0)));
+    assert!(!state.is_open());
 }

@@ -202,17 +202,29 @@ pub fn entries(config: &Config, tabs: &[Tab]) -> Vec<Entry> {
     out
 }
 
-/// True while `query` is empty or its words, in any case, are in the row's label or chord.
-fn matches(entry: &Entry, query: &str) -> bool {
-    if query.trim().is_empty() {
-        return true;
+/// How well `query` matches a row, or `None` when it does not. The label and the chord
+/// are both tried; the better match wins.
+fn matches(entry: &Entry, query: &str) -> Option<i32> {
+    let label = crate::profile::score(&entry.label, query);
+    let chord = entry
+        .chord
+        .as_deref()
+        .and_then(|chord| crate::profile::score(chord, query));
+    match (label, chord) {
+        (Some(a), Some(b)) => Some(a.max(b)),
+        (a, b) => a.or(b),
     }
-    let query = query.to_lowercase();
-    entry.label.to_lowercase().contains(&query)
-        || entry
-            .chord
-            .as_deref()
-            .is_some_and(|chord| chord.to_lowercase().contains(&query))
+}
+
+/// The rows that match `query`, best first. The sort is stable, so rows with the same
+/// score keep the order `entries` gave them: `Open profile` stays above `Edit profile`.
+fn ranked<'a>(all: &'a [Entry], query: &str) -> Vec<&'a Entry> {
+    let mut scored: Vec<(i32, &Entry)> = all
+        .iter()
+        .filter_map(|entry| matches(entry, query).map(|score| (score, entry)))
+        .collect();
+    scored.sort_by_key(|a| std::cmp::Reverse(a.0));
+    scored.into_iter().map(|(_, entry)| entry).collect()
 }
 
 /// Whether the palette is out, what is typed in it, and what it drew last frame.
@@ -283,29 +295,23 @@ impl State {
             return None;
         }
         let all = entries(config, tabs);
-        let shown = all
-            .iter()
-            .filter(|entry| matches(entry, &self.query))
-            .count();
-        if shown == 0 {
+        let shown = ranked(&all, &self.query);
+        let count = shown.len();
+        if count == 0 {
             self.selected = 0;
-        } else if self.selected >= shown {
-            self.selected = shown - 1;
+        } else if self.selected >= count {
+            self.selected = count - 1;
         }
-        if shown > 0 {
+        if count > 0 {
             if down {
-                self.selected = (self.selected + 1) % shown;
+                self.selected = (self.selected + 1) % count;
             }
             if up {
-                self.selected = (self.selected + shown - 1) % shown;
+                self.selected = (self.selected + count - 1) % count;
             }
         }
-        if enter && shown > 0 {
-            let action = all
-                .iter()
-                .filter(|entry| matches(entry, &self.query))
-                .nth(self.selected)
-                .map(|entry| entry.action.clone());
+        if enter && count > 0 {
+            let action = shown.get(self.selected).map(|entry| entry.action.clone());
             self.close();
             return action;
         }
@@ -341,10 +347,9 @@ impl State {
                         self.scroll_acc = 0.0;
                     }
                     ui.add_space(4.0);
-                    let shown: Vec<&Entry> = all
-                        .iter()
-                        .filter(|entry| matches(entry, &self.query))
-                        .collect();
+                    // Read the query again after the field has taken this frame's text, so
+                    // the list shrinks and grows in the same frame the typing changes it.
+                    let shown = ranked(&all, &self.query);
                     if shown.is_empty() {
                         ui.add_space(6.0);
                         ui.label(
