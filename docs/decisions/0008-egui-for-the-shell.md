@@ -38,7 +38,7 @@ be chosen before phase 6 goes further.
 ## Shape
 
 - The title bar is `egui::TopBottomPanel::top` with an exact height, drawn in
-  `src/ui/title_bar.rs`. Its colours come from the theme tokens, converted to
+  `src/ui/title_bar/`. Its colours come from the theme tokens, converted to
   `egui::Color32`; nothing in the UI file holds a colour.
 - The grid is drawn with the render pass's viewport moved down by the bar height, so the
   terminal's own pixel geometry does not change: one `set_viewport` call, no offsets

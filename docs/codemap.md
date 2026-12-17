@@ -24,7 +24,7 @@ knows nothing about sessions or layout.
 | `src/ui/mod.rs` | The window shell: title bar, sidebar, status bar, settings and popups. | `theme`, `egui` | `docs/specs/window-shell.md` |
 | `src/ui/shell.rs` | The one egui context: events in, one frame of widgets, shapes drawn into the grid's render pass. | `egui`, `egui-winit`, `egui-wgpu`, `winit` | `docs/specs/window-shell.md` |
 | `src/ui/layout.rs` | The bar's band in pixels and the rows the terminal keeps below it. | nothing | `docs/specs/window-shell.md` |
-| `src/ui/title_bar.rs` | The logo dots, the tabs, drag reorder, the close cross and the new-tab button, and the action a click takes. | `egui`, `theme` | `docs/specs/window-shell.md` |
+| `src/ui/title_bar/` | The logo dots, the tabs, drag reorder, the close cross, the new-tab button, and the bar and tab menus. | `egui`, `theme` | `docs/specs/window-shell.md` |
 | `src/ui/tab_menu.rs` | A tab's right-click menu and rename popup. | `egui`, `theme` | `docs/specs/window-shell.md` |
 | `src/font.rs` | The face the binary brings with it, and the database both layers ask. | `fontdb` | `docs/specs/window-shell.md` |
 | `src/ui/icons.rs` | The interface icons, as strokes on Lucide's 24 unit grid. | `egui` | `docs/decisions/0009-lucide-icons.md` |

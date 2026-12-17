@@ -58,7 +58,7 @@ and the shader's own area are inset by it, so the cells stay square and whole pi
 
 ## Clicks
 
-`src/ui/title_bar.rs` draws the bar with egui and answers one `Action`. A click on a tab
+`src/ui/title_bar/` draws the bar with egui and answers one `Action`. A click on a tab
 shows it, on the cross closes it, on `+` opens one, and on the blank part does nothing.
 A right press on a tab opens its own menu (`src/ui/tab_menu.rs`): Rename tab opens a text
 field prefilled with the custom name, or empty for the default name; Enter or Save sets
@@ -70,7 +70,7 @@ to close it; a split in a pinned tab can still lose a pane. Escape or Cancel clo
 rename field or menu.
 The pointer reaches egui through `egui_winit::State`, and what egui uses never reaches the
 terminal, which is what a text field in the settings panel will need. Every press lands on
-a rect the previous frame drew: `Bar` keeps those rects, so `tests/title_bar.rs` aims a
+a rect the previous frame drew: `Bar` keeps those rects, so `tests/title_bar/` aims a
 click at the same place the picture put it, feeds raw input to an egui context, and reads
 the action. Hover comes from the same response that decides the colour, so a lit tab and a
 clickable tab cannot disagree.

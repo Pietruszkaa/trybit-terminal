@@ -1,6 +1,6 @@
 //! The composed grid: the panes, the dividers and the cursor. These tests need no
 //! window; one of them also writes a picture to look at. The title bar is not here: it is
-//! drawn with egui above the grid, and `tests/title_bar.rs` covers it.
+//! drawn with egui above the grid, and `tests/title_bar/` covers it.
 
 use trybit_terminal::app::compose::{compose, pane_area, PaneView};
 use trybit_terminal::emulator::{Cell, Emulator, Geometry, Policy};
