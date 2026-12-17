@@ -364,6 +364,21 @@ fn a_numeric_row_commits_from_arrows_slider_and_typed_text() {
     let _ = ctx.run(type_text, |ctx| {
         let _ = state.show(ctx, &Theme::default(), &config, &[]);
     });
+    // A pause frame with no input must not drop the draft while the field has focus.
+    let pause = RawInput {
+        screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(960.0, 640.0))),
+        ..Default::default()
+    };
+    let mut after_pause = None;
+    let _ = ctx.run(pause, |ctx| {
+        after_pause = state.show(ctx, &Theme::default(), &config, &[]);
+    });
+    assert_eq!(after_pause, None, "a pause frame commits nothing");
+    let (_, words) = draw_panel(&ctx, &mut state, &config, Vec::new());
+    assert!(
+        words.iter().any(|(text, _)| text == "20"),
+        "the field keeps the draft after a pause: {words:?}"
+    );
     let enter = RawInput {
         screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(960.0, 640.0))),
         events: vec![Event::Key {

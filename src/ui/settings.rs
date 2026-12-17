@@ -607,20 +607,22 @@ fn number_row(
         let mut text = numbers.remove(id).unwrap_or_else(|| current.clone());
         let response = ui.add_sized(Vec2::new(56.0, ROW), egui::TextEdit::singleline(&mut text));
         if pending.is_some() {
+            numbers.remove(id);
             *change = Some(make(display));
         } else {
-            if response.changed() {
-                numbers.insert(id, text.clone());
-            }
             let enter =
                 response.has_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
             if response.lost_focus() || enter {
+                numbers.remove(id);
                 let typed = text.trim().parse::<f64>().ok();
                 if let Some(typed) = typed {
                     if (low..=high).contains(&typed) && (typed - value).abs() > f64::EPSILON {
                         *change = Some(make(snapped(typed)));
                     }
                 }
+            } else if response.changed() || response.has_focus() {
+                // Keep the draft while the field has focus, even on an idle frame.
+                numbers.insert(id, text.clone());
             }
         }
     });
