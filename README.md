@@ -21,8 +21,6 @@ profile rail, a command palette and a settings panel in one native Rust window.
 
 <img width="2560" height="1396" alt="Zrzut ekranu_20261218_000257" src="https://github.com/user-attachments/assets/1485ff3c-422a-4428-bb07-aeecabedd029" />
 
-<img src="https://raw.githubusercontent.com/Mayur-Pagote/README_Design_Kit/main/public/Assets/Blue%20Line.gif" width="100%" height="2px" />
-
 ## Requirements
 
 - Linux with Wayland or X11.
