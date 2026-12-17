@@ -15,6 +15,7 @@ use crate::stats::Stats;
 use crate::theme::Theme;
 
 use super::context_menu;
+use super::onboarding;
 use super::palette;
 use super::profile_form;
 use super::profile_menu;
@@ -25,6 +26,7 @@ use super::snippet_form;
 use super::snippet_list;
 use super::snippet_palette;
 use super::status_bar;
+use super::style;
 use super::switcher;
 use super::title_bar::{self, Bar, Tab};
 use super::Chosen;
@@ -72,6 +74,8 @@ pub struct Shell {
     settings: settings::State,
     /// The startup notice for a session file that could not be restored.
     session_notice: session_notice::State,
+    /// The first-run walkthrough.
+    onboarding: onboarding::State,
     /// A short message in a small popup at the bottom center, and when it goes away.
     toast: Option<Toast>,
     /// The faces the two layers draw with: the bar's, then the grid's. They are printed
@@ -121,6 +125,7 @@ struct FrameConfig {
     link_key: String,
     status: Status,
     status_style: StatusStyle,
+    language: String,
     profiles: Vec<Profile>,
     snippets: Vec<Snippet>,
 }
@@ -163,8 +168,12 @@ impl Shell {
             switcher: switcher::State::default(),
             settings: settings::State::default(),
             session_notice: session_notice::State::default(),
+            onboarding: onboarding::State::default(),
             toast: None,
-            families: crate::font::families_in(db),
+            // The list of installed families is only needed by the settings panel's font
+            // chooser. It is loaded after the first frame, so startup does not wait for
+            // the font database to be walked.
+            families: Vec::new(),
             faces,
             timing: std::env::var_os("TRYBIT_SHELL_TIMING").is_some(),
             frame: None,
@@ -259,6 +268,7 @@ impl Shell {
                 link_key: config.link_key.clone(),
                 status: config.status,
                 status_style: config.status_style,
+                language: config.language.clone(),
                 profiles: config.profiles.clone(),
                 snippets: config.snippets.clone(),
             },
@@ -298,6 +308,9 @@ impl Shell {
         let input = self.state.take_egui_input(window);
         let mut chosen = None;
         let output = self.context.run(input, |ctx| {
+            // The theme's tokens become egui's visuals first, so every standard widget
+            // (buttons, fields, sliders, scroll bars) draws in the same look.
+            style::apply(ctx, theme);
             // The tab bar is always drawn; the logo inside it can be switched off.
             if let Some(action) = title_bar::show(ctx, theme, tabs, &mut self.bar, config.logo) {
                 chosen = Some(Chosen::Bar(action));
@@ -388,6 +401,10 @@ impl Shell {
             // including the palette and the switcher.
             if let Some(choice) = self.session_notice.show(ctx, theme) {
                 chosen = Some(Chosen::Session(choice));
+            }
+            // The first-run walkthrough sits over every other surface while it is out.
+            if self.onboarding.show(ctx, theme) {
+                chosen = Some(Chosen::OnboardingDone);
             }
             // The export notice sits above every surface for a few seconds.
             if let Some(text) = &toast {
@@ -538,6 +555,25 @@ impl Shell {
         self.context.request_repaint();
     }
 
+    /// Opens the first-run walkthrough.
+    pub fn open_onboarding(&mut self) {
+        self.onboarding.open();
+        self.invalidate();
+        self.context.request_repaint();
+    }
+
+    /// True while the first-run walkthrough is out.
+    pub fn onboarding_open(&self) -> bool {
+        self.onboarding.is_open()
+    }
+
+    /// Fills the settings panel's font list. Called after the first frame, so startup
+    /// draws the window before the font database is walked.
+    pub fn load_families(&mut self, db: &fontdb::Database) {
+        self.families = crate::font::families_in(db);
+        self.invalidate();
+    }
+
     /// Opens the startup notice for a session file that could not be restored.
     pub fn open_session_notice(&mut self, detail: impl Into<String>) {
         self.session_notice.open(detail);
@@ -623,6 +659,7 @@ impl Shell {
             || self.palette.is_open()
             || self.snippet_palette.is_open()
             || self.session_notice.is_open()
+            || self.onboarding.is_open()
             || self.bar.renaming()
             || self.context.wants_keyboard_input()
     }
@@ -639,6 +676,7 @@ impl Shell {
         self.snippet_palette.close();
         self.switcher.close();
         self.settings.close();
+        self.onboarding.close();
         self.bar.close_menu();
         self.context.request_repaint();
     }

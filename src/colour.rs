@@ -66,6 +66,56 @@ impl Colour {
         }
     }
 
+    /// A colour from hue (0 to 360 degrees), saturation and value (0 to 1 each). The
+    /// colour picker and its tests use the same conversion, so the wheel and the tile
+    /// cannot disagree.
+    pub fn from_hsv(hue: f32, saturation: f32, value: f32) -> Self {
+        let h = ((hue % 360.0) + 360.0) % 360.0 / 60.0;
+        let s = saturation.clamp(0.0, 1.0);
+        let v = value.clamp(0.0, 1.0);
+        let chroma = v * s;
+        let x = chroma * (1.0 - (h % 2.0 - 1.0).abs());
+        let (r, g, b) = match h as u32 {
+            0 => (chroma, x, 0.0),
+            1 => (x, chroma, 0.0),
+            2 => (0.0, chroma, x),
+            3 => (0.0, x, chroma),
+            4 => (x, 0.0, chroma),
+            _ => (chroma, 0.0, x),
+        };
+        let m = v - chroma;
+        let byte = |c: f32| ((c + m) * 255.0).round().clamp(0.0, 255.0) as u8;
+        Self {
+            r: byte(r),
+            g: byte(g),
+            b: byte(b),
+        }
+    }
+
+    /// The hue (0 to 360), saturation and value (0 to 1) of this colour.
+    pub fn to_hsv(self) -> (f32, f32, f32) {
+        let r = f32::from(self.r) / 255.0;
+        let g = f32::from(self.g) / 255.0;
+        let b = f32::from(self.b) / 255.0;
+        let max = r.max(g).max(b);
+        let min = r.min(g).min(b);
+        let span = max - min;
+        let hue = if span == 0.0 {
+            0.0
+        } else if max == r {
+            60.0 * (((g - b) / span) % 6.0)
+        } else if max == g {
+            60.0 * ((b - r) / span + 2.0)
+        } else {
+            60.0 * ((r - g) / span + 4.0)
+        };
+        (
+            (hue + 360.0) % 360.0,
+            if max == 0.0 { 0.0 } else { span / max },
+            max,
+        )
+    }
+
     /// `self` covered by `other` at `alpha`, per channel. Used for the selection
     /// and the cursor, which the theme gives as transparent overlays.
     pub fn blend(self, other: Self, alpha: f32) -> Self {
@@ -125,5 +175,31 @@ mod tests {
         );
         assert_eq!(b.blend(a, 0.0), b);
         assert_eq!(b.blend(a, 1.0), a);
+    }
+
+    #[test]
+    fn hsv_reaches_the_pure_colours_and_round_trips() {
+        assert_eq!(
+            Colour::from_hsv(0.0, 1.0, 1.0),
+            Colour { r: 255, g: 0, b: 0 }
+        );
+        assert_eq!(
+            Colour::from_hsv(120.0, 1.0, 1.0),
+            Colour { r: 0, g: 255, b: 0 }
+        );
+        assert_eq!(
+            Colour::from_hsv(240.0, 1.0, 1.0),
+            Colour { r: 0, g: 0, b: 255 }
+        );
+        let colour = Colour {
+            r: 47,
+            g: 111,
+            b: 79,
+        };
+        let (h, s, v) = colour.to_hsv();
+        let back = Colour::from_hsv(h, s, v);
+        assert!(back.r.abs_diff(colour.r) <= 1);
+        assert!(back.g.abs_diff(colour.g) <= 1);
+        assert!(back.b.abs_diff(colour.b) <= 1);
     }
 }

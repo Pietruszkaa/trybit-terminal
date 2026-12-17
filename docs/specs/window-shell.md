@@ -87,7 +87,7 @@ even when egui consumed them, so Escape closes the profile and snippet popups to
 keys stop at `Shell::typing()` and never reach the terminal.
 
 The window's chords are the file's: `[keys]` names one chord per action (the new tab, the
-close, the two splits, the four focus moves, copy, paste, the sidebar's three modes, this
+close, the two splits, the four focus moves, copy, paste, the sidebar toggle, this
 panel and the command palette), each `Ctrl+Shift+letter` by default except the focus
 moves, which use `Ctrl+Shift+Alt` and an arrow so no desktop, window manager or editor
 takes them first. The panel's Keys group catches a new one for any of them. A chord no
@@ -126,17 +126,16 @@ shows no list. The list is drawn with the shell's own family and the theme's tok
 
 ## The sidebar
 
-One column at the right edge, under the title bar and above the status bar
-(`src/ui/sidebar.rs`). It is a rail of tiles first, not a wide panel: the rail is 56
-points across, and one tile per profile sits in it, 38 points square. The panel's own
-width, `ui.sidebar_width`, is only taken from the grid when the sidebar is unfolded. It
-opens at 176 points, and a drag at its inside edge makes it wider or narrower, from 112
-to 360 points; the width the drag leaves is written to the file, so the next start opens
-at the same size.
+One slim rail at the right edge, under the title bar and above the status bar
+(`src/ui/sidebar.rs`). The rail is 56 points across, and one tile per profile sits in
+it, 38 points square. There is one mode: names slide out of the rail on hover. The old
+folded, dynamic and unfolded modes, the `ui.sidebar_width` key and the unfold drag grip
+are gone; `ui.sidebar = false` hides the rail and `Ctrl+Shift+B` toggles the same switch.
 
 - A profile is a tile with an icon and a background colour. The config names both beside
 the command; the icon is a Lucide name (`terminal`, `server`, `globe`, `folder`, `cloud`,
-`database`, `lock`, `git-branch`, `home`, `package`), and a name the set does not know
+`database`, `lock`, `key`, `git-branch`, `home`, `package`, `settings`, `scissors`, `cpu`,
+`memory`, `disk`, `monitor`, `laptop`, `wifi`, `shield`, `rocket`, `mail`), and a name the set does not know
 draws the fallback, the host. An absent colour takes `ui.surface_2`, and the first tile,
 "Local", takes `ui.accent`. The icon's ink is dark on a light tile and light on a dark
 one, so any colour a profile names stays readable.
@@ -146,25 +145,18 @@ one, so any colour a profile names stays readable.
   flicking on and off as it crosses the tiles. A hovered profile tile grows from 38 to 44
   points and pushes its profile neighbours away by up to 5 points, so the hovered tile is
   clear without an accent rim.
-- The three modes are `ui.sidebar` in the config, and `Ctrl+Shift+B` walks them:
-  - **folded** (the default): the rail alone takes room. A name slides out of the rail on
-    hover, and the names above and below it with it, smaller the further they sit from
-    the pointer. The size and the opacity follow a Gaussian falloff over 160 points,
-    eased each frame with `1 - exp(-dt * 14)`, so several names stay readable and the
-    column grows and shrinks around the pointer. A name grows from 78 to 100 percent of
-    its size as it fades in, so it slides out rather than appearing. Only profile names
-    slide out; the tiles for `+`, snippets and settings keep their icons without a popup
-    name.
-  - **dynamic**: the rail alone at rest. On hover the whole panel slides out over the
-    grid, every name at full size. The panel is drawn under the tiles, so the rail stays
-    in view while it opens.
-  - **unfolded**: the panel is always out, every name at full size, and the grid gives it
-    the panel's width. A drag at its inside edge changes that width.
-- The floating names and the dynamic panel draw over the grid on a layer of their own,
-  above the rail and the grid and below every popup. Only the rail is part of the frame,
-  so `layout::grid_for` takes the footprint as its `right` argument and `App::fit_grid`
-  keeps the panes in step when the mode changes. A folded or dynamic sidebar takes 56
-  points from the grid; an unfolded one takes the width the drag left it.
+- A name slides out of the rail on hover, and the names above and below it with it,
+  smaller the further they sit from the pointer. The size and the opacity follow a
+  Gaussian falloff over 160 points, eased each frame with `1 - exp(-dt * 14)`, so several
+  names stay readable and the column grows and shrinks around the pointer. A name grows
+  from 78 to 100 percent of its size as it fades in, so it slides out rather than
+  appearing. Only profile names slide out; the tiles for `+`, snippets and settings keep
+  their icons without a popup name.
+- The floating names draw over the grid on a layer of their own, above the rail and the
+  grid and below every popup. Only the rail is part of the frame, so `layout::grid_for`
+  takes the footprint as its `right` argument and `App::fit_grid` keeps the panes in step
+  when the rail is shown or hidden. A shown rail takes 56 points from the grid; a hidden
+  one takes none.
 - The column's fill is `ui.surface`, with one line in `ui.border` on its inside edge, so
   the column and the grid read as two parts of one window. A name is a pill in
   `ui.surface_2` with a `ui.border` edge and its word in `ui.text`.
@@ -191,8 +183,10 @@ A profile is an entry in `[profiles]`, and the rail is its list, so the rail can
   grid and shown on the tile; every name in the list is the file's `icon` value. The
   chosen icon is drawn above the list, at the top of the popup, and the list folds under
   it, so the picture stays in view while the list scrolls.
-- The colour is three sliders, red, green and blue, 0 to 255, with the colour they make
-  beside them. There is no hex field: the file keeps `#rrggbb`, and the sliders write it.
+- The colour is a circular picker: a hue and saturation wheel with a marker on the
+  current colour, and a brightness slider under it. A press or drag in the wheel sets
+  hue by the angle and saturation by the distance from the middle. There is no hex
+  field: the file keeps `#rrggbb`, and the picker writes it.
 - Theme, font family and font size are dropdown lists at the bottom of the popup, not text
   fields. Each starts with `Use global`, which leaves the profile without an override and
   inherits the global setting.
@@ -222,10 +216,9 @@ shown at a time on the right:
   (or the font's own bold cut), the font size, the weight of normal text and the weight of
   bold text;
 - **Terminal**: the scrollback, the cursor shape, cursor blinking, the modifier needed to open links, and the directory "Export to file" writes to (chosen with `Choose…` in the system directory dialog, or cleared back to beside the program);
-- **User interface**: the sidebar's three modes, the width the unfolded panel opens at,
-  the empty border around the grid, the logo switch, a disabled Language row showing
-  English, the status bar switch, whether a profile tab closes at the end, and the
-  Restore tabs and sessions switch;
+- **User interface**: the sidebar switch, the empty border around the grid, the logo
+  switch, the Language selector (English today), the status bar switch, whether a profile
+  tab closes at the end, and the Restore tabs and sessions switch;
 - **Status bar**: the style (percents or bars), the five switches of the band and the
   mounts it measures;
 - **Keys**: one row per action, with the chord that runs it;
@@ -240,13 +233,33 @@ error.
 The tab bar is always shown. Its logo has the `ui.logo` switch in the User interface
 group, and turning it off moves the tabs left into the logo's place.
 
-Most controls are a choice, a switch or the name of an installed font. The disk mounts
-are typed as one line; a typed value is a draft while the field has the keys, and it is
-put into the config when the field loses them, so the file is not rewritten on every
-letter. A mount that is not a path from the root is not taken, and the field goes back to
-the config's own value. A change is put into the
-config, applied at once (a theme recolours the grid, a font rebuilds the atlas, a mode or
-the margin moves the grid), and written to the file.
+Most controls are a choice, a switch or the name of an installed font. A numeric setting
+(font size, weights, scrollback, margin) has a slider with a back and forward arrow
+button and a field that takes a typed value; every one commits the same clamped number.
+The disk mounts are typed as one line; a typed value is a draft while the field has the
+keys, and it is put into the config when the field loses them, so the file is not
+rewritten on every letter. A mount that is not a path from the root is not taken, and
+the field goes back to the config's own value. A change is put into the config, applied
+at once (a theme recolours the grid, a font rebuilds the atlas, a sidebar switch or the
+margin moves the grid), and written to the file.
+
+The shell pushes one set of egui visuals from the theme tokens each frame
+(`src/ui/style.rs`), so buttons, fields, sliders, check boxes and scroll bars across the
+settings panel, popups and palettes share rounded corners and the theme's surface,
+border, accent and text colours. The palette, snippet palette and snippet list draw
+their rows through the same helper.
+
+## First-run walkthrough and startup
+
+When `ui.onboarding` is true, a small walkthrough appears over the window on start
+(`src/ui/onboarding.rs`): one page each for profiles, snippets, themes and key chords,
+with Back, Skip and Next or Finish. Skip, Finish or Escape closes it and writes
+`ui.onboarding = false`, so it appears once; a file with the key false never opens it.
+
+Startup draws the window with the tab bar, rail, status band and terminal grid first.
+The list of installed font families for the settings panel's font chooser is collected
+after the first frame (`Shell::load_families`), not while the shell is built, so the
+first frame does not wait for the font database walk.
 
 The panel is 740 points wide, with a 180 point column of groups: wide enough that the
 longest theme label and the longest family name stay inside its edge. Its background and

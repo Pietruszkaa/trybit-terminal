@@ -129,9 +129,9 @@ fn session_restore_has_a_switch_on_by_default() {
 
 #[test]
 fn the_keys_table_names_a_chord_per_action() {
-    let config = parse("[keys]\nsidebar_mode = \"ctrl+shift+m\"\n").expect("the table parses");
+    let config = parse("[keys]\nsidebar = \"ctrl+shift+m\"\n").expect("the table parses");
     assert_eq!(
-        config.keys.chord(Action::SidebarMode),
+        config.keys.chord(Action::Sidebar),
         "Ctrl+Shift+M",
         "one spelling for every chord"
     );
@@ -141,7 +141,7 @@ fn the_keys_table_names_a_chord_per_action() {
         "an action the table does not name keeps its chord"
     );
     assert!(
-        config.to_toml().contains("sidebar_mode = \"Ctrl+Shift+M\""),
+        config.to_toml().contains("sidebar = \"Ctrl+Shift+M\""),
         "the chord is written back"
     );
 }
@@ -150,7 +150,7 @@ fn the_keys_table_names_a_chord_per_action() {
 fn a_chord_belongs_to_one_action() {
     let taken = parse("[keys]\nnew_tab = \"Ctrl+Shift+B\"\n").expect_err("a taken chord");
     assert!(
-        taken.contains("keys.new_tab") && taken.contains("sidebar_mode"),
+        taken.contains("keys.new_tab") && taken.contains("keys.sidebar"),
         "{taken}"
     );
     let broken = parse("[keys]\ncopy = \"Hyper+C\"\n").expect_err("not a chord");
@@ -206,20 +206,39 @@ fn the_logo_can_be_switched_off() {
 }
 
 #[test]
-fn the_sidebar_width_is_the_one_the_file_names() {
-    let config = parse("[ui]\nsidebar_width = 240\n").expect("a width");
-    assert_eq!(config.sidebar_width, 240.0);
-    assert_eq!(
-        parse("").expect("the defaults").sidebar_width,
-        176.0,
-        "the panel opens at its own width until a drag changes it"
-    );
+fn the_old_sidebar_mode_and_width_keys_are_migrated() {
+    let old = parse("[ui]\nsidebar = \"unfolded\"\nsidebar_width = 240\n")
+        .expect("an old file still loads");
+    assert!(old.sidebar, "an old mode word becomes the shown rail");
+    let written = old.to_toml();
+    assert!(written.contains("sidebar = true\n"), "{written}");
+    assert!(!written.contains("sidebar_width"), "{written}");
+    let hidden = parse("[ui]\nsidebar = false\n").expect("the switch parses");
+    assert!(!hidden.sidebar);
+    assert!(hidden.to_toml().contains("sidebar = false"));
+    assert!(Config::default().sidebar, "the rail shows by default");
+}
+
+#[test]
+fn the_language_and_onboarding_keys_round_trip() {
+    let defaults = parse(DEFAULT_TOML).expect("the default file");
+    assert_eq!(defaults.language, "en");
+    assert!(defaults.onboarding, "the walkthrough is on for a new file");
+    let off = parse("language = \"en\"\n[ui]\nonboarding = false\n").expect("keys parse");
+    assert!(!off.onboarding);
+    assert!(off.to_toml().contains("onboarding = false"));
+    let err = parse("language = \"xx\"\n").expect_err("an unknown language");
+    assert!(err.contains("language"), "{err}");
+}
+
+#[test]
+fn the_old_sidebar_mode_chord_is_still_read() {
+    let config = parse("[keys]\nsidebar_mode = \"ctrl+shift+m\"\n").expect("the old chord name");
+    assert_eq!(config.keys.chord(Action::Sidebar), "Ctrl+Shift+M");
     assert!(
-        config.to_toml().contains("sidebar_width = 240"),
-        "the width is written back"
+        config.to_toml().contains("sidebar = \"Ctrl+Shift+M\""),
+        "the new name is written"
     );
-    let wide = parse("[ui]\nsidebar_width = 900\n").expect_err("too wide");
-    assert!(wide.contains("sidebar_width"), "{wide}");
 }
 
 #[test]
@@ -449,22 +468,6 @@ fn a_profile_can_name_its_icon_and_its_colour() {
 }
 
 #[test]
-fn the_sidebar_mode_is_the_one_the_file_names() {
-    use trybit_terminal::config::SidebarMode;
-    assert_eq!(Config::default().sidebar, SidebarMode::Folded);
-    for (name, mode) in [
-        ("folded", SidebarMode::Folded),
-        ("dynamic", SidebarMode::Dynamic),
-        ("unfolded", SidebarMode::Unfolded),
-    ] {
-        let config = parse(&format!("[ui]\nsidebar = \"{name}\"\n")).expect(name);
-        assert_eq!(config.sidebar, mode);
-    }
-    let err = parse("[ui]\nsidebar = \"floating\"\n").expect_err("three modes are known");
-    assert!(err.contains("ui.sidebar"), "{err}");
-}
-
-#[test]
 fn an_ssh_profile_round_trips_and_starts_the_system_ssh() {
     let text = "[profiles.box]\nicon = \"server\"\n\n[profiles.box.ssh]\nhost = \"box.example.org\"\nuser = \"lester\"\nport = 2222\nhops = [\"gate\"]\n";
     let config = parse(text).expect("an SSH profile");
@@ -574,14 +577,18 @@ fn a_config_written_by_the_panel_reads_back_as_itself() {
         }),
         look: Default::default(),
     });
-    config.sidebar = trybit_terminal::config::SidebarMode::Dynamic;
+    config.sidebar = false;
+    config.onboarding = false;
+    config.language = "en".to_string();
     config.margin = 6;
     let back = parse(&config.to_toml()).expect("the file the panel wrote must parse");
     assert_eq!(
         back.profiles, config.profiles,
         "a profile with a space in its name keeps its tile"
     );
-    assert_eq!(back.sidebar, trybit_terminal::config::SidebarMode::Dynamic);
+    assert_eq!(back.sidebar, false);
+    assert_eq!(back.onboarding, false);
+    assert_eq!(back.language, config.language);
     assert_eq!(back.margin, 6);
     assert_eq!(back.theme_name, config.theme_name);
 }

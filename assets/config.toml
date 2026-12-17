@@ -7,6 +7,9 @@
 # dark-red, dark-green, dark-blue, light, light-red, light-green, light-blue.
 theme = "dark"
 
+# The interface language. English is the only one until translations arrive.
+language = "en"
+
 # The font the grid is drawn with, and its size in pixels. A name the system does not
 # have falls back to the bundled face, then to its monospace face.
 font_family = "LiterationMono Nerd Font Mono"
@@ -85,13 +88,10 @@ restore_session = true
 link_key = ""
 # Profile names opened most recently, newest first, for the command palette.
 recent_profiles = []
-# The right sidebar: "folded" is the slim rail, where the names slide out on hover;
-# "dynamic" slides the whole panel out on hover; "unfolded" keeps it out, and the grid
-# gives it its width. Ctrl+Shift+B walks the three.
-sidebar = "folded"
-# The width the unfolded panel opens at. A drag at its inside edge writes the width it
-# leaves here, so the panel opens at the same size next time. 112 to 360.
-sidebar_width = 176
+# The slim right sidebar rail. Names slide out on hover. false hides the rail.
+sidebar = true
+# Whether the first-run walkthrough still shows. Dismissing it writes false here.
+onboarding = true
 
 # The chords the window answers. An action the table does not name keeps its chord, and
 # two actions cannot hold one chord. A key and the modifiers held with it, as
@@ -108,7 +108,7 @@ focus_up = "Ctrl+Shift+Alt+Up"
 focus_down = "Ctrl+Shift+Alt+Down"
 copy = "Ctrl+Shift+C"
 paste = "Ctrl+Shift+V"
-sidebar_mode = "Ctrl+Shift+B"
+sidebar = "Ctrl+Shift+B"
 settings = "Ctrl+Shift+S"
 palette = "Ctrl+Shift+P"
 snippet_group = "Ctrl+Shift+Space"

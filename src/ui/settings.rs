@@ -14,8 +14,8 @@
 use egui::{Align, Color32, Layout, Pos2, Rect, RichText, Stroke, Vec2};
 
 use crate::config::{
-    Config, CursorStyle, SidebarMode, Status, StatusStyle, FONT_SIZE, FONT_WEIGHT, LINK_KEYS,
-    MARGIN, SCROLLBACK, SIDEBAR_WIDTH,
+    Config, CursorStyle, Status, StatusStyle, FONT_SIZE, FONT_WEIGHT, LANGUAGES, LINK_KEYS, MARGIN,
+    SCROLLBACK,
 };
 use crate::keys::Action;
 use crate::theme::Theme;
@@ -65,9 +65,10 @@ pub enum Change {
     LinkKey(String),
     /// The mounts the status bar measures, as the file names them.
     DiskMounts(Vec<String>),
-    Sidebar(SidebarMode),
-    /// The width the unfolded sidebar opens at.
-    SidebarWidth(f32),
+    /// Whether the slim sidebar rail is shown.
+    Sidebar(bool),
+    /// The interface language code.
+    Language(String),
     /// The empty border the grid keeps from every edge of the window.
     Margin(u32),
     StatusBar(bool),
@@ -135,6 +136,8 @@ pub struct State {
     refused: Option<String>,
     /// The disk mounts as they are being typed, before they are committed.
     disk_mounts: Option<String>,
+    /// A numeric setting's draft while its field has the keys.
+    numbers: std::collections::HashMap<&'static str, String>,
 }
 
 impl Default for State {
@@ -146,6 +149,7 @@ impl Default for State {
             listening: None,
             refused: None,
             disk_mounts: None,
+            numbers: std::collections::HashMap::new(),
         }
     }
 }
@@ -159,6 +163,7 @@ impl State {
         self.open = true;
         // A panel that opens shows the config as it is, not a draft left behind.
         self.disk_mounts = None;
+        self.numbers.clear();
     }
 
     pub fn toggle(&mut self) {
@@ -351,13 +356,22 @@ impl State {
                                                     families,
                                                     &names,
                                                     &mut change,
+                                                    &mut self.numbers,
                                                 ),
-                                                Page::Terminal => {
-                                                    terminal(ui, theme, config, &mut change)
-                                                }
-                                                Page::Interface => {
-                                                    interface(ui, theme, config, &mut change)
-                                                }
+                                                Page::Terminal => terminal(
+                                                    ui,
+                                                    theme,
+                                                    config,
+                                                    &mut change,
+                                                    &mut self.numbers,
+                                                ),
+                                                Page::Interface => interface(
+                                                    ui,
+                                                    theme,
+                                                    config,
+                                                    &mut change,
+                                                    &mut self.numbers,
+                                                ),
                                                 Page::Status => status(
                                                     ui,
                                                     theme,
@@ -524,6 +538,78 @@ fn stepped(ui: &mut egui::Ui, theme: &Theme, value: &str) -> (bool, bool) {
     (back, forward)
 }
 
+/// One numeric setting: a step-back button, a slider, a step-forward button and a field
+/// that takes a typed value. Every one of them commits the same number, clamped to the
+/// setting's range. The text stays a draft until it loses the keys, so a half-typed value
+/// never reaches the config.
+#[allow(clippy::too_many_arguments)]
+fn number_row(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    label_text: &str,
+    numbers: &mut std::collections::HashMap<&'static str, String>,
+    id: &'static str,
+    value: f64,
+    range: std::ops::RangeInclusive<f64>,
+    step: f64,
+    change: &mut Option<Change>,
+    make: impl Fn(f64) -> Change + Copy,
+) {
+    let low = *range.start();
+    let high = *range.end();
+    row(ui, theme, label_text, |ui| {
+        let mut shown = value;
+        let snapped = |next: f64| ((next / step).round() * step).clamp(low, high);
+        if ui
+            .add_sized(
+                Vec2::new(26.0, ROW),
+                egui::Button::new(
+                    RichText::new(strings::SETTINGS_BACK).color(colour(theme.ui.text)),
+                ),
+            )
+            .clicked()
+        {
+            numbers.remove(id);
+            *change = Some(make(snapped(value - step)));
+        }
+        let slider = ui.add_sized(
+            Vec2::new(128.0, ROW),
+            egui::Slider::new(&mut shown, low..=high)
+                .show_value(false)
+                .step_by(step),
+        );
+        if slider.changed() {
+            numbers.remove(id);
+            *change = Some(make(snapped(shown)));
+        }
+        if ui
+            .add_sized(
+                Vec2::new(26.0, ROW),
+                egui::Button::new(
+                    RichText::new(strings::SETTINGS_FORWARD).color(colour(theme.ui.text)),
+                ),
+            )
+            .clicked()
+        {
+            numbers.remove(id);
+            *change = Some(make(snapped(value + step)));
+        }
+        let current = format!("{value:.0}");
+        let draft = numbers.entry(id).or_insert_with(|| current.clone());
+        let response = ui.add_sized(Vec2::new(56.0, ROW), egui::TextEdit::singleline(draft));
+        let enter = response.has_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
+        if response.lost_focus() || enter {
+            let typed = draft.trim().parse::<f64>().ok();
+            numbers.remove(id);
+            if let Some(typed) = typed {
+                if (low..=high).contains(&typed) && (typed - value).abs() > f64::EPSILON {
+                    *change = Some(make(snapped(typed)));
+                }
+            }
+        }
+    });
+}
+
 /// One switch. Answers its new state when it was pressed.
 fn toggle(ui: &mut egui::Ui, on: bool) -> Option<bool> {
     let mut value = on;
@@ -542,6 +628,7 @@ fn look(
     families: &[String],
     names: &[&str],
     change: &mut Option<Change>,
+    numbers: &mut std::collections::HashMap<&'static str, String>,
 ) {
     heading(ui, theme, strings::SETTINGS_APPEARANCE);
     row(ui, theme, strings::SETTINGS_THEME, |ui| {
@@ -613,44 +700,65 @@ fn look(
                 }
             });
     });
-    row(ui, theme, strings::SETTINGS_FONT_SIZE, |ui| {
-        let (back, forward) = stepped(ui, theme, &format!("{:.0}", config.font_size));
-        if back || forward {
-            let step = if forward { 1.0 } else { -1.0 };
-            let size = (config.font_size + step).clamp(*FONT_SIZE.start(), *FONT_SIZE.end());
-            *change = Some(Change::FontSize(size));
-        }
-    });
-    row(ui, theme, strings::SETTINGS_FONT_WEIGHT, |ui| {
-        let (back, forward) = stepped(ui, theme, &config.font_weight.to_string());
-        if back || forward {
-            *change = Some(Change::FontWeight(weight(config.font_weight, forward)));
-        }
-    });
-    row(ui, theme, strings::SETTINGS_BOLD_WEIGHT, |ui| {
-        let (back, forward) = stepped(ui, theme, &config.font_bold_weight.to_string());
-        if back || forward {
-            *change = Some(Change::BoldWeight(weight(config.font_bold_weight, forward)));
-        }
-    });
+    number_row(
+        ui,
+        theme,
+        strings::SETTINGS_FONT_SIZE,
+        numbers,
+        "font-size",
+        f64::from(config.font_size),
+        f64::from(*FONT_SIZE.start())..=f64::from(*FONT_SIZE.end()),
+        1.0,
+        change,
+        |value| Change::FontSize(value as f32),
+    );
+    number_row(
+        ui,
+        theme,
+        strings::SETTINGS_FONT_WEIGHT,
+        numbers,
+        "font-weight",
+        f64::from(config.font_weight),
+        f64::from(*FONT_WEIGHT.start())..=f64::from(*FONT_WEIGHT.end()),
+        100.0,
+        change,
+        |value| Change::FontWeight(value as u16),
+    );
+    number_row(
+        ui,
+        theme,
+        strings::SETTINGS_BOLD_WEIGHT,
+        numbers,
+        "bold-weight",
+        f64::from(config.font_bold_weight),
+        f64::from(*FONT_WEIGHT.start())..=f64::from(*FONT_WEIGHT.end()),
+        100.0,
+        change,
+        |value| Change::BoldWeight(value as u16),
+    );
 }
 
 /// The terminal: how much it keeps above the screen, and where an export goes.
-fn terminal(ui: &mut egui::Ui, theme: &Theme, config: &Config, change: &mut Option<Change>) {
+fn terminal(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    config: &Config,
+    change: &mut Option<Change>,
+    numbers: &mut std::collections::HashMap<&'static str, String>,
+) {
     heading(ui, theme, strings::SETTINGS_TERMINAL);
-    row(ui, theme, strings::SETTINGS_SCROLLBACK, |ui| {
-        let (back, forward) = stepped(ui, theme, &config.scrollback.to_string());
-        if back || forward {
-            let up: usize = if forward { 500 } else { 0 };
-            let down: usize = if back { 500 } else { 0 };
-            let lines = config
-                .scrollback
-                .saturating_add(up)
-                .saturating_sub(down)
-                .min(*SCROLLBACK.end());
-            *change = Some(Change::Scrollback(lines));
-        }
-    });
+    number_row(
+        ui,
+        theme,
+        strings::SETTINGS_SCROLLBACK,
+        numbers,
+        "scrollback",
+        config.scrollback as f64,
+        0.0..=*SCROLLBACK.end() as f64,
+        500.0,
+        change,
+        |value| Change::Scrollback(value.round() as usize),
+    );
     row(ui, theme, strings::SETTINGS_CURSOR_SHAPE, |ui| {
         let (back, forward) = stepped(ui, theme, config.cursor_style.name());
         if back {
@@ -711,47 +819,53 @@ fn terminal(ui: &mut egui::Ui, theme: &Theme, config: &Config, change: &mut Opti
     });
 }
 
-/// The user interface: the sidebar, the logo, the language placeholder and the status bar.
-fn interface(ui: &mut egui::Ui, theme: &Theme, config: &Config, change: &mut Option<Change>) {
+/// The user interface: the sidebar, the logo, the language and the status bar.
+fn interface(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    config: &Config,
+    change: &mut Option<Change>,
+    numbers: &mut std::collections::HashMap<&'static str, String>,
+) {
     heading(ui, theme, strings::SETTINGS_WINDOW);
     row(ui, theme, strings::SETTINGS_SIDEBAR, |ui| {
-        let (back, forward) = stepped(ui, theme, config.sidebar.name());
-        if back {
-            *change = Some(Change::Sidebar(config.sidebar.previous()));
-        }
-        if forward {
-            *change = Some(Change::Sidebar(config.sidebar.next()));
+        if let Some(on) = toggle(ui, config.sidebar) {
+            *change = Some(Change::Sidebar(on));
         }
     });
-    row(ui, theme, strings::SETTINGS_SIDEBAR_WIDTH, |ui| {
-        let (back, forward) = stepped(ui, theme, &format!("{:.0}", config.sidebar_width));
-        if back || forward {
-            let step = if forward { 8.0 } else { -8.0 };
-            let width =
-                (config.sidebar_width + step).clamp(*SIDEBAR_WIDTH.start(), *SIDEBAR_WIDTH.end());
-            *change = Some(Change::SidebarWidth(width));
-        }
-    });
-    row(ui, theme, strings::SETTINGS_MARGIN, |ui| {
-        let (back, forward) = stepped(ui, theme, &config.margin.to_string());
-        if back || forward {
-            let step: i64 = if forward { 1 } else { -1 };
-            let margin = (i64::from(config.margin) + step)
-                .clamp(i64::from(*MARGIN.start()), i64::from(*MARGIN.end()));
-            *change = Some(Change::Margin(margin as u32));
-        }
-    });
+    number_row(
+        ui,
+        theme,
+        strings::SETTINGS_MARGIN,
+        numbers,
+        "margin",
+        f64::from(config.margin),
+        f64::from(*MARGIN.start())..=f64::from(*MARGIN.end()),
+        1.0,
+        change,
+        |value| Change::Margin(value.round() as u32),
+    );
     row(ui, theme, strings::SETTINGS_LOGO, |ui| {
         if let Some(on) = toggle(ui, config.logo) {
             *change = Some(Change::Logo(on));
         }
     });
     row(ui, theme, strings::SETTINGS_LANGUAGE, |ui| {
-        // A placeholder until translations exist; the only language today is English.
-        let _ = ui.add_enabled(
-            false,
-            egui::Button::new(RichText::new(strings::LANGUAGE_ENGLISH).size(14.0)),
-        );
+        // English is the only language today; the selector reads the same list the
+        // config validates against, so a new translation only adds its code there.
+        egui::ComboBox::from_id_salt("settings-language")
+            .width(160.0)
+            .selected_text(RichText::new(strings::LANGUAGE_ENGLISH).size(14.0))
+            .show_ui(ui, |ui| {
+                for code in LANGUAGES {
+                    if ui
+                        .selectable_label(code == config.language, strings::LANGUAGE_ENGLISH)
+                        .clicked()
+                    {
+                        *change = Some(Change::Language(code.to_string()));
+                    }
+                }
+            });
     });
     row(ui, theme, strings::SETTINGS_STATUS_BAR, |ui| {
         if let Some(on) = toggle(ui, config.status_bar) {
@@ -965,16 +1079,6 @@ fn one_line(text: &str) -> String {
     } else {
         joined
     }
-}
-
-/// The next weight in the ring, by a hundred, kept inside the range the config accepts.
-fn weight(current: u16, forward: bool) -> u16 {
-    let value = if forward {
-        current.saturating_add(100)
-    } else {
-        current.saturating_sub(100)
-    };
-    value.clamp(*FONT_WEIGHT.start(), *FONT_WEIGHT.end())
 }
 
 /// The bold family as the panel shows it: empty is the font's own bold cut.

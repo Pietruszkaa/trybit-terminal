@@ -1,10 +1,10 @@
-//! The right sidebar: a slim rail of tiles, one per profile, and the two tiles that open
+//! The right sidebar: one slim rail of tiles, one per profile, and the tiles that open
 //! the settings and stand for the snippets.
 //!
 //! The rail is the only part that takes room from the grid. The names live beside it,
-//! over the grid: folded, a name slides out of the rail on hover and its neighbours' names
-//! with it, smaller the further they sit from the pointer; dynamic, the whole panel slides
-//! out on hover; unfolded, the panel is always out and the grid gives it its width.
+//! over the grid: a name slides out of the rail on hover and its neighbours' names with
+//! it, smaller the further they sit from the pointer. There is no other mode and no drag
+//! grip: the rail keeps its width, and `ui.sidebar = false` hides it.
 //!
 //! The pointer is read over the whole column, not over a tile, so the names grow and shrink
 //! as the hand moves down the rail. A hovered profile tile also grows a little and pushes
@@ -16,19 +16,12 @@
 use egui::{Color32, CornerRadius, CursorIcon, Pos2, Rect, Sense, Stroke, Vec2};
 
 use crate::colour::Colour;
-use crate::config::SidebarMode;
 use crate::theme::Theme;
 
 use super::icons::Icon;
 
 /// The width of the rail, in logical points: the tile and the room its growth needs.
 pub const RAIL: f32 = 56.0;
-/// The width of the whole panel when it is unfolded, and the room a drag may give it.
-pub const WIDE: f32 = crate::config::SIDEBAR_WIDE;
-pub const WIDE_MIN: f32 = crate::config::SIDEBAR_WIDE_MIN;
-pub const WIDE_MAX: f32 = crate::config::SIDEBAR_WIDE_MAX;
-/// The strip at the panel's edge that a drag takes hold of.
-const GRIP: f32 = 6.0;
 /// How far left of the rail the pointer still brings the names out.
 const NEAR: f32 = 16.0;
 
@@ -73,8 +66,6 @@ pub enum Event {
     Snippets { at: Pos2 },
     /// A press on the settings tile: the settings panel opens.
     Settings,
-    /// A drag at the unfolded panel's edge left it this wide: the config keeps it.
-    Width(f32),
 }
 
 /// One tile the rail draws.
@@ -97,16 +88,12 @@ enum Slot<'a> {
 /// How the column holds itself, and how far each name is out of the rail.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Sidebar {
-    mode: SidebarMode,
+    visible: bool,
     /// One eased weight per place in the column: 0 keeps the name in the rail, 1 shows it
     /// at full size.
     weights: Vec<f32>,
     /// One eased hover weight per profile: 0 is the resting tile, 1 is the enlarged one.
     pulse: Vec<f32>,
-    /// How far the dynamic panel is out of the rail, 0 to 1.
-    slide: f32,
-    /// The unfolded panel's width, which a drag at its edge changes.
-    wide: f32,
     /// Where the names were drawn on the last frame: the pointer on one of them keeps it
     /// out, even though the name reaches further left than the band that brings it out.
     names: Vec<Rect>,
@@ -115,57 +102,54 @@ pub struct Sidebar {
 impl Default for Sidebar {
     fn default() -> Self {
         Self {
-            mode: SidebarMode::default(),
+            visible: true,
             weights: Vec::new(),
             pulse: Vec::new(),
-            slide: 0.0,
-            wide: WIDE,
             names: Vec::new(),
         }
     }
 }
 
 impl Sidebar {
-    /// A rail in the mode the config names, as wide as the config says.
-    pub fn with_mode(mode: SidebarMode, wide: f32) -> Self {
+    /// A rail shown or hidden as the config says.
+    pub fn with_visible(visible: bool) -> Self {
         Self {
-            mode,
-            wide: wide.clamp(WIDE_MIN, WIDE_MAX),
+            visible,
             ..Self::default()
         }
     }
 
-    pub fn mode(&self) -> SidebarMode {
-        self.mode
+    pub fn visible(&self) -> bool {
+        self.visible
     }
 
-    /// Sets the unfolded panel's width, as a drag or the settings panel does.
-    pub fn set_wide(&mut self, wide: f32) {
-        self.wide = wide.clamp(WIDE_MIN, WIDE_MAX);
+    pub fn set_visible(&mut self, visible: bool) {
+        self.visible = visible;
     }
 
-    /// Puts the rail in `mode`, as the settings panel asks.
-    pub fn set_mode(&mut self, mode: SidebarMode) {
-        self.mode = mode;
+    /// Shows the rail when it is hidden and hides it when it is shown. Answers the new
+    /// state.
+    pub fn toggle(&mut self) -> bool {
+        self.visible = !self.visible;
+        self.names.clear();
+        self.visible
     }
 
     /// The width the column takes from the grid, in logical points. Only the rail is
     /// part of the frame: a floating name draws over the grid.
     pub fn width(&self) -> f32 {
-        match self.mode {
-            SidebarMode::Unfolded => self.wide,
-            SidebarMode::Folded | SidebarMode::Dynamic => RAIL,
+        if self.visible {
+            RAIL
+        } else {
+            0.0
         }
-    }
-
-    /// Walks the ring the toggle key walks and answers the new mode.
-    pub fn cycle(&mut self) -> SidebarMode {
-        self.mode = self.mode.next();
-        self.mode
     }
 
     /// Draws the rail for one frame and answers what a press asked for, if anything.
     pub fn show(&mut self, ctx: &egui::Context, theme: &Theme, rows: &[Row<'_>]) -> Option<Event> {
+        if !self.visible {
+            return None;
+        }
         let ui_theme = &theme.ui;
         let frame = egui::Frame::NONE.fill(colour(ui_theme.surface));
         let mut asked = None;
@@ -182,10 +166,9 @@ impl Sidebar {
             .show(ctx, |ui| {
                 let full = ui.max_rect();
                 let painter = ui.painter().clone();
-                // Names and the dynamic panel are drawn past the rail, over the grid. The
-                // panel's own painter clips everything to the rail, so they go on a layer
-                // of their own: above the rail and the grid, below the popups, which are
-                // all drawn in `Order::Foreground`.
+                // Names are drawn past the rail, over the grid. The panel's own painter
+                // clips everything to the rail, so they go on a layer of their own: above
+                // the rail and the grid, below the popups.
                 let over = ctx.layer_painter(egui::LayerId::new(
                     egui::Order::Middle,
                     egui::Id::new("sidebar-names"),
@@ -201,30 +184,6 @@ impl Sidebar {
                     Pos2::new(full.right() - RAIL, full.top()),
                     full.right_bottom(),
                 );
-
-                // The unfolded panel's edge is a grip: a drag there makes it wider or
-                // narrower, and the grid follows on the next frame.
-                if self.mode == SidebarMode::Unfolded {
-                    let grip = Rect::from_min_max(
-                        Pos2::new(full.left(), full.top()),
-                        Pos2::new(full.left() + GRIP, full.bottom()),
-                    );
-                    let response = ui.interact(grip, egui::Id::new("sidebar-grip"), Sense::drag());
-                    if response.hovered() || response.dragged() {
-                        ui.ctx().set_cursor_icon(CursorIcon::ResizeHorizontal);
-                    }
-                    if response.dragged() {
-                        // The panel is anchored at the window's right edge, so a hand that
-                        // moves left makes it wider.
-                        self.wide = (self.wide - response.drag_delta().x).clamp(WIDE_MIN, WIDE_MAX);
-                        ctx.request_repaint();
-                    }
-                    // The width is written once the hand lets go, not on every frame of
-                    // the drag: the file is not rewritten sixty times a second.
-                    if response.drag_stopped() {
-                        asked = Some(Event::Width(self.wide));
-                    }
-                }
 
                 let cursor = ctx.input(|input| input.pointer.hover_pos());
                 // The names come out of the rail, so the pointer has to be near it: the
@@ -246,16 +205,12 @@ impl Sidebar {
                 self.weights.resize(slots.len(), 0.0);
                 let mut moving = false;
                 for (index, weight) in self.weights.iter_mut().enumerate() {
-                    let target = match (self.mode, hot) {
-                        (SidebarMode::Unfolded, _) => 1.0,
-                        (SidebarMode::Dynamic, true) => 1.0,
-                        (SidebarMode::Dynamic, false) => 0.0,
-                        (SidebarMode::Folded, true) => {
-                            let at = cursor.map_or(0.0, |at| at.y);
-                            let away = at - centre(full, index, profiles);
-                            (-1.5 * (away / NAME_FALLOFF).powi(2)).exp()
-                        }
-                        (SidebarMode::Folded, false) => 0.0,
+                    let target = if hot {
+                        let at = cursor.map_or(0.0, |at| at.y);
+                        let away = at - centre(full, index, profiles);
+                        (-1.5 * (away / NAME_FALLOFF).powi(2)).exp()
+                    } else {
+                        0.0
                     };
                     *weight += (target - *weight) * rate;
                     if (*weight - target).abs() < 0.001 {
@@ -263,18 +218,6 @@ impl Sidebar {
                     } else {
                         moving = true;
                     }
-                }
-
-                let target = match (self.mode, hot) {
-                    (SidebarMode::Unfolded, _) => 1.0,
-                    (SidebarMode::Dynamic, true) => 1.0,
-                    _ => 0.0,
-                };
-                self.slide += (target - self.slide) * rate;
-                if (self.slide - target).abs() < 0.002 {
-                    self.slide = target;
-                } else {
-                    moving = true;
                 }
 
                 // The profile tiles grow and push their neighbours away under the pointer.
@@ -297,31 +240,6 @@ impl Sidebar {
                 }
                 if moving {
                     ctx.request_repaint();
-                }
-
-                // The dynamic panel: the rail's own fill carried out over the grid, with
-                // the border that marks where it ends.
-                if self.mode == SidebarMode::Dynamic && self.slide > 0.001 {
-                    let out = (WIDE - RAIL) * self.slide;
-                    let panel = Rect::from_min_max(
-                        Pos2::new(full.right() - RAIL - out, full.top()),
-                        full.right_bottom(),
-                    );
-                    over.rect_filled(
-                        panel,
-                        CornerRadius {
-                            nw: 10,
-                            sw: 10,
-                            ne: 0,
-                            se: 0,
-                        },
-                        faded(ui_theme.surface, self.slide),
-                    );
-                    over.vline(
-                        panel.left() + 0.5,
-                        panel.y_range(),
-                        Stroke::new(1.0_f32, faded(ui_theme.border, self.slide)),
-                    );
                 }
 
                 let mut shown = Vec::new();
@@ -352,20 +270,12 @@ impl Sidebar {
                         Pos2::new(rail.center().x, middle),
                         Vec2::splat(side),
                     );
-                    // How far the name is out of the rail. Only the dynamic panel carries
-                    // the names with it; folded and unfolded names sit beside the rail.
-                    let out = if self.mode == SidebarMode::Dynamic {
-                        self.slide
-                    } else {
-                        1.0
-                    };
                     // The three rail tiles keep no popup name: their icons speak for them.
                     let name = match slot {
                         Slot::Row(row) => Some(row.name),
                         Slot::Plus | Slot::Snippet | Slot::Settings => None,
                     };
-                    let label =
-                        name.and_then(|name| label(ctx, theme, name, middle, weight, out, rail));
+                    let label = name.and_then(|name| label(ctx, theme, name, middle, weight, rail));
                     let target = label.as_ref().map_or(tile, |label| tile.union(label.rect));
                     let response = ui.interact(
                         target,
@@ -431,8 +341,6 @@ impl Sidebar {
                     } else {
                         10
                     };
-                    // The tiles go on the same layer as the dynamic panel, after it, so
-                    // the panel that slides out never covers them.
                     over.rect_filled(tile, CornerRadius::same(radius), colour(fill));
                     over.extend(glyph.shapes(tile.shrink(side * 0.24), tint));
                     if let Some(label) = &label {
@@ -462,7 +370,6 @@ fn label(
     name: &str,
     middle: f32,
     weight: f32,
-    slide: f32,
     rail: Rect,
 ) -> Option<Label> {
     if weight < 0.003 {
@@ -480,8 +387,8 @@ fn label(
     let galley =
         ctx.fonts(|fonts| fonts.layout(name.to_owned(), font, faded(theme.ui.text, weight), room));
     let size = galley.size() + 2.0 * pad;
-    // The name comes out of the rail: it starts behind it and ends a gap away.
-    let right = rail.left() - GAP - (1.0 - slide.clamp(0.0, 1.0)) * 24.0;
+    // The name comes out of the rail and ends a gap away.
+    let right = rail.left() - GAP;
     Some(Label {
         rect: Rect::from_min_size(Pos2::new(right - size.x, middle - size.y / 2.0), size),
         galley,

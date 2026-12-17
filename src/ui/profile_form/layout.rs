@@ -9,7 +9,7 @@ use crate::ui::strings;
 
 use super::commit;
 use super::credentials;
-use super::widgets::{channels, colour, field, field_width, label};
+use super::widgets::{colour, colour_picker, field, field_width, label};
 use super::{Answer, Form, FIELD, GAP, WIDTH};
 
 pub(super) fn body(
@@ -125,7 +125,7 @@ pub(super) fn body(
             .strong(),
     );
     ui.add_space(4.0);
-    channels(ui, theme, form);
+    colour_picker(ui, theme, form);
 
     ui.add_space(10.0);
     ui.label(

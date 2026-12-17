@@ -2,11 +2,10 @@
 //! walks through.
 
 use egui::{pos2, vec2, Context, Event, Pos2, RawInput, Rect};
-use trybit_terminal::config::SidebarMode;
 use trybit_terminal::theme::Theme;
 use trybit_terminal::ui::icons::Icon;
-use trybit_terminal::ui::layout::{grid_for, sidebar_width};
-use trybit_terminal::ui::sidebar::{self, Row, Sidebar, RAIL, WIDE};
+use trybit_terminal::ui::layout::sidebar_width;
+use trybit_terminal::ui::sidebar::{self, Row, Sidebar, RAIL};
 
 /// Runs one frame of the rail with the pointer at `at`, and answers the words the frame
 /// drew, with the room each one had to draw in.
@@ -122,7 +121,6 @@ fn a_folded_name_list_reaches_down_the_rail() {
 fn a_folded_name_comes_out_over_the_grid() {
     let ctx = trybit_terminal::ui::shell::context("");
     let mut sidebar = Sidebar::default();
-    assert_eq!(sidebar.mode(), SidebarMode::Folded);
     let theme = Theme::default();
     let rows = [Row {
         name: "work",
@@ -151,33 +149,34 @@ fn a_folded_name_comes_out_over_the_grid() {
 #[test]
 fn the_rail_is_slim_and_opens_folded() {
     let sidebar = Sidebar::default();
-    assert_eq!(sidebar.mode(), SidebarMode::Folded);
     assert_eq!(sidebar.width(), RAIL, "only the slim rail takes room");
 }
 
 #[test]
-fn the_key_walks_the_three_modes() {
+fn the_key_toggles_the_one_rail() {
     let mut sidebar = Sidebar::default();
-    assert_eq!(sidebar.cycle(), SidebarMode::Dynamic);
-    assert_eq!(sidebar.width(), RAIL, "dynamic rests as the rail");
-    assert_eq!(sidebar.cycle(), SidebarMode::Unfolded);
-    assert_eq!(sidebar.width(), WIDE, "unfolded takes the whole panel");
-    assert_eq!(sidebar.cycle(), SidebarMode::Folded);
+    assert!(sidebar.visible());
+    assert_eq!(sidebar.width(), RAIL);
+    assert!(!sidebar.toggle(), "the first toggle hides the rail");
+    assert_eq!(sidebar.width(), 0.0, "a hidden rail takes no room");
+    assert!(sidebar.toggle(), "the next toggle shows it again");
+    assert_eq!(sidebar.width(), RAIL);
 }
 
 #[test]
-fn only_the_unfolded_panel_moves_the_grid() {
-    let cell = (9, 20);
-    let folded = grid_for((2560, 1440), cell, 38, 22, sidebar_width(1.0, RAIL), 0);
-    let unfolded = grid_for((2560, 1440), cell, 38, 22, sidebar_width(1.0, WIDE), 0);
-    // The panel's own width comes out of the grid, to the nearest whole column.
-    let columns = ((WIDE - RAIL) / 9.0) as u16;
-    assert!(
-        (columns..=columns + 1).contains(&(folded.0 - unfolded.0)),
-        "the panel's own width comes out of the grid: {} columns",
-        folded.0 - unfolded.0
-    );
-    assert_eq!(folded.1 - unfolded.1, 0, "the column takes no rows");
+fn a_hidden_rail_draws_nothing() {
+    let ctx = trybit_terminal::ui::shell::context("");
+    let theme = Theme::default();
+    let rows = [Row {
+        name: "work",
+        icon: Icon::Terminal,
+        colour: theme.ui.surface_2,
+    }];
+    let mut sidebar = Sidebar::with_visible(false);
+    let at = pos2(960.0 - RAIL / 2.0, 29.0);
+    let (words, event) = frame(&ctx, &mut sidebar, Some(at), &rows);
+    assert!(words.is_empty(), "no name is drawn: {words:?}");
+    assert!(event.is_none(), "nothing answers a press");
 }
 
 #[test]

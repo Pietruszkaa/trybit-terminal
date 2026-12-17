@@ -90,9 +90,7 @@ pub const PROFILE_FORM_ICON: &str = "Icon";
 pub const PROFILE_CHOOSE_ICON: &str = "Choose an icon";
 pub const PROFILE_HIDE_ICONS: &str = "Hide the icons";
 pub const PROFILE_FORM_COLOUR: &str = "Tile colour";
-pub const PROFILE_CHANNEL_RED: &str = "R";
-pub const PROFILE_CHANNEL_GREEN: &str = "G";
-pub const PROFILE_CHANNEL_BLUE: &str = "B";
+pub const PROFILE_VALUE: &str = "Brightness";
 pub const PROFILE_FORM_CREDENTIALS: &str = "Host credentials";
 pub const PROFILE_FORM_KEY: &str = "Identity file (left empty, ssh uses its own)";
 pub const PROFILE_FORM_PASSWORD: &str = "Password (saved in the system keyring)";
@@ -154,7 +152,6 @@ pub const SETTINGS_CURSOR_BLINK: &str = "Cursor blinking";
 pub const SETTINGS_LINK_KEY: &str = "Open links with";
 pub const SETTINGS_LINK_NONE: &str = "No key";
 pub const SETTINGS_SIDEBAR: &str = "Sidebar";
-pub const SETTINGS_SIDEBAR_WIDTH: &str = "Sidebar width";
 pub const SETTINGS_MARGIN: &str = "Margin";
 pub const SETTINGS_STATUS_BAR: &str = "Status bar";
 pub const SETTINGS_CLOSE_PROFILE_TABS: &str = "Close a profile tab at the end";
@@ -162,6 +159,22 @@ pub const SETTINGS_LOGO: &str = "Show logo";
 pub const SETTINGS_RESTORE_SESSION: &str = "Restore tabs and sessions";
 pub const SETTINGS_LANGUAGE: &str = "Language";
 pub const LANGUAGE_ENGLISH: &str = "English";
+
+/// The first-run walkthrough: a page per thing the window offers.
+pub const ONBOARDING_TITLE: &str = "Welcome to TryBit Terminal";
+pub const ONBOARDING_PROFILES_TITLE: &str = "Profiles";
+pub const ONBOARDING_PROFILES_TEXT: &str =
+    "A profile is a saved host: the sidebar tile opens its tab, and a right press edits it.";
+pub const ONBOARDING_SNIPPETS_TITLE: &str = "Snippets";
+pub const ONBOARDING_SNIPPETS_TEXT: &str = "A snippet types saved text into the terminal. Pin it to a profile, or run it in every terminal.";
+pub const ONBOARDING_THEMES_TITLE: &str = "Themes";
+pub const ONBOARDING_THEMES_TEXT: &str = "The theme changes the whole window without a restart. Pick one in Settings or the command palette.";
+pub const ONBOARDING_KEYS_TITLE: &str = "Keys";
+pub const ONBOARDING_KEYS_TEXT: &str = "Every chord is yours to change in Settings. The command palette lists every action and its chord.";
+pub const ONBOARDING_BACK: &str = "Back";
+pub const ONBOARDING_NEXT: &str = "Next";
+pub const ONBOARDING_FINISH: &str = "Finish";
+pub const ONBOARDING_SKIP: &str = "Skip";
 
 /// The command palette: one search list over every window action.
 pub const PALETTE_TITLE: &str = "Search actions";
@@ -207,7 +220,7 @@ pub const KEYS_FOCUS_UP: &str = "Focus pane up";
 pub const KEYS_FOCUS_DOWN: &str = "Focus pane down";
 pub const KEYS_COPY: &str = "Copy";
 pub const KEYS_PASTE: &str = "Paste";
-pub const KEYS_SIDEBAR: &str = "Sidebar mode";
+pub const KEYS_SIDEBAR: &str = "Sidebar";
 pub const KEYS_SETTINGS: &str = "Settings panel";
 pub const KEYS_PALETTE: &str = "Command palette";
 pub const KEYS_SNIPPET_GROUP: &str = "Snippet group";

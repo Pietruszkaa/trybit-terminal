@@ -10,6 +10,7 @@ use crate::theme::Theme;
 
 use super::snippet_list::Row;
 use super::strings;
+use super::style;
 
 const WIDTH: f32 = 560.0;
 const FIELD: f32 = 32.0;
@@ -177,25 +178,11 @@ impl State {
                                 Sense::click(),
                             );
                             let selected = index == self.selected;
-                            if selected {
-                                ui.painter().rect_filled(
-                                    rect,
-                                    egui::CornerRadius::same(5),
-                                    colour(theme.ui.accent),
-                                );
-                            } else if response.hovered() {
+                            if response.hovered() && !selected {
                                 self.selected = index;
-                                ui.painter().rect_filled(
-                                    rect,
-                                    egui::CornerRadius::same(5),
-                                    colour(theme.ui.surface_2),
-                                );
                             }
-                            let ink = if selected {
-                                theme.ui.accent_contrast
-                            } else {
-                                theme.ui.text
-                            };
+                            style::row(ui.painter(), theme, rect, selected, response.hovered());
+                            let ink = style::row_ink(theme, selected);
                             ui.painter().text(
                                 egui::pos2(rect.left() + PAD, rect.center().y),
                                 Align2::LEFT_CENTER,

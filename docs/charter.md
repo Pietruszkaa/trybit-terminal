@@ -54,7 +54,7 @@ The owner's brief is in `docs/ui-brief.md`. In one line: a stylised title bar th
 ## Feature switches
 Every user-facing feature has one config key that turns it off. The default is on, except where a row says otherwise. Off means off: no work in the background, no memory set aside, no key bound. Each switch gets a test in both states, and the settings screen shows the same key, so the file and the interface cannot disagree. A feature with no switch is not finished.
 
-The V1 review on 2026-12-16 made two exceptions explicit. The tab bar is always shown and has no off key; the logo inside it has the `ui.logo` switch. The Language row is a disabled placeholder until translations exist.
+The V1 review on 2026-12-16 made two exceptions explicit. The tab bar is always shown and has no off key; the logo inside it has the `ui.logo` switch. Phase 11 made Language a real selector driven by the validated `language` key; English is the only language until translations arrive after the first release.
 
 ## Module map
 

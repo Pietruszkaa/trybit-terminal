@@ -79,7 +79,7 @@ Use a scratch config so the real session file stays untouched:
 - [✓] The tab close red area is larger and easy to hit. The new-tab button is a square
   and its `+` is larger than the tab's cross.
 - [✓] The Look group shows a swatch of the theme lead colour beside the theme list.
-  The User interface group shows Show logo and a disabled Language row with English.
+  The User interface group shows Show logo and a Language selector with English.
 - [✓] Memory in the status bar shows only a percentage, for example `33%`.
 - [✓] The command palette is wide enough for longer action labels.
 - [✓] New profile opens as SSH. The Command choice is hidden for a new profile and
@@ -195,7 +195,7 @@ keyring stay untouched, then remove the scratch config and test entries.
 ## Phase 5: config and theme
 
 - [✓] Editing `config.toml` applies theme, font family, size, weight, bold face, margin,
-  scrollback, sidebar mode and width, UI switches and keys without a restart; an
+  scrollback, sidebar switch, UI switches and keys without a restart; an
   invalid file logs an error and keeps the last good settings.
 - [✓] Switching theme between all eight built-in looks changes the window and terminal
   colours at once. A custom theme file beside the config loads and its later edits
@@ -210,9 +210,8 @@ keyring stay untouched, then remove the scratch config and test entries.
 - [✓] The title bar shows the logo dots, numbered tabs, close cross and `+`; the logo
   switch moves the tabs left; clicking each control does what it shows and hover
   feedback works.
-- [✓] The sidebar folds, goes dynamic and unfolds; a drag changes the width and the
-  width survives a restart; profile tiles list the config entries and their names slide
-  out on hover.
+- [✓] The sidebar is one slim rail whose profile names slide out on hover; profile
+  tiles list the config entries. (The three modes were removed in Phase 11.)
 - [✓] The settings panel opens from the rail, edits every row, closes on Escape or a
   click outside, and never sends those clicks to the terminal.
 - [✓] Every window action is in the palette and every editable chord can be recorded
@@ -224,3 +223,33 @@ keyring stay untouched, then remove the scratch config and test entries.
 - [✓] The terminal context menu offers Copy, Paste and Split in all four directions;
   Escape closes menus and popups, including New profile, Edit profile and the snippet
   popup; tabs with profile names show the profile as title.
+
+## Phase 11: shell polish and startup
+
+- [ ] First run shows the walkthrough (profiles, snippets, themes, keys). Back, Next,
+  Skip, Finish and Escape work; dismissing it writes `onboarding = false` and the next
+  start does not show it. Setting `onboarding = true` in the file shows it again.
+- [ ] The sidebar is one slim rail: hover names work, `Ctrl+Shift+B` shows and hides it,
+  and Show sidebar in Settings matches the file. An old config with `sidebar = "folded"`
+  and `sidebar_width` loads and writes back as `sidebar = true` without those keys.
+- [ ] The old chord name `[keys] sidebar_mode` still works and is written as
+  `[keys] sidebar` on the next save.
+- [ ] Profile icons: the expanded curated grid shows the new key, shield, wifi, monitor,
+  laptop, rocket and mail icons, and a profile can keep one across a restart.
+- [ ] Profile colour: the RGB sliders are gone; the hue/saturation wheel and brightness
+  slider pick a colour, the tile preview follows, and the saved `#rrggbb` is the same
+  colour after a restart.
+- [ ] Numeric settings (font size, weights, scrollback, margin) show a slider with back
+  and forward arrows and a typed field. Arrows step, typing a value and Enter or leaving
+  the field commits it, an out-of-range value is not taken, and the file follows.
+- [ ] Lists and buttons in settings, sidebar popups, the command palette, the snippet
+  palette and the snippet list follow the theme's tokens in both dark and light themes.
+- [ ] The Language row shows an enabled selector with English and the file keeps
+  `language = "en"`; a file with another language is refused with an error.
+- [ ] The window shows the tab bar, rail, status bar and terminal grid first; the
+  settings panel's font list is filled after the first frame and the font chooser lists
+  installed families when Settings is opened.
+- [ ] A real shell in the window, a resize with a program running, and a theme change
+  without a restart still work (see notes above).
+- [ ] Not checked: translations beyond English, notifications, single-instance handoff
+  and diagnostic logging with rotation are not built.

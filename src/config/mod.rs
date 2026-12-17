@@ -25,65 +25,9 @@ pub const FONT_WEIGHT: std::ops::RangeInclusive<u16> = 100..=900;
 pub const MARGIN: std::ops::RangeInclusive<u32> = 0..=64;
 /// The largest scrollback the config accepts, in lines.
 pub const SCROLLBACK: std::ops::RangeInclusive<usize> = 0..=1_000_000;
-/// The width the unfolded sidebar opens at, and the room a drag may give it, in points.
-pub const SIDEBAR_WIDE: f32 = 176.0;
-pub const SIDEBAR_WIDE_MIN: f32 = 112.0;
-pub const SIDEBAR_WIDE_MAX: f32 = 360.0;
-pub const SIDEBAR_WIDTH: std::ops::RangeInclusive<f32> = SIDEBAR_WIDE_MIN..=SIDEBAR_WIDE_MAX;
-
-/// How the right sidebar holds itself: the slim rail is the size of its tiles, and the
-/// names come out of it or stay out.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum SidebarMode {
-    /// The rail alone. A name slides out beside its tile on hover, and its neighbours'
-    /// names with it, smaller the further they are from the pointer.
-    #[default]
-    Folded,
-    /// The rail alone at rest. On hover the panel slides out over the grid, every name
-    /// at full size.
-    Dynamic,
-    /// The panel is always out, and the grid gives it its width.
-    Unfolded,
-}
-
-impl SidebarMode {
-    /// The mode a config value names, or `None` when it names no mode.
-    pub fn named(name: &str) -> Option<Self> {
-        Some(match name.trim().to_lowercase().as_str() {
-            "folded" => Self::Folded,
-            "dynamic" | "auto" => Self::Dynamic,
-            "unfolded" | "expanded" | "pinned" => Self::Unfolded,
-            _ => return None,
-        })
-    }
-
-    /// The word the file writes for this mode.
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Folded => "folded",
-            Self::Dynamic => "dynamic",
-            Self::Unfolded => "unfolded",
-        }
-    }
-
-    /// The mode before this one in the same ring.
-    pub fn previous(self) -> Self {
-        match self {
-            Self::Folded => Self::Unfolded,
-            Self::Dynamic => Self::Folded,
-            Self::Unfolded => Self::Dynamic,
-        }
-    }
-
-    /// The next mode in the ring the toggle key walks: unfolded, dynamic, folded.
-    pub fn next(self) -> Self {
-        match self {
-            Self::Folded => Self::Dynamic,
-            Self::Dynamic => Self::Unfolded,
-            Self::Unfolded => Self::Folded,
-        }
-    }
-}
+/// The languages the interface can show. English is the only one until translations
+/// arrive after the first release.
+pub const LANGUAGES: [&str; 1] = ["en"];
 
 /// How the status bar draws the machine's numbers: a percentage beside each icon, or a
 /// small bar that fills with the share.
@@ -394,10 +338,13 @@ pub struct Config {
     /// The saved commands: `[snippets]` in the config, one table per snippet. A snippet
     /// pinned to a profile that no longer exists shows `(gone)` in the Snippets group.
     pub snippets: Vec<Snippet>,
-    /// How the right sidebar holds itself: folded, dynamic or unfolded.
-    pub sidebar: SidebarMode,
-    /// The width the unfolded sidebar opens at: the width the last drag left it.
-    pub sidebar_width: f32,
+    /// Whether the slim right sidebar rail is shown.
+    pub sidebar: bool,
+    /// Whether the first-run onboarding walkthrough is still to be shown. It is set to
+    /// false when the walkthrough is dismissed.
+    pub onboarding: bool,
+    /// The interface language code, one of [`LANGUAGES`].
+    pub language: String,
     /// The directory "Export to file" writes to. Empty means beside the program.
     pub export_dir: String,
     pub scrollback: usize,
@@ -466,8 +413,9 @@ impl Default for Config {
             margin: 0,
             profiles: Vec::new(),
             snippets: Vec::new(),
-            sidebar: SidebarMode::default(),
-            sidebar_width: SIDEBAR_WIDE,
+            sidebar: true,
+            onboarding: true,
+            language: LANGUAGES[0].to_string(),
             export_dir: String::new(),
             scrollback: 3500,
             disk_mounts: vec!["/".to_string()],
@@ -605,18 +553,18 @@ impl Config {
                 "export_dir '{export_dir}' is not a path from the root or from ~"
             ));
         }
-        let sidebar = match raw.ui.sidebar.as_deref() {
-            Some(name) => SidebarMode::named(name).ok_or_else(|| {
-                format!("ui.sidebar: '{name}' is not folded, dynamic or unfolded")
-            })?,
-            None => defaults.sidebar,
+        // The old `sidebar = "folded"` and `sidebar_width` keys are still read: the
+        // three modes are gone, one slim rail stays, and a string value keeps it shown.
+        let sidebar = match raw.ui.sidebar {
+            Some(RawSidebar::Shown(on)) => on,
+            Some(RawSidebar::Legacy(_)) | None => defaults.sidebar,
         };
-        let sidebar_width = raw.ui.sidebar_width.unwrap_or(defaults.sidebar_width);
-        if !SIDEBAR_WIDTH.contains(&sidebar_width) {
+        let onboarding = raw.ui.onboarding.unwrap_or(defaults.onboarding);
+        let language = raw.language.unwrap_or(defaults.language);
+        if !LANGUAGES.contains(&language.as_str()) {
             return Err(format!(
-                "ui.sidebar_width {sidebar_width} is outside {} to {}",
-                SIDEBAR_WIDTH.start(),
-                SIDEBAR_WIDTH.end()
+                "language: '{language}' is not one of {}",
+                LANGUAGES.join(", ")
             ));
         }
         let mut profiles = Vec::with_capacity(raw.profiles.len());
@@ -836,7 +784,8 @@ impl Config {
             profiles,
             snippets,
             sidebar,
-            sidebar_width,
+            onboarding,
+            language,
             export_dir,
             scrollback,
             disk_mounts,
@@ -914,6 +863,7 @@ impl Config {
              # so a comment written in it does not survive that write.\n\n",
         );
         out.push_str(&format!("theme = {}\n", text(&self.theme_name)));
+        out.push_str(&format!("language = {}\n", text(&self.language)));
         out.push_str(&format!("font_family = {}\n", text(&self.font_family)));
         out.push_str(&format!("font_size = {}\n", self.font_size));
         out.push_str(&format!("font_weight = {}\n", self.font_weight));
@@ -993,8 +943,8 @@ impl Config {
         out.push_str(&format!("link_key = {}\n", text(&self.link_key)));
         let recent: Vec<String> = self.recent_profiles.iter().map(|name| text(name)).collect();
         out.push_str(&format!("recent_profiles = [{}]\n", recent.join(", ")));
-        out.push_str(&format!("sidebar = {}\n", text(self.sidebar.name())));
-        out.push_str(&format!("sidebar_width = {}\n", self.sidebar_width));
+        out.push_str(&format!("sidebar = {}\n", self.sidebar));
+        out.push_str(&format!("onboarding = {}\n", self.onboarding));
         out.push_str("\n[keys]\n");
         for action in Action::ALL {
             out.push_str(&format!(
@@ -1148,6 +1098,7 @@ struct RawConfig {
     /// A name and its saved command, per snippet.
     #[serde(default)]
     snippets: std::collections::BTreeMap<String, RawSnippet>,
+    language: Option<String>,
     #[serde(default)]
     ui: RawUi,
     #[serde(default)]
@@ -1170,6 +1121,8 @@ struct RawKeys {
     focus_down: Option<String>,
     copy: Option<String>,
     paste: Option<String>,
+    sidebar: Option<String>,
+    /// The old name of the sidebar chord. It still sets the same action.
     sidebar_mode: Option<String>,
     settings: Option<String>,
     palette: Option<String>,
@@ -1190,7 +1143,10 @@ impl RawKeys {
             (Action::FocusDown, self.focus_down.as_deref()),
             (Action::Copy, self.copy.as_deref()),
             (Action::Paste, self.paste.as_deref()),
-            (Action::SidebarMode, self.sidebar_mode.as_deref()),
+            (
+                Action::Sidebar,
+                self.sidebar.as_deref().or(self.sidebar_mode.as_deref()),
+            ),
             (Action::Settings, self.settings.as_deref()),
             (Action::Palette, self.palette.as_deref()),
             (Action::SnippetGroup, self.snippet_group.as_deref()),
@@ -1207,8 +1163,20 @@ struct RawUi {
     restore_session: Option<bool>,
     link_key: Option<String>,
     recent_profiles: Option<Vec<String>>,
-    sidebar: Option<String>,
+    sidebar: Option<RawSidebar>,
+    /// The old unfolded width. Read and ignored: one slim rail stays.
+    #[allow(dead_code)]
     sidebar_width: Option<f32>,
+    onboarding: Option<bool>,
+}
+
+/// The sidebar setting: the new on/off switch, or an old mode word kept shown.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum RawSidebar {
+    Shown(bool),
+    #[allow(dead_code)]
+    Legacy(String),
 }
 
 /// A profile as the file writes it: the command alone, or a table that also says how

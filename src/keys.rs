@@ -22,7 +22,7 @@ pub enum Action {
     FocusDown,
     Copy,
     Paste,
-    SidebarMode,
+    Sidebar,
     Settings,
     Palette,
     SnippetGroup,
@@ -41,7 +41,7 @@ impl Action {
         Action::FocusDown,
         Action::Copy,
         Action::Paste,
-        Action::SidebarMode,
+        Action::Sidebar,
         Action::Settings,
         Action::Palette,
         Action::SnippetGroup,
@@ -60,7 +60,7 @@ impl Action {
             Action::FocusDown => "focus_down",
             Action::Copy => "copy",
             Action::Paste => "paste",
-            Action::SidebarMode => "sidebar_mode",
+            Action::Sidebar => "sidebar",
             Action::Settings => "settings",
             Action::Palette => "palette",
             Action::SnippetGroup => "snippet_group",
@@ -80,7 +80,7 @@ impl Action {
             Action::FocusDown => strings::KEYS_FOCUS_DOWN,
             Action::Copy => strings::KEYS_COPY,
             Action::Paste => strings::KEYS_PASTE,
-            Action::SidebarMode => strings::KEYS_SIDEBAR,
+            Action::Sidebar => strings::KEYS_SIDEBAR,
             Action::Settings => strings::KEYS_SETTINGS,
             Action::Palette => strings::KEYS_PALETTE,
             Action::SnippetGroup => strings::KEYS_SNIPPET_GROUP,
@@ -102,7 +102,7 @@ impl Action {
             Action::FocusDown => "Ctrl+Shift+Alt+Down",
             Action::Copy => "Ctrl+Shift+C",
             Action::Paste => "Ctrl+Shift+V",
-            Action::SidebarMode => "Ctrl+Shift+B",
+            Action::Sidebar => "Ctrl+Shift+B",
             Action::Settings => "Ctrl+Shift+S",
             Action::Palette => "Ctrl+Shift+P",
             Action::SnippetGroup => "Ctrl+Shift+Space",
@@ -297,12 +297,12 @@ mod tests {
     #[test]
     fn one_chord_belongs_to_one_action() {
         let default = Keys::default();
-        assert_eq!(default.action("Ctrl+Shift+B"), Some(Action::SidebarMode));
+        assert_eq!(default.action("Ctrl+Shift+B"), Some(Action::Sidebar));
         assert_eq!(
             default.holder("ctrl+shift+b", Action::NewTab),
-            Some(Action::SidebarMode)
+            Some(Action::Sidebar)
         );
-        assert_eq!(default.holder("Ctrl+Shift+B", Action::SidebarMode), None);
+        assert_eq!(default.holder("Ctrl+Shift+B", Action::Sidebar), None);
         assert_eq!(default.action("Ctrl+Shift+Q"), None, "a free chord");
     }
 

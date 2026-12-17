@@ -148,6 +148,9 @@ struct App {
     latency: Latency,
     /// Presentation feedback, present only when the latency probe is on.
     present: Option<Present>,
+    /// True once the shell has the installed font families for the settings panel. The
+    /// list is loaded after the first frame, so startup does not wait for it.
+    families_loaded: bool,
 }
 
 impl App {
@@ -164,7 +167,7 @@ impl App {
             eprintln!("config: {message}");
         }
         let disk_mounts = config.disk_mounts.clone();
-        let sidebar = Sidebar::with_mode(config.sidebar, config.sidebar_width);
+        let sidebar = Sidebar::with_visible(config.sidebar);
         let watch = config_path
             .as_ref()
             .map(|path| watch_files(config::watch_paths(path, &config), proxy.clone()));
@@ -219,6 +222,7 @@ impl App {
             shell: std::env::var("SHELL").unwrap_or_else(|_| "sh".to_string()),
             latency: Latency::from_env(),
             present: None,
+            families_loaded: false,
         }
     }
 
@@ -236,8 +240,8 @@ impl App {
         layout::status_height(self.scale, self.config.status_bar)
     }
 
-    /// The sidebar's footprint in physical pixels: the rail, or the whole panel when it is
-    /// unfolded. The names that float out of the rail take no room of their own.
+    /// The sidebar's footprint in physical pixels: the slim rail, or none when hidden.
+    /// The names that float out of the rail take no room of their own.
     fn sidebar_px(&self) -> u32 {
         layout::sidebar_width(self.scale, self.sidebar.width())
     }
@@ -1283,6 +1287,11 @@ impl App {
                 }
                 self.redraw();
             }
+            Chosen::OnboardingDone => {
+                self.config.onboarding = false;
+                self.save_config();
+                self.redraw();
+            }
             Chosen::Palette(action) => self.run_palette(event_loop, action),
             Chosen::Switcher(index) => {
                 let changed = self.mux.as_mut().is_some_and(|mux| mux.select_tab(index));
@@ -1516,14 +1525,6 @@ impl App {
                 }
                 self.redraw();
             }
-            sidebar::Event::Width(width) => {
-                // The drag left the panel this wide, so the file keeps it and the next
-                // start opens at the same size.
-                self.config.sidebar_width = width;
-                self.save_config();
-                self.fit_grid();
-                self.redraw();
-            }
         }
     }
 
@@ -1672,14 +1673,11 @@ impl App {
                 self.config.disk_mounts = mounts.clone();
                 self.sampler.set_mounts(mounts);
             }
-            settings::Change::Sidebar(mode) => {
-                self.config.sidebar = mode;
-                self.sidebar.set_mode(mode);
+            settings::Change::Sidebar(on) => {
+                self.config.sidebar = on;
+                self.sidebar.set_visible(on);
             }
-            settings::Change::SidebarWidth(width) => {
-                self.config.sidebar_width = width;
-                self.sidebar.set_wide(width);
-            }
+            settings::Change::Language(code) => self.config.language = code,
             settings::Change::Margin(value) => {
                 let old = self.config.margin;
                 self.config.margin = value;
@@ -1843,9 +1841,10 @@ impl App {
             keys::Action::FocusDown => self.focus_direction(Direction::Down),
             keys::Action::Copy => self.copy_selection(),
             keys::Action::Paste => self.paste(),
-            keys::Action::SidebarMode => {
-                let mode = self.sidebar.cycle();
-                eprintln!("sidebar: {mode:?}");
+            keys::Action::Sidebar => {
+                let visible = self.sidebar.toggle();
+                self.config.sidebar = visible;
+                self.save_config();
                 self.fit_grid();
                 self.redraw();
             }
@@ -2602,6 +2601,14 @@ impl App {
         // did not reach this time get another frame straight away.
         let more = renderer.pending();
         self.renderer = Some(renderer);
+        // The settings panel's font list is loaded after the first frame is out: the
+        // window shows the bar, rail, status band and grid before the database walk.
+        if !self.families_loaded {
+            if let (Some(shell), Some(renderer)) = (self.ui.as_mut(), self.renderer.as_ref()) {
+                shell.load_families(renderer.font_database());
+            }
+            self.families_loaded = true;
+        }
         // Read the machine's numbers after the frame is out, so the small /proc reads
         // never sit between a key's echo and the frame that shows it.
         self.sampler.stats();
@@ -2771,6 +2778,9 @@ impl ApplicationHandler<Wake> for App {
         shell.set_system_menu(system_menu_available(&window));
         if let Some(message) = broken_session {
             shell.open_session_notice(message);
+        }
+        if self.config.onboarding {
+            shell.open_onboarding();
         }
         // Two layers, two faces. The names are printed, so a machine that draws a face the
         // config did not name says which.

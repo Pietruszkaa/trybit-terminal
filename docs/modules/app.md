@@ -11,7 +11,7 @@ into shortcuts or into bytes for the shell, and keeps every pty the size of its 
 
 The window's own chords are the file's: `[keys]` holds one per action (`new_tab`,
 `close_pane`, `split_horizontal`, `split_vertical`, `focus_left`, `focus_right`,
-`focus_up`, `focus_down`, `copy`, `paste`, `sidebar_mode`, `settings` and `palette`),
+`focus_up`, `focus_down`, `copy`, `paste`, `sidebar`, `settings` and `palette`),
 each a `Ctrl+Shift+letter` until the file or the settings panel's Keys group names
 another; the four focus actions default to `Ctrl+Shift+Alt` with an arrow. The palette's
 chord opens a search list over every window action; a chosen row runs the same function
@@ -51,6 +51,13 @@ inside `compose`.
 This is pure, so `tests/compose.rs` tests it and writes a picture with no window.
 
 ## Saved sessions
+
+At startup the window is created and its session panes start first, then the renderer
+and shell are built and the first frame draws the tab bar, rail, status band and grid.
+The installed font families for the settings panel's font chooser are loaded after that
+first frame (`Shell::load_families`), so the database walk does not delay it. When
+`ui.onboarding` is true, the first-run walkthrough opens over the window; dismissing it
+writes false to the config.
 
 The window is saved in `session.toml` beside the config file when the app exits and read
 back on the next start when `ui.restore_session` is true. The file holds the tabs in

@@ -10,6 +10,7 @@ use egui::{Align2, Color32, CursorIcon, Pos2, Rect, Stroke, Vec2};
 use crate::theme::Theme;
 
 use super::strings;
+use super::style;
 
 /// The narrowest the list gets, in logical points. A longer name or text widens it.
 const MIN_WIDTH: f32 = 240.0;
@@ -134,11 +135,7 @@ impl State {
                         let (rect, response) =
                             ui.allocate_exact_size(Vec2::new(inner, ROW), egui::Sense::click());
                         if response.hovered() {
-                            ui.painter().rect_filled(
-                                rect,
-                                egui::CornerRadius::same(5),
-                                colour(theme.ui.surface),
-                            );
+                            style::row(ui.painter(), theme, rect, false, true);
                             ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
                         }
                         ui.painter().text(

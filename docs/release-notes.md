@@ -9,8 +9,12 @@ The working tree after this pre-release adds saved tabs and session restore
 for rename, pin or unpin and duplicate. Phase 10 adds the snippet group palette, system
 export directory chooser, full SSH config import with import all, cursor shape and blink
 settings, link opening with an optional modifier, command-profile migration and recent
-profiles in the palette. The checks are in `docs/manual-verification.md` under Phase 9 and
-Phase 10.
+profiles in the palette. Phase 11 adds one slim sidebar rail with a sidebar switch, a
+theme-token widget style for lists and buttons, more profile icons, a circular colour
+picker, numeric sliders with arrow buttons and editable fields, a first-run walkthrough
+(`ui.onboarding`), a real Language selector with English, and a font list loaded after
+the first frame. The checks are in `docs/manual-verification.md` under Phase 9, Phase 10
+and Phase 11.
 
 ## What is in this release
 
@@ -54,9 +58,9 @@ Phase 10.
 - Custom theme editing (colours, rounding, borders, terminal grid background, logo
   colours) and a theme-based app icon are planned after v1. The built-in themes still
   change the whole window now.
-- Onboarding, a language selector beyond the English placeholder, broader list and
-  button styling, a faster startup split and an image rendering engine are not built.
-  Detaching tabs, splits or grids into separate windows is not built.
+- Translations beyond English, notifications, single-instance handoff, diagnostic
+  logging with rotation and an image rendering engine are not built. Detaching tabs,
+  splits or grids into separate windows is not built.
 - There is no signed package, no distribution-native package format (`.deb`, `.rpm`
   or Flatpak) and no automatic updater. The package is a relocatable tarball.
 - There is no plugin system and no extension API. Plugins are planned after v1.

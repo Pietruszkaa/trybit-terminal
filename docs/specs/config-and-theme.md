@@ -25,6 +25,7 @@ keep their runs out of the real one.
 
 ```toml
 theme = "dark"            # a theme name, or a theme file beside the config
+language = "en"           # interface language; English is the only one today
 font_family = "LiterationMono Nerd Font Mono"
 font_size = 14.0          # 6 to 48
 font_weight = 400         # 100 to 900, as Tabby's font weight
@@ -42,11 +43,11 @@ close_profile_tabs = true # close a profile tab when its session ends by itself
 restore_session = true    # false saves nothing and starts a fresh window
 link_key = ""             # empty opens on a plain click; else Ctrl, Shift, Alt or a combo
 recent_profiles = []      # names opened most recently, newest first
-sidebar = "folded"         # folded, dynamic or unfolded
-sidebar_width = 176       # the unfolded panel's width; a drag writes it, 112 to 360
+sidebar = true             # false hides the slim right rail
+onboarding = true          # false never shows the first-run walkthrough
 [keys]                    # one chord per action; an action named here takes its chord
 new_tab = "Ctrl+Shift+T"
-sidebar_mode = "Ctrl+Shift+B" # a missing action keeps its default chord
+sidebar = "Ctrl+Shift+B"   # a missing action keeps its default chord
 focus_left = "Ctrl+Shift+Alt+Left"
 palette = "Ctrl+Shift+P"
 snippet_group = "Ctrl+Shift+Space"
@@ -107,6 +108,14 @@ plain click, and the other values are `Ctrl`, `Shift`, `Alt`, `Ctrl+Shift`, `Ctr
 profile opens and ranks those profiles first in the command palette. Old command
 profiles in `[profiles]` still load and start; the profile form offers to turn one into a
 snippet and no longer offers a Command type.
+
+`ui.sidebar` switches the slim right rail on and off; `Ctrl+Shift+B` toggles the same
+switch at runtime, and the old `sidebar = "folded"|"dynamic"|"unfolded"` mode words and
+`sidebar_width` key are still read and then written back as the single switch. The old
+`[keys] sidebar_mode` chord name is read as `[keys] sidebar`. `ui.onboarding` controls
+the first-run walkthrough: it starts true, and Skip, Finish or Escape writes false so it
+shows once. `language` is checked against the supported list; English (`"en"`) is the
+only code until translations arrive.
 
 `ui.restore_session` saves the open window in `session.toml` beside the config file when
 the app exits, and restores it on the next start. It puts back tabs, splits, the active

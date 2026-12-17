@@ -58,6 +58,20 @@ pub enum Icon {
     Scissors,
     /// A cross of two lines: one more of something.
     Plus,
+    /// A key: its ring and its teeth.
+    Key,
+    /// A shield: protection or a gateway.
+    Shield,
+    /// Radio waves: a wireless network.
+    Wifi,
+    /// A screen on a stand: a desktop machine.
+    Monitor,
+    /// A screen with a keyboard: a portable machine.
+    Laptop,
+    /// A rocket: a build or deploy host.
+    Rocket,
+    /// An envelope: mail or a message host.
+    Mail,
 }
 
 /// The box the drawing was made in.
@@ -264,6 +278,79 @@ impl Icon {
                 line((12.0, 5.0), (12.0, 19.0)),
                 line((5.0, 12.0), (19.0, 12.0)),
             ],
+            // The key: its ring, its shaft and two teeth.
+            Icon::Key => vec![
+                Shape::circle_stroke(at(7.5, 15.5), 4.0 * scale, stroke),
+                line((10.5, 12.5), (20.0, 3.0)),
+                line((16.0, 7.0), (18.5, 9.5)),
+                line((18.5, 4.5), (20.5, 6.5)),
+            ],
+            // The shield: its top edge, sides and point.
+            Icon::Shield => vec![Shape::Path(egui::epaint::PathShape::closed_line(
+                vec![
+                    at(12.0, 2.5),
+                    at(20.0, 6.0),
+                    at(20.0, 12.0),
+                    at(12.0, 21.5),
+                    at(4.0, 12.0),
+                    at(4.0, 6.0),
+                ],
+                stroke,
+            ))],
+            // The wireless waves: three arcs above a dot.
+            Icon::Wifi => {
+                let arc = |radius: f32, spread: f32| {
+                    let mut points = Vec::new();
+                    for step in 0..=8 {
+                        let angle = -spread + spread * 2.0 * step as f32 / 8.0;
+                        points.push(at(12.0 + radius * angle.sin(), 18.0 - radius * angle.cos()));
+                    }
+                    Shape::line(points, stroke)
+                };
+                vec![
+                    arc(3.0, 0.6),
+                    arc(6.5, 0.65),
+                    arc(10.0, 0.7),
+                    dot(12.0, 19.0),
+                ]
+            }
+            // The monitor: its screen and its stand.
+            Icon::Monitor => vec![
+                boxed((2.0, 3.0), (22.0, 17.0), 2.0),
+                line((12.0, 17.0), (12.0, 21.0)),
+                line((7.0, 21.0), (17.0, 21.0)),
+            ],
+            // The laptop: its screen and its wide base.
+            Icon::Laptop => vec![
+                boxed((4.0, 4.0), (20.0, 16.0), 2.0),
+                Shape::line(vec![at(2.0, 20.0), at(4.0, 16.0)], stroke),
+                Shape::line(vec![at(22.0, 20.0), at(20.0, 16.0)], stroke),
+                line((2.0, 20.0), (22.0, 20.0)),
+            ],
+            // The rocket: its body, its window and its fins.
+            Icon::Rocket => vec![
+                Shape::Path(egui::epaint::PathShape::closed_line(
+                    vec![
+                        at(12.0, 2.5),
+                        at(16.0, 7.0),
+                        at(16.0, 13.0),
+                        at(19.0, 17.0),
+                        at(15.0, 16.0),
+                        at(12.0, 21.5),
+                        at(9.0, 16.0),
+                        at(5.0, 17.0),
+                        at(8.0, 13.0),
+                        at(8.0, 7.0),
+                    ],
+                    stroke,
+                )),
+                Shape::circle_stroke(at(12.0, 9.0), 1.8 * scale, stroke),
+            ],
+            // The envelope: its box and its flap.
+            Icon::Mail => vec![
+                boxed((2.5, 5.0), (21.5, 19.5), 2.0),
+                Shape::line(vec![at(3.0, 6.5), at(12.0, 13.0), at(21.0, 6.5)], stroke),
+            ],
         }
     }
 
@@ -276,6 +363,13 @@ impl Icon {
             Icon::Minimize | Icon::Maximize | Icon::Close | Icon::Pin => 18.0,
             Icon::Plus => 14.0,
             Icon::Scissors => 18.0,
+            Icon::Key
+            | Icon::Shield
+            | Icon::Wifi
+            | Icon::Monitor
+            | Icon::Laptop
+            | Icon::Rocket
+            | Icon::Mail => 20.0,
             Icon::Terminal
             | Icon::Server
             | Icon::Globe
@@ -292,7 +386,7 @@ impl Icon {
 
     /// The icons the profile popup offers, in the order it draws them. A curated list
     /// rather than the whole set: these are the ones a terminal host is likely to be.
-    pub const CURATED: [Icon; 15] = [
+    pub const CURATED: [Icon; 22] = [
         Icon::Terminal,
         Icon::Server,
         Icon::Globe,
@@ -300,6 +394,7 @@ impl Icon {
         Icon::Cloud,
         Icon::Database,
         Icon::Lock,
+        Icon::Key,
         Icon::GitBranch,
         Icon::Home,
         Icon::Package,
@@ -308,6 +403,12 @@ impl Icon {
         Icon::Cpu,
         Icon::Memory,
         Icon::Disk,
+        Icon::Monitor,
+        Icon::Laptop,
+        Icon::Wifi,
+        Icon::Shield,
+        Icon::Rocket,
+        Icon::Mail,
     ];
 
     /// The Lucide name this icon is drawn from, which is what a profile's `icon` key
@@ -336,6 +437,13 @@ impl Icon {
             Icon::Settings => "settings",
             Icon::Scissors => "scissors",
             Icon::Plus => "plus",
+            Icon::Key => "key",
+            Icon::Shield => "shield",
+            Icon::Wifi => "wifi",
+            Icon::Monitor => "monitor",
+            Icon::Laptop => "laptop",
+            Icon::Rocket => "rocket",
+            Icon::Mail => "mail",
         }
     }
 
@@ -353,7 +461,14 @@ impl Icon {
             "folder" | "folder-open" => Icon::Folder,
             "cloud" => Icon::Cloud,
             "database" => Icon::Database,
-            "lock" | "key" => Icon::Lock,
+            "lock" | "key-round" => Icon::Lock,
+            "key" => Icon::Key,
+            "shield" | "firewall" => Icon::Shield,
+            "wifi" | "wireless" => Icon::Wifi,
+            "monitor" | "desktop" => Icon::Monitor,
+            "laptop" | "computer" => Icon::Laptop,
+            "rocket" | "deploy" => Icon::Rocket,
+            "mail" | "email" | "envelope" => Icon::Mail,
             "git-branch" | "branch" | "git" => Icon::GitBranch,
             "home" | "house" => Icon::Home,
             "package" | "box" => Icon::Package,

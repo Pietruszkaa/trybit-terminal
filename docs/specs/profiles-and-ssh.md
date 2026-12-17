@@ -31,7 +31,10 @@ Command choice. An older command profile still loads and starts, and editing it 
 its command with a `Convert to snippet` button that turns the command into a global
 snippet and removes the profile. A font size must be 6 to 48 and a weight 100 to 900,
 the same limits as the global font settings. In the profile popup, theme, font family
-and font size are dropdown lists with `Use global` as the inheriting first entry.
+and font size are dropdown lists with `Use global` as the inheriting first entry. The
+icon picker offers the curated Lucide set (22 icons, including key, shield, wifi,
+monitor, laptop, rocket and mail), and the tile colour is chosen on a circular
+hue/saturation wheel with a brightness slider; the file still stores `#rrggbb`.
 
 ## The look
 

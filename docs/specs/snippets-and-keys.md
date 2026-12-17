@@ -58,10 +58,10 @@ logs      journalctl -u box        No key         [Edit] [Delete]
 ## Keys
 
 A `Keys` category lists every action the window answers with its chord: the sidebar's
-three modes, split, close pane, copy, paste, new tab, the settings panel and the command
+the sidebar toggle, split, close pane, copy, paste, new tab, the settings panel and the command
 palette. A press on a row starts listening, the next chord is taken, and a chord already
 in use is refused with the name of the action that has it. The file keeps a `[keys]`
-table: `sidebar_mode = "Ctrl+Shift+B"`. The palette's own `Ctrl+Shift+P` opens the search
+table: `sidebar = "Ctrl+Shift+B"` (the old name `sidebar_mode` is still read and written as `sidebar`). The palette's own `Ctrl+Shift+P` opens the search
 list over every window action (`docs/specs/window-shell.md`).
 
 The `Snippet group` action (`Ctrl+Shift+Space` by default) opens a palette-like list of

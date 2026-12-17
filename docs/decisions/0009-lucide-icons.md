@@ -26,7 +26,9 @@ colour and width. The processor and the two arrows keep the geometry of the Luci
 The memory card and the disk are rounded shapes that stand for the same pictures, because
 those two files are built from curves this brush does not draw; the difference is a
 rounded corner where the original has a notch. The `pin` icon keeps the set's outline but
-uses straight corners in place of its curves, for the same reason.
+uses straight corners in place of its curves, for the same reason. The additional profile
+icons (key, shield, wifi, monitor, laptop, rocket, mail) use the same hand-placed lines
+and arcs on the 24 by 24 grid.
 
 No icon font is added. Lucide publishes an icon font, but a font would need the same
 loading, licensing and fallback work as the terminal face and would draw an icon at the

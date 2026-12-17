@@ -68,25 +68,29 @@ command-profile migration and recent profiles in the palette. See
   load and start.
 - Recent profiles in the command palette, ranked beside the config profiles.
 
-## Phase 11: shell polish and startup
+## Phase 11: shell polish and startup (done)
+
+Done on 2026-12-17; see `docs/specs/window-shell.md` and
+`docs/specs/config-and-theme.md`.
 
 - Stylized lists and buttons across the settings panel, sidebar popups, palette and
-  snippet list, following the same theme tokens.
-- Remove the unfolded and dynamic sidebar modes now that hover names exist. Keep one
-  slim rail whose names slide out on hover, and migrate or remove the `sidebar`,
-  `sidebar_width` and `sidebar_mode` keys and the unfold drag grip.
-- Add more profile icons to the curated Lucide set.
-- Replace the three RGB profile colour sliders with a circular colour picker.
-- Use sliders with arrow buttons and hand-editable value fields for numeric settings
-  where a slider fits.
-- Onboarding on first run: a short walkthrough of profiles, snippets, themes and the
-  key chords.
-- Faster startup: show the window with the tab bar, sidebar, status bar and terminal
-  grid first, then load secondary panels and data after the first frame.
-- Real language support behind the Language setting. V1 ships the English placeholder
-  only; translations come after the first release.
-- Notifications, single-instance handoff and diagnostic logging with rotation when
-  they become worth their upkeep.
+  snippet list, following the same theme tokens (`src/ui/style.rs`).
+- Removed the unfolded and dynamic sidebar modes: one slim rail whose names slide out
+  on hover. `ui.sidebar` is now the on/off switch, `Ctrl+Shift+B` toggles it, the old
+  mode words and `ui.sidebar_width` are read and migrated, `[keys] sidebar_mode` is read
+  as `[keys] sidebar`, and the unfold grip is gone.
+- More profile icons in the curated Lucide set (key, shield, wifi, monitor, laptop,
+  rocket, mail, for 22 in all).
+- Circular hue/saturation wheel with a brightness slider in the profile popup instead
+  of the three RGB sliders.
+- Numeric settings use a slider with back and forward arrows and an editable field.
+- First-run onboarding walkthrough under `ui.onboarding`, shown once and written false
+  when dismissed.
+- The first frame shows the bar, rail, status band and grid; the settings font list is
+  loaded after the first frame (`Shell::load_families`).
+- Language is a validated config key (`language = "en"`) with an enabled selector;
+  English is the only entry. Translations, notifications, single-instance handoff and
+  diagnostic logging with rotation remain open after V1.
 
 ## Phase 12: custom themes and app icon (after V1 release)
 

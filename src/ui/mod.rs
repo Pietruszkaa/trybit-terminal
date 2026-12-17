@@ -8,6 +8,7 @@
 pub mod context_menu;
 pub mod icons;
 pub mod layout;
+pub mod onboarding;
 pub mod palette;
 pub mod profile_form;
 pub mod profile_menu;
@@ -20,6 +21,7 @@ pub mod snippet_list;
 pub mod snippet_palette;
 pub mod status_bar;
 pub mod strings;
+pub mod style;
 pub mod switcher;
 pub mod tab_menu;
 pub mod title_bar;
@@ -51,4 +53,6 @@ pub enum Chosen {
     Settings(settings::Change),
     /// The answer to the broken session file notice.
     Session(session_notice::Choice),
+    /// The first-run walkthrough was dismissed.
+    OnboardingDone,
 }
