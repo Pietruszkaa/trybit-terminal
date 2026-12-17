@@ -11,27 +11,27 @@ stay open until the owner sees them in the running window.
 Use a scratch config so the real config stays untouched:
 `TRYBIT_TERMINAL_CONFIG=/tmp/trybit-check/config.toml`.
 
-- [ ] Press `Ctrl+Shift+Space` on a profile tab: the snippet group palette lists that
+- [✓] Press `Ctrl+Shift+Space` on a profile tab: the snippet group palette lists that
   profile's pinned snippets and the global snippets. Typing filters, arrows move, Enter
   or a press runs the chosen snippet in the focused pane. Escape and outside clicks close
   it; per-snippet chords still work.
-- [ ] Settings > Terminal: choose an export directory with `Choose…`; the desktop
+- [✓] Settings > Terminal: choose an export directory with `Choose…`; the desktop
   directory dialog opens and the chosen path is saved. `Clear` returns to beside the
   program. Export to file writes into the chosen directory.
 - [ ] Mirror a `~/.ssh/config` with a Host alias, Include, Match, ProxyJump and an
   explicit IdentityFile. The profile form's import list shows the aliases; picking one
   fills host/user/port/hops/key, and `Import all` adds one profile per host. Opening an
   imported host runs system `ssh` with the alias as the target so the config applies.
-- [ ] Settings > Terminal cursor shape walks block, bar and underline; each draws that
+- [✓] Settings > Terminal cursor shape walks block, bar and underline; each draws that
   shape. Turning cursor blinking off keeps the cursor steady; input brings a blinked-off
   cursor back.
-- [ ] Move the pointer over an `https://` link or an OSC 8 link: the cursor becomes a
+- [✓] Move the pointer over an `https://` link or an OSC 8 link: the cursor becomes a
   hand. With `ui.link_key = ""` a plain click opens it in the desktop browser. With
   `Ctrl` set, a plain click selects text and Ctrl+click opens the link.
-- [ ] Edit an older command profile: the form shows its command and `Convert to snippet`
+- [✓] Edit an older command profile: the form shows its command and `Convert to snippet`
   instead of a Command type. Converting creates a global snippet and removes the profile;
   old command profiles still start from the config.
-- [ ] Open profiles, then open the command palette and type part of a name: recently
+- [✓] Open profiles, then open the command palette and type part of a name: recently
   opened profiles rank ahead of other matching profiles, and `ui.recent_profiles` is
   written newest first in the config.
 
@@ -62,7 +62,7 @@ Use a scratch config so the real session file stays untouched:
 - [✓] Turn Restore tabs and sessions off in Settings > User interface, close and start
   again: a fresh window opens and no `session.toml` is written. Turn it back on and close
   the window: `session.toml` appears beside the config.
-- [ ] Put broken TOML in `session.toml` and start: stderr names the file and the reason,
+- [✓] Put broken TOML in `session.toml` and start: stderr names the file and the reason,
   the window opens with one plain tab, and a notice shows the error with Keep file and
   Delete session file. Delete removes the file and the next exit writes a fresh one; Keep
   leaves the file alone and the next exit does not overwrite it.
@@ -80,7 +80,7 @@ Use a scratch config so the real session file stays untouched:
   and its `+` is larger than the tab's cross.
 - [✓] The Look group shows a swatch of the theme lead colour beside the theme list.
   The User interface group shows Show logo and a disabled Language row with English.
-- [ ] Memory in the status bar shows only a percentage, for example `33%`.
+- [✓] Memory in the status bar shows only a percentage, for example `33%`.
 - [✓] The command palette is wide enough for longer action labels.
 - [✓] New profile opens as SSH. The Command choice is hidden for a new profile and
   shown when editing an older command profile. The popup is narrower and taller, and
@@ -91,15 +91,15 @@ Use a scratch config so the real session file stays untouched:
 
 ## Additional V1 notes
 
-- [ ] Profile and snippet popups have an `×` at the top right that closes them without
+- [✓] Profile and snippet popups have an `×` at the top right that closes them without
   saving. Escape and Cancel still work.
-- [ ] The Settings panel has no Vault group; profile passwords stay under Host
+- [✓] The Settings panel has no Vault group; profile passwords stay under Host
   credentials in the profile popup.
-- [ ] With several profiles, moving the pointer along the rail keeps several names
+- [✓] With several profiles, moving the pointer along the rail keeps several names
   above and below it readable, not only the nearest one.
-- [ ] Export to file shows a small popup at the bottom center with the saved path for a
+- [✓] Export to file shows a small popup at the bottom center with the saved path for a
   few seconds, from both the terminal menu and the command palette.
-- [ ] The theme list in Look shows lowercase IDs: `dark`, `dark-red`, `dark-green`,
+- [✓] The theme list in Look shows lowercase IDs: `dark`, `dark-red`, `dark-green`,
   `dark-blue`, `light`, `light-red`, `light-green`, `light-blue`, not `Dark` or
   `Dark, red lead`.
 

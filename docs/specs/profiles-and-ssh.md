@@ -82,9 +82,12 @@ environment:
 The profile form's `Import from ~/.ssh/config` reads literal `Host` aliases through
 `Include` files and asks `ssh -G -F <config> <alias>` for each alias, so `Match` rules,
 `HostName`, `User`, `Port`, `ProxyJump`, explicit `IdentityFile` and agent settings
-resolve as the system `ssh` resolves them. The alias is stored as the profile's host,
-so `ssh` still reads the config file; `Import all` creates one profile per host with a
-unique name.
+resolve as the system `ssh` resolves them. The identity file comes from the explicit
+`IdentityFile` value, with `~`, relative paths and `%` tokens expanded; when the config
+names no key, the first default identity file that exists on disk is taken, so a
+key-only host that relies on `~/.ssh/id_ed25519` gets that key in its profile. The alias
+is stored as the profile's host, so `ssh` still reads the config file; `Import all`
+creates one profile per host with a unique name.
 
 The user's `~/.ssh/config`, agent and `known_hosts` are otherwise in charge. When
 the child exits with an error, the pane's visible text is checked with
