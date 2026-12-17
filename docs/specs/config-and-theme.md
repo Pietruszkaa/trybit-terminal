@@ -35,7 +35,7 @@ cursor_style = "block"    # block, bar or underline
 cursor_blink = true       # false keeps the cursor steady
 margin = 0                # 0 to 64 px of empty border around the grid
 export_dir = ""           # where Export to file writes; empty: beside the program
-scrollback = 3500         # 0 to 1,000,000
+scrollback = 3500         # 0 to 50,000
 [ui]
 logo = true                # false hides the logo and moves the tabs left
 status_bar = true         # the off switch for the band at the bottom
@@ -109,15 +109,17 @@ profile opens and ranks those profiles first in the command palette. Old command
 profiles in `[profiles]` still load and start; the profile form offers to turn one into a
 snippet and no longer offers a Command type.
 
-`ui.sidebar` switches the slim right rail on and off; `Ctrl+Shift+B` toggles the same
-switch at runtime, and the old `sidebar = "folded"|"dynamic"|"unfolded"` mode words and
-`sidebar_width` key are still read and then written back as the single switch. The old
-`[keys] sidebar_mode` chord name is read as `[keys] sidebar`. `ui.onboarding` controls
-the first-run walkthrough: the newly written default file sets it true, and Skip, Finish
-or Escape writes false so it shows once. A file that lacks the key defaults to false, so
-an existing config never sees the walkthrough after an upgrade. The User interface group
-has the same switch and a `Show again` button that opens the walkthrough at once without
-changing the key. `language` is checked against the supported list; English (`"en"`) is
+`ui.sidebar` shows or hides the slim right rail; `Ctrl+Shift+B` toggles the same switch
+at runtime, and a `Settings` button appears in the title bar while the rail is hidden,
+so Settings stays available when the rail is off. The old `sidebar = "folded"|"dynamic"|
+"unfolded"` mode words and `sidebar_width` key are still read and then written back as
+the single switch. The old `[keys] sidebar_mode` chord name is read as `[keys] sidebar`.
+The Settings panel has no sidebar switch. `ui.onboarding` records the first-run
+walkthrough: the newly written default file sets it true, and Skip, Finish or Escape
+writes false so it shows once. A file that lacks the key defaults to false, so an
+existing config never sees the walkthrough after an upgrade. The User interface group
+has a `Show again` button that opens the walkthrough at once without changing the key.
+The scrollback limit is 0 to 50,000 lines; a larger value is refused at load. `language` is checked against the supported list; English (`"en"`) is
 the only code until translations arrive.
 
 `ui.restore_session` saves the open window in `session.toml` beside the config file when

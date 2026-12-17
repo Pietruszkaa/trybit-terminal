@@ -151,28 +151,56 @@ pub const SETTINGS_CURSOR_SHAPE: &str = "Cursor shape";
 pub const SETTINGS_CURSOR_BLINK: &str = "Cursor blinking";
 pub const SETTINGS_LINK_KEY: &str = "Open links with";
 pub const SETTINGS_LINK_NONE: &str = "No key";
-pub const SETTINGS_SIDEBAR: &str = "Sidebar";
 pub const SETTINGS_MARGIN: &str = "Margin";
 pub const SETTINGS_STATUS_BAR: &str = "Status bar";
 pub const SETTINGS_CLOSE_PROFILE_TABS: &str = "Close a profile tab at the end";
 pub const SETTINGS_LOGO: &str = "Show logo";
 pub const SETTINGS_RESTORE_SESSION: &str = "Restore tabs and sessions";
-pub const SETTINGS_ONBOARDING: &str = "First-run walkthrough";
+pub const SETTINGS_ONBOARDING: &str = "Walkthrough";
 pub const SETTINGS_ONBOARDING_AGAIN: &str = "Show again";
 pub const SETTINGS_LANGUAGE: &str = "Language";
 pub const LANGUAGE_ENGLISH: &str = "English";
 
-/// The first-run walkthrough: a page per thing the window offers.
+/// The first-run walkthrough: a page per part of the window, with its keys.
 pub const ONBOARDING_TITLE: &str = "Welcome to TryBit Terminal";
 pub const ONBOARDING_PROFILES_TITLE: &str = "Profiles";
 pub const ONBOARDING_PROFILES_TEXT: &str =
-    "A profile is a saved host: the sidebar tile opens its tab, and a right press edits it.";
+    "The sidebar has one tile for each saved profile. Click a tile to open its tab. Shift+click opens another tab. Right-click a tile to edit or delete it. The + tile makes a new profile.";
+pub const ONBOARDING_TABS_TITLE: &str = "Tabs and panes";
+pub const ONBOARDING_TABS_TEXT: &str =
+    "The title bar holds your tabs. Click + for a new terminal, drag a tab to move it, or right-click a tab to rename, pin or duplicate it.";
 pub const ONBOARDING_SNIPPETS_TITLE: &str = "Snippets";
-pub const ONBOARDING_SNIPPETS_TEXT: &str = "A snippet types saved text into the terminal. Pin it to a profile, or run it in every terminal.";
-pub const ONBOARDING_THEMES_TITLE: &str = "Themes";
-pub const ONBOARDING_THEMES_TEXT: &str = "The theme changes the whole window without a restart. Pick one in Settings or the command palette.";
-pub const ONBOARDING_KEYS_TITLE: &str = "Keys";
-pub const ONBOARDING_KEYS_TEXT: &str = "Every chord is yours to change in Settings. The command palette lists every action and its chord.";
+pub const ONBOARDING_SNIPPETS_TEXT: &str =
+    "A snippet saves text that you run again and again. Click the snippets tile to open its list. Pin a snippet to a profile, or let it run in every terminal.";
+pub const ONBOARDING_SETTINGS_TITLE: &str = "Settings and themes";
+pub const ONBOARDING_SETTINGS_TEXT: &str =
+    "Open Settings for the theme, font, scrollback, status bar and keys. Every change applies at once and is saved to the config file. Open the command palette to search every action and its key.";
+pub const ONBOARDING_TERMINAL_TITLE: &str = "The terminal";
+pub const ONBOARDING_TERMINAL_TEXT: &str =
+    "Click the terminal to type. Use the wheel or Shift+PageUp and Shift+PageDown to move through the scrollback. Shift+End goes to the newest line.";
+/// The keys the walkthrough lists under a page, with what each one does.
+pub const ONBOARDING_KEY_NEW_TAB: &str = "New tab";
+pub const ONBOARDING_KEY_SPLIT_SIDE: &str = "Split side by side";
+pub const ONBOARDING_KEY_SPLIT_STACKED: &str = "Split stacked";
+pub const ONBOARDING_KEY_FOCUS: &str = "Move between panes";
+pub const ONBOARDING_KEY_CLOSE_PANE: &str = "Close pane";
+pub const ONBOARDING_KEY_SNIPPETS: &str = "Open the snippet group";
+pub const ONBOARDING_KEY_SETTINGS: &str = "Open Settings";
+pub const ONBOARDING_KEY_PALETTE: &str = "Command palette";
+pub const ONBOARDING_KEY_COPY: &str = "Copy";
+pub const ONBOARDING_KEY_PASTE: &str = "Paste";
+pub const ONBOARDING_KEY_NEXT_TAB: &str = "Next tab";
+pub const ONBOARDING_CHORD_NEW_TAB: &str = "Ctrl+Shift+T";
+pub const ONBOARDING_CHORD_SPLIT_SIDE: &str = "Ctrl+Shift+D";
+pub const ONBOARDING_CHORD_SPLIT_STACKED: &str = "Ctrl+Shift+E";
+pub const ONBOARDING_CHORD_FOCUS: &str = "Ctrl+Shift+Alt+Arrow";
+pub const ONBOARDING_CHORD_CLOSE_PANE: &str = "Ctrl+Shift+W";
+pub const ONBOARDING_CHORD_SNIPPETS: &str = "Ctrl+Shift+Space";
+pub const ONBOARDING_CHORD_SETTINGS: &str = "Ctrl+Shift+S";
+pub const ONBOARDING_CHORD_PALETTE: &str = "Ctrl+Shift+P";
+pub const ONBOARDING_CHORD_COPY: &str = "Ctrl+Shift+C";
+pub const ONBOARDING_CHORD_PASTE: &str = "Ctrl+Shift+V";
+pub const ONBOARDING_CHORD_NEXT_TAB: &str = "Ctrl+Tab";
 pub const ONBOARDING_BACK: &str = "Back";
 pub const ONBOARDING_NEXT: &str = "Next";
 pub const ONBOARDING_FINISH: &str = "Finish";

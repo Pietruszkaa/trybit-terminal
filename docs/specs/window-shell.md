@@ -131,6 +131,8 @@ One slim rail at the right edge, under the title bar and above the status bar
 it, 38 points square. There is one mode: names slide out of the rail on hover. The old
 folded, dynamic and unfolded modes, the `ui.sidebar_width` key and the unfold drag grip
 are gone; `ui.sidebar = false` hides the rail and `Ctrl+Shift+B` toggles the same switch.
+Settings has no sidebar switch. While the rail is hidden, a `Settings` button sits in
+the title bar left of the window buttons, so the panel stays reachable.
 
 - A profile is a tile with an icon and a background colour. The config names both beside
 the command; the icon is a Lucide name (`terminal`, `server`, `globe`, `folder`, `cloud`,
@@ -216,10 +218,10 @@ shown at a time on the right:
   (or the font's own bold cut), the font size, the weight of normal text and the weight of
   bold text;
 - **Terminal**: the scrollback, the cursor shape, cursor blinking, the modifier needed to open links, and the directory "Export to file" writes to (chosen with `Choose…` in the system directory dialog, or cleared back to beside the program);
-- **User interface**: the sidebar switch, the empty border around the grid, the logo
-  switch, the first-run walkthrough switch with `Show again`, the Language selector
-  (English today), the status bar switch, whether a profile tab closes at the end, and
-  the Restore tabs and sessions switch;
+- **User interface**: the empty border around the grid, the logo switch, the `Show
+  again` walkthrough button, the Language selector (English today), the status bar
+  switch, whether a profile tab closes at the end, and the Restore tabs and sessions
+  switch;
 - **Status bar**: the style (percents or bars), the five switches of the band and the
   mounts it measures;
 - **Keys**: one row per action, with the chord that runs it;
@@ -252,13 +254,16 @@ their rows through the same helper.
 
 ## First-run walkthrough and startup
 
-When `ui.onboarding` is true, a small walkthrough appears over the window on start
-(`src/ui/onboarding.rs`): one page each for profiles, snippets, themes and key chords,
-with Back, Skip and Next or Finish. Skip, Finish or Escape closes it and writes
-`ui.onboarding = false`, so it appears once. A newly written first-run config sets the
-key true; a file that lacks the key defaults to false, so existing configs do not show
-the walkthrough after an upgrade. A file with the key false never opens it on start;
-`Show again` in the User interface group opens it at once.
+When `ui.onboarding` is true, a walkthrough appears over the window on start
+(`src/ui/onboarding.rs`): pages for profiles, tabs and panes, snippets, settings and
+themes, and the terminal. Each page gives more than one sentence, lists the keys that
+work there, and points at the part of the window it describes with an accent frame and a
+line from the card. Back, Skip and Next or Finish move through it. Skip, Finish or Escape
+closes it and writes `ui.onboarding = false`, so it appears once. A newly written
+first-run config sets the key true; a file that lacks the key defaults to false, so
+existing configs do not show the walkthrough after an upgrade. A file with the key false
+never opens it on start; `Show again` in the User interface group opens it at once. There
+is no switch for it in Settings.
 
 Startup draws the window with the tab bar, rail, status band and terminal grid first.
 The list of installed font families for the settings panel's font chooser is collected

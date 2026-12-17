@@ -135,7 +135,7 @@ fn the_logo_can_be_hidden_and_the_tabs_move_left() {
         ..Default::default()
     };
     let _ = ctx.run(input, |ctx| {
-        show(ctx, &theme(), &tabs(), &mut bar, false);
+        show(ctx, &theme(), &tabs(), &mut bar, false, false);
     });
     assert_eq!(bar.logo, Rect::NOTHING, "no logo is drawn");
     assert!(

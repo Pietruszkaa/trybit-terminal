@@ -35,6 +35,7 @@ pub(super) struct Placement {
     pub(super) full: Rect,
     pub(super) controls: Rect,
     pub(super) left: f32,
+    pub(super) show_settings: bool,
 }
 
 /// The strip's geometry for one frame, shared with the tab drawing.
@@ -67,9 +68,14 @@ pub(super) fn show(
 
     // The strip: every tab the same width, which shrinks as the tabs multiply,
     // down to `TAB_MIN`, and then the strip scrolls under the pointer's wheel.
+    let right_limit = if at.show_settings {
+        controls.left() - super::CONTROL - BEFORE_BUTTON
+    } else {
+        controls.left() - BEFORE_BUTTON
+    };
     let strip = Rect::from_min_max(
         egui::pos2(x, full.top()),
-        egui::pos2((controls.left() - BEFORE_BUTTON).max(x), full.bottom()),
+        egui::pos2(right_limit.max(x), full.bottom()),
     );
     // The tabs live in the strip's left part, and the new-tab button keeps the
     // slot at its right end: a tab never runs under the button, however many

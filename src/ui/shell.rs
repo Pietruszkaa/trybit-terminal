@@ -312,7 +312,14 @@ impl Shell {
             // (buttons, fields, sliders, scroll bars) draws in the same look.
             style::apply(ctx, theme);
             // The tab bar is always drawn; the logo inside it can be switched off.
-            if let Some(action) = title_bar::show(ctx, theme, tabs, &mut self.bar, config.logo) {
+            if let Some(action) = title_bar::show(
+                ctx,
+                theme,
+                tabs,
+                &mut self.bar,
+                config.logo,
+                !config.sidebar,
+            ) {
                 chosen = Some(Chosen::Bar(action));
             }
             // The sidebar comes before the status bar: the column runs to the window's
@@ -403,7 +410,19 @@ impl Shell {
                 chosen = Some(Chosen::Session(choice));
             }
             // The first-run walkthrough sits over every other surface while it is out.
-            if self.onboarding.show(ctx, theme) {
+            let rail = sidebar.targets();
+            let bar_rect = self.bar.strip;
+            let settings_button = self.bar.settings;
+            let onboard_targets = onboarding::Targets {
+                profile: rail.profile,
+                snippets: rail.snippets,
+                settings: rail
+                    .settings
+                    .or_else(|| settings_button.is_positive().then_some(settings_button)),
+                tabs: bar_rect.is_positive().then_some(bar_rect),
+                terminal: Some(ctx.available_rect()),
+            };
+            if self.onboarding.show(ctx, theme, &onboard_targets) {
                 chosen = Some(Chosen::OnboardingDone);
             }
             // The export notice sits above every surface for a few seconds.

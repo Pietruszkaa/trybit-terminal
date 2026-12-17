@@ -97,6 +97,19 @@ pub struct Sidebar {
     /// Where the names were drawn on the last frame: the pointer on one of them keeps it
     /// out, even though the name reaches further left than the band that brings it out.
     names: Vec<Rect>,
+    /// Where the first profile tile, the snippets tile and the settings tile were drawn
+    /// on the last frame, so the walkthrough can point at them.
+    profile_tile: Option<Rect>,
+    snippets_tile: Rect,
+    settings_tile: Rect,
+}
+
+/// Where the rail's parts were drawn on the last frame, in logical points.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Targets {
+    pub profile: Option<Rect>,
+    pub snippets: Option<Rect>,
+    pub settings: Option<Rect>,
 }
 
 impl Default for Sidebar {
@@ -106,6 +119,9 @@ impl Default for Sidebar {
             weights: Vec::new(),
             pulse: Vec::new(),
             names: Vec::new(),
+            profile_tile: None,
+            snippets_tile: Rect::NOTHING,
+            settings_tile: Rect::NOTHING,
         }
     }
 }
@@ -145,9 +161,24 @@ impl Sidebar {
         }
     }
 
+    /// Where the rail's parts were drawn on the last frame. A hidden rail has none.
+    pub fn targets(&self) -> Targets {
+        if !self.visible {
+            return Targets::default();
+        }
+        Targets {
+            profile: self.profile_tile,
+            snippets: Some(self.snippets_tile).filter(|rect| rect.is_positive()),
+            settings: Some(self.settings_tile).filter(|rect| rect.is_positive()),
+        }
+    }
+
     /// Draws the rail for one frame and answers what a press asked for, if anything.
     pub fn show(&mut self, ctx: &egui::Context, theme: &Theme, rows: &[Row<'_>]) -> Option<Event> {
         if !self.visible {
+            self.profile_tile = None;
+            self.snippets_tile = Rect::NOTHING;
+            self.settings_tile = Rect::NOTHING;
             return None;
         }
         let ui_theme = &theme.ui;
@@ -243,6 +274,7 @@ impl Sidebar {
                 }
 
                 let mut shown = Vec::new();
+                self.profile_tile = None;
                 for (index, slot) in slots.iter().enumerate() {
                     let weight = self.weights[index];
                     let base = centre(full, index, profiles);
@@ -284,6 +316,14 @@ impl Sidebar {
                     );
                     if response.hovered() {
                         ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
+                    }
+                    match slot {
+                        Slot::Row(_) if self.profile_tile.is_none() => {
+                            self.profile_tile = Some(tile)
+                        }
+                        Slot::Row(_) | Slot::Plus => {}
+                        Slot::Snippet => self.snippets_tile = tile,
+                        Slot::Settings => self.settings_tile = tile,
                     }
                     if response.clicked() {
                         asked = match slot {

@@ -51,6 +51,8 @@ pub enum Action {
     RenameTab { index: usize, name: Option<String> },
     /// Add a tab.
     NewTab,
+    /// Open the settings panel, from the button shown when the sidebar is hidden.
+    Settings,
     /// A press on the bar itself: the window follows the pointer, because it has no frame
     /// of its own to drag.
     MoveWindow,
@@ -103,6 +105,8 @@ pub struct Bar {
     pub logo: Rect,
     /// The band the tabs live in, and the width each one was drawn at.
     pub strip: Rect,
+    /// Where the settings button was drawn, while the sidebar is hidden.
+    pub settings: Rect,
     pub tab_width: f32,
     /// How far the strip can scroll, and how far it has: both 0 while the tabs fit.
     pub scroll_max: f32,
@@ -136,6 +140,7 @@ impl Default for Bar {
             tabs: Vec::new(),
             logo: Rect::NOTHING,
             strip: Rect::NOTHING,
+            settings: Rect::NOTHING,
             tab_width: 0.0,
             scroll_max: 0.0,
             scroll: 0.0,
@@ -201,9 +206,11 @@ pub fn show(
     tabs: &[Tab],
     bar: &mut Bar,
     logo: bool,
+    show_settings: bool,
 ) -> Option<Action> {
     bar.hits.clear();
     bar.tabs.clear();
+    bar.settings = Rect::NOTHING;
     let ui_theme = &theme.ui;
     let mut action = None;
     let pointer = ctx.input(|input| input.pointer.interact_pos());
@@ -252,8 +259,14 @@ pub fn show(
                     full,
                     controls,
                     left: x,
+                    show_settings,
                 },
             );
+            if show_settings {
+                if let Some(chosen) = chrome::settings_button(ui, ui_theme, controls, bar) {
+                    action = Some(chosen);
+                }
+            }
             if let Some(chosen) = chrome::window_buttons(ui, ui_theme, controls, bar) {
                 action = Some(chosen);
             }

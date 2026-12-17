@@ -226,16 +226,20 @@ keyring stay untouched, then remove the scratch config and test entries.
 
 ## Phase 11: shell polish and startup
 
-- [ ] A newly written first-run config shows the walkthrough (profiles, snippets,
-  themes, keys). Back, Next, Skip, Finish and Escape work; dismissing it writes
-  `onboarding = false` and the next start does not show it. An existing config file
-  without the `onboarding` key does not show it. Setting `onboarding = true` in the file
-  shows it on the next start, and `Show again` in Settings opens it at once.
+- [ ] A newly written first-run config shows the walkthrough (profiles, tabs and panes,
+  snippets, settings and themes, the terminal), with a frame on the part of the window
+  each page names and the keys for that part. Back, Next, Skip, Finish and Escape work;
+  dismissing it writes `onboarding = false` and the next start does not show it. An
+  existing config file without the `onboarding` key does not show it. Setting
+  `onboarding = true` in the file shows it on the next start, and `Show again` in
+  Settings opens it at once. Settings has no walkthrough switch.
 - [ ] The numeric rows show the new value in their text field at once after an arrow,
-  a slider drag or a typed value with Enter; no old draft stays in the field.
-- [ ] The sidebar is one slim rail: hover names work, `Ctrl+Shift+B` shows and hides it,
-  and Show sidebar in Settings matches the file. An old config with `sidebar = "folded"`
-  and `sidebar_width` loads and writes back as `sidebar = true` without those keys.
+  a slider drag or a typed value with Enter; no old draft stays in the field. Values in
+  the step boxes and numeric fields are centred. The Scrollback row stops at 50000.
+- [ ] The sidebar is one slim rail: hover names work, and `Ctrl+Shift+B` shows and hides
+  it. When it is hidden, a Settings button in the title bar opens the panel. Settings
+  has no sidebar switch. An old config with `sidebar = "folded"` and `sidebar_width`
+  loads and writes back as `sidebar = true` without those keys.
 - [ ] The old chord name `[keys] sidebar_mode` still works and is written as
   `[keys] sidebar` on the next save.
 - [ ] Profile icons: the expanded curated grid shows the new key, shield, wifi, monitor,

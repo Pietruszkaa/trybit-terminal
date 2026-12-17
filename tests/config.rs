@@ -295,7 +295,8 @@ fn a_broken_file_is_refused_without_panicking() {
 fn a_value_out_of_range_is_refused() {
     let err = parse("font_size = 200.0\n").unwrap_err();
     assert!(err.contains("font_size"), "{err}");
-    assert!(parse("scrollback = 1000001\n").is_err());
+    assert!(parse("scrollback = 50001\n").is_err());
+    assert!(parse("scrollback = 50000\n").is_ok());
     assert!(parse("font_size = 6.0\n").is_ok());
 }
 

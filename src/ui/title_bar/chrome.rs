@@ -77,6 +77,40 @@ pub(super) fn controls(full: Rect) -> Rect {
     )
 }
 
+/// The settings button, just left of the window buttons, while the sidebar is hidden.
+/// It keeps Settings reachable when the rail is off.
+pub(super) fn settings_button(
+    ui: &egui::Ui,
+    ui_theme: &Ui,
+    controls: Rect,
+    bar: &mut Bar,
+) -> Option<Action> {
+    let rect = Rect::from_min_max(
+        egui::pos2(controls.left() - super::CONTROL - 4.0, controls.top()),
+        egui::pos2(controls.left() - 4.0, controls.bottom()),
+    );
+    let response = ui
+        .interact(rect, ui.id().with("title-settings"), egui::Sense::click())
+        .on_hover_cursor(CursorIcon::PointingHand);
+    let hovered = response.hovered();
+    if hovered {
+        ui.painter()
+            .rect_filled(rect, CornerRadius::same(6), colour(ui_theme.surface_2));
+    }
+    let tint = if hovered {
+        colour(ui_theme.text)
+    } else {
+        colour(ui_theme.text_muted)
+    };
+    let boxed = Rect::from_center_size(rect.center(), Vec2::splat(CONTROL_ICON));
+    for shape in Icon::Settings.shapes(boxed, tint) {
+        ui.painter().add(shape);
+    }
+    bar.settings = rect;
+    bar.hits.push((rect, Action::Settings));
+    response.clicked().then_some(Action::Settings)
+}
+
 /// The window buttons: a line, a square and a cross, at the bar's right end. The close
 /// one turns red under the pointer, as a tab's cross does.
 pub(super) fn window_buttons(

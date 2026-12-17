@@ -65,8 +65,6 @@ pub enum Change {
     LinkKey(String),
     /// The mounts the status bar measures, as the file names them.
     DiskMounts(Vec<String>),
-    /// Whether the slim sidebar rail is shown.
-    Sidebar(bool),
     /// The interface language code.
     Language(String),
     /// The empty border the grid keeps from every edge of the window.
@@ -76,8 +74,6 @@ pub enum Change {
     Logo(bool),
     /// Whether a profile tab closes when its session ends by itself.
     CloseProfileTabs(bool),
-    /// Whether the first-run walkthrough opens on the next start.
-    Onboarding(bool),
     /// Opens the walkthrough now, without changing the config.
     OnboardingAgain,
     /// Whether tabs and sessions are saved and restored between runs.
@@ -523,12 +519,13 @@ fn stepped(ui: &mut egui::Ui, theme: &Theme, value: &str) -> (bool, bool) {
                 ),
             )
             .clicked();
-        ui.allocate_ui_with_layout(
-            Vec2::new(74.0, 28.0),
-            Layout::centered_and_justified(egui::Direction::LeftToRight),
-            |ui| {
-                ui.label(RichText::new(value).size(14.0).color(colour(theme.ui.text)));
-            },
+        let (boxed, _) = ui.allocate_exact_size(Vec2::new(74.0, 28.0), egui::Sense::hover());
+        ui.painter().text(
+            boxed.center(),
+            egui::Align2::CENTER_CENTER,
+            value,
+            egui::FontId::proportional(14.0),
+            colour(theme.ui.text),
         );
         forward = ui
             .add_sized(
@@ -605,7 +602,10 @@ fn number_row(
         // reads the current value every frame, so an arrow or slider change is visible in
         // it at once.
         let mut text = numbers.remove(id).unwrap_or_else(|| current.clone());
-        let response = ui.add_sized(Vec2::new(56.0, ROW), egui::TextEdit::singleline(&mut text));
+        let response = ui.add_sized(
+            Vec2::new(56.0, ROW),
+            egui::TextEdit::singleline(&mut text).horizontal_align(Align::Center),
+        );
         if pending.is_some() {
             numbers.remove(id);
             *change = Some(make(display));
@@ -846,11 +846,6 @@ fn interface(
     numbers: &mut std::collections::HashMap<&'static str, String>,
 ) {
     heading(ui, theme, strings::SETTINGS_WINDOW);
-    row(ui, theme, strings::SETTINGS_SIDEBAR, |ui| {
-        if let Some(on) = toggle(ui, config.sidebar) {
-            *change = Some(Change::Sidebar(on));
-        }
-    });
     number_row(
         ui,
         theme,
@@ -869,10 +864,6 @@ fn interface(
         }
     });
     row(ui, theme, strings::SETTINGS_ONBOARDING, |ui| {
-        if let Some(on) = toggle(ui, config.onboarding) {
-            *change = Some(Change::Onboarding(on));
-        }
-        ui.add_space(6.0);
         if ui.button(strings::SETTINGS_ONBOARDING_AGAIN).clicked() {
             *change = Some(Change::OnboardingAgain);
         }

@@ -28,7 +28,7 @@ fn the_walkthrough_draws_its_first_page_and_closes_on_escape() {
     let mut words = Vec::new();
     for _ in 0..2 {
         let output = ctx.run(input(Vec::new()), |ctx| {
-            let _ = state.show(ctx, &theme);
+            let _ = state.show(ctx, &theme, &onboarding::Targets::default());
         });
         words.clear();
         for clipped in &output.shapes {
@@ -56,8 +56,8 @@ fn the_walkthrough_draws_its_first_page_and_closes_on_escape() {
             repeat: false,
             modifiers: Modifiers::NONE,
         };
-        ctx.run(input(vec![escape]), |ctx| {
-            done |= state.show(ctx, &theme);
+        let _ = ctx.run(input(vec![escape]), |ctx| {
+            done |= state.show(ctx, &theme, &onboarding::Targets::default());
         });
     }
     assert!(done, "Escape dismisses the walkthrough and reports it");

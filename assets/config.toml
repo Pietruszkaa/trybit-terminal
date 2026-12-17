@@ -32,7 +32,7 @@ margin = 0
 # Where "Export to file" writes. Empty means the program's own directory.
 export_dir = ""
 
-# Lines kept above the screen.
+# Lines kept above the screen, 0 to 50000.
 scrollback = 3500
 
 # Commands a terminal can be started with, by name. Each one is a tile in the sidebar,
@@ -90,7 +90,7 @@ link_key = ""
 recent_profiles = []
 # The slim right sidebar rail. Names slide out on hover. false hides the rail.
 sidebar = true
-# Whether the first-run walkthrough still shows. Dismissing it writes false here.
+# Whether the first-run walkthrough still shows. Skip, Finish or Escape writes false here.
 onboarding = true
 
 # The chords the window answers. An action the table does not name keeps its chord, and

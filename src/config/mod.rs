@@ -24,7 +24,7 @@ pub const FONT_WEIGHT: std::ops::RangeInclusive<u16> = 100..=900;
 /// The largest border the window keeps around the grid, in logical pixels.
 pub const MARGIN: std::ops::RangeInclusive<u32> = 0..=64;
 /// The largest scrollback the config accepts, in lines.
-pub const SCROLLBACK: std::ops::RangeInclusive<usize> = 0..=1_000_000;
+pub const SCROLLBACK: std::ops::RangeInclusive<usize> = 0..=50_000;
 /// The languages the interface can show. English is the only one until translations
 /// arrive after the first release.
 pub const LANGUAGES: [&str; 1] = ["en"];

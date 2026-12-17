@@ -69,7 +69,7 @@ pub(crate) fn run(
         ..Default::default()
     };
     let _ = ctx.run(input, |ctx| {
-        action = show(ctx, &theme(), tabs, bar, true);
+        action = show(ctx, &theme(), tabs, bar, true, false);
     });
     action
 }

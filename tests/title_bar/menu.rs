@@ -173,7 +173,7 @@ fn the_tab_menu_pins_duplicates_and_renames() {
     };
     let mut action = None;
     let _ = ctx.run(typed, |ctx| {
-        action = show(ctx, &theme(), &tabs, &mut bar, true);
+        action = show(ctx, &theme(), &tabs, &mut bar, true, false);
     });
     assert_eq!(
         action,

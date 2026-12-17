@@ -1680,10 +1680,6 @@ impl App {
                 self.config.disk_mounts = mounts.clone();
                 self.sampler.set_mounts(mounts);
             }
-            settings::Change::Sidebar(on) => {
-                self.config.sidebar = on;
-                self.sidebar.set_visible(on);
-            }
             settings::Change::Language(code) => self.config.language = code,
             settings::Change::Margin(value) => {
                 let old = self.config.margin;
@@ -1703,7 +1699,6 @@ impl App {
                     self.remove_session_file();
                 }
             }
-            settings::Change::Onboarding(on) => self.config.onboarding = on,
             settings::Change::OnboardingAgain => {
                 if let Some(shell) = &mut self.ui {
                     shell.open_onboarding();
@@ -1996,6 +1991,12 @@ impl App {
                 }
             }
             BarAction::NewTab => self.new_tab(),
+            BarAction::Settings => {
+                if let Some(shell) = &mut self.ui {
+                    shell.toggle_settings();
+                }
+                self.redraw();
+            }
             // The window has no frame, so the bar hands the desktop the move itself, and
             // the desktop does the rest.
             BarAction::MoveWindow => {
