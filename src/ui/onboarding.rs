@@ -182,30 +182,25 @@ impl State {
         let page = &PAGES[self.step];
         let target = targets.rect(page.target);
         let screen = ctx.screen_rect();
+        let left = screen.left() + EDGE;
+        let right = (screen.right() - WIDTH - EDGE).max(left);
+        let top = screen.top() + EDGE;
+        let bottom = (screen.bottom() - CARD_HEIGHT - EDGE).max(top);
+        let centre_x = (screen.center().x - WIDTH / 2.0).clamp(left, right);
         // The card sits beside the part it points at, on the other side of the window.
         // Without a target it sits in the middle.
-        let card_w = WIDTH;
         let card_pos = match target {
             Some(target) if target.center().x > screen.center().x => Pos2::new(
-                (target.left() - GAP - card_w).max(screen.left() + EDGE),
-                (target.center().y - CARD_HEIGHT / 2.0).clamp(
-                    screen.top() + EDGE,
-                    (screen.bottom() - CARD_HEIGHT - EDGE).max(screen.top() + EDGE),
-                ),
+                (target.left() - GAP - WIDTH).clamp(left, right),
+                (target.center().y - CARD_HEIGHT / 2.0).clamp(top, bottom),
             ),
-            Some(target) if target.center().y < screen.top() + 60.0 => Pos2::new(
-                (screen.center().x - card_w / 2.0).max(screen.left() + EDGE),
-                target.bottom() + GAP,
-            ),
-            Some(target) => Pos2::new(
-                (screen.center().x - card_w / 2.0).max(screen.left() + EDGE),
-                (target.bottom() + GAP)
-                    .min(screen.bottom() - CARD_HEIGHT - EDGE)
-                    .max(screen.top() + EDGE),
-            ),
+            Some(target) if target.center().y < screen.top() + 60.0 => {
+                Pos2::new(centre_x, target.bottom() + GAP)
+            }
+            Some(target) => Pos2::new(centre_x, (target.bottom() + GAP).clamp(top, bottom)),
             None => Pos2::new(
-                screen.center().x - card_w / 2.0,
-                screen.center().y - CARD_HEIGHT / 2.0,
+                centre_x,
+                (screen.center().y - CARD_HEIGHT / 2.0).clamp(top, bottom),
             ),
         };
         if let Some(target) = target {

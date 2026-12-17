@@ -97,8 +97,9 @@ pub struct Sidebar {
     /// Where the names were drawn on the last frame: the pointer on one of them keeps it
     /// out, even though the name reaches further left than the band that brings it out.
     names: Vec<Rect>,
-    /// Where the first profile tile, the snippets tile and the settings tile were drawn
-    /// on the last frame, so the walkthrough can point at them.
+    /// Where the first profile tile (or the + tile when there are no profiles), the
+    /// snippets tile and the settings tile were drawn on the last frame, so the
+    /// walkthrough can point at them.
     profile_tile: Option<Rect>,
     snippets_tile: Rect,
     settings_tile: Rect,
@@ -318,7 +319,7 @@ impl Sidebar {
                         ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
                     }
                     match slot {
-                        Slot::Row(_) if self.profile_tile.is_none() => {
+                        Slot::Row(_) | Slot::Plus if self.profile_tile.is_none() => {
                             self.profile_tile = Some(tile)
                         }
                         Slot::Row(_) | Slot::Plus => {}

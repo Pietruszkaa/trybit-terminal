@@ -146,6 +146,61 @@ fn the_logo_can_be_hidden_and_the_tabs_move_left() {
 }
 
 #[test]
+fn the_settings_button_shows_only_when_the_sidebar_is_hidden() {
+    let ctx = context();
+    let mut bar = Bar::default();
+    let screen = Rect::from_min_size(pos2(0.0, 0.0), vec2(800.0, 600.0));
+    let _ = ctx.run(
+        RawInput {
+            screen_rect: Some(screen),
+            ..Default::default()
+        },
+        |ctx| {
+            show(ctx, &theme(), &tabs(), &mut bar, true, true);
+        },
+    );
+    assert!(bar.settings.is_positive(), "the settings button is drawn");
+    assert!(
+        bar.strip.right() <= bar.settings.left(),
+        "the tab strip clears the settings button: strip {:?}, button {:?}",
+        bar.strip,
+        bar.settings
+    );
+    let at = bar.settings.center();
+    let mut action = None;
+    let _ = ctx.run(
+        RawInput {
+            screen_rect: Some(screen),
+            events: press(at),
+            ..Default::default()
+        },
+        |ctx| {
+            action = show(ctx, &theme(), &tabs(), &mut bar, true, true);
+        },
+    );
+    assert_eq!(action, Some(Action::Settings));
+    assert_eq!(bar.hit(at), Some(Action::Settings));
+
+    // While the sidebar is shown, the button is not drawn and nothing answers at its place.
+    let ctx = context();
+    let mut bar = Bar::default();
+    let _ = ctx.run(
+        RawInput {
+            screen_rect: Some(screen),
+            ..Default::default()
+        },
+        |ctx| {
+            show(ctx, &theme(), &tabs(), &mut bar, true, false);
+        },
+    );
+    assert_eq!(bar.settings, Rect::NOTHING);
+    assert!(!bar
+        .hits
+        .iter()
+        .any(|(_, action)| *action == Action::Settings));
+}
+
+#[test]
 fn a_narrow_bar_keeps_the_new_tab_button_and_cuts_the_tabs() {
     let ctx = context();
     let drawn = frame_with(&ctx, &tabs(), vec![], 300.0);

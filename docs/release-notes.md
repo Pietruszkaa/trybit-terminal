@@ -9,11 +9,13 @@ The working tree after this pre-release adds saved tabs and session restore
 for rename, pin or unpin and duplicate. Phase 10 adds the snippet group palette, system
 export directory chooser, full SSH config import with import all, cursor shape and blink
 settings, link opening with an optional modifier, command-profile migration and recent
-profiles in the palette. Phase 11 adds one slim sidebar rail with a sidebar switch, a
-theme-token widget style for lists and buttons, more profile icons, a circular colour
-picker, numeric sliders with arrow buttons and editable fields, a first-run walkthrough
-(`ui.onboarding`, true only in a newly written config and reopenable from Settings), a
-real Language selector with English, and a font list loaded after the first frame. The
+profiles in the palette. Phase 11 adds one slim sidebar rail with a Settings button in
+the title bar while the rail is hidden, a theme-token widget style for lists and buttons,
+more profile icons, a circular colour picker, numeric sliders with arrow buttons and
+centred editable fields, a 50000 line scrollback limit, a first-run walkthrough
+(`ui.onboarding`, true only in a newly written config and reopenable from Settings) with
+a page per part of the window, its keys and a highlight on the UI it points at, a real
+Language selector with English, and a font list loaded after the first frame. The
 checks are in `docs/manual-verification.md` under Phase 9, Phase 10
 and Phase 11.
 

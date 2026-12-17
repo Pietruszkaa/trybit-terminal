@@ -70,7 +70,7 @@ pub struct Shell {
     snippet_palette: snippet_palette::State,
     /// The list of tabs shown while `Ctrl+Tab` walks them.
     switcher: switcher::State,
-    /// The settings panel at the bottom-left of the window.
+    /// The settings panel at the right edge of the window.
     settings: settings::State,
     /// The startup notice for a session file that could not be restored.
     session_notice: session_notice::State,
@@ -353,8 +353,13 @@ impl Shell {
                 );
             }
             // The panel covers the window, so the menus and the popups are drawn over
-            // it, not under it.
-            if let Some(change) = self.settings.show(ctx, theme, config, &self.families) {
+            // it, not under it. A press on the title-bar Settings button is the button's
+            // own toggle, so the panel does not treat it as an outside press.
+            let toggle = self.bar.settings;
+            if let Some(change) = self
+                .settings
+                .show(ctx, theme, config, &self.families, toggle)
+            {
                 chosen = Some(Chosen::Settings(change));
             }
             if let Some(item) = self.menu.show(ctx, theme, menu) {
@@ -574,8 +579,10 @@ impl Shell {
         self.context.request_repaint();
     }
 
-    /// Opens the first-run walkthrough.
+    /// Opens the first-run walkthrough and puts the settings panel away, so the
+    /// walkthrough's highlights point at the window and not at the panel over it.
     pub fn open_onboarding(&mut self) {
+        self.settings.close();
         self.onboarding.open();
         self.invalidate();
         self.context.request_repaint();

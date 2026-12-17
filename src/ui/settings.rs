@@ -11,6 +11,8 @@
 //! not a compact table. A free value, such as the export directory, is not here: it is a
 //! line in the file.
 
+use std::collections::HashMap;
+
 use egui::{Align, Color32, Layout, Pos2, Rect, RichText, Stroke, Vec2};
 
 use crate::config::{
@@ -137,7 +139,7 @@ pub struct State {
     /// The disk mounts as they are being typed, before they are committed.
     disk_mounts: Option<String>,
     /// A numeric setting's draft while its field has the keys.
-    numbers: std::collections::HashMap<&'static str, String>,
+    numbers: HashMap<&'static str, String>,
 }
 
 impl Default for State {
@@ -149,7 +151,7 @@ impl Default for State {
             listening: None,
             refused: None,
             disk_mounts: None,
-            numbers: std::collections::HashMap::new(),
+            numbers: HashMap::new(),
         }
     }
 }
@@ -177,6 +179,7 @@ impl State {
     pub fn close(&mut self) {
         self.open = false;
         self.listening = None;
+        self.numbers.clear();
     }
 
     /// The action the panel waits for a chord for, if it is listening.
@@ -198,13 +201,16 @@ impl State {
     }
 
     /// Draws the panel while it is out and answers the one setting it changed, if any.
-    /// `families` is every font family the machine has, for the font chooser.
+    /// `families` is every font family the machine has, for the font chooser. `toggle` is
+    /// the title-bar Settings button while it is shown: a press there is the button's own
+    /// toggle, not an outside press.
     pub fn show(
         &mut self,
         ctx: &egui::Context,
         theme: &Theme,
         config: &Config,
         families: &[String],
+        toggle: Rect,
     ) -> Option<Change> {
         let screen = ctx.screen_rect();
         // The band starts under the tab bar and ends at the window's floor: the sidebar's
@@ -220,7 +226,7 @@ impl State {
             let pressed = ctx.input(|input| input.pointer.any_pressed());
             let away = ctx
                 .input(|input| input.pointer.interact_pos())
-                .is_some_and(|pos| !here.contains(pos));
+                .is_some_and(|pos| !here.contains(pos) && !toggle.contains(pos));
             if pressed && away {
                 // A panel that goes away stops listening too: no key is given to an
                 // action the panel no longer shows.
@@ -548,7 +554,7 @@ fn number_row(
     ui: &mut egui::Ui,
     theme: &Theme,
     label_text: &str,
-    numbers: &mut std::collections::HashMap<&'static str, String>,
+    numbers: &mut HashMap<&'static str, String>,
     id: &'static str,
     value: f64,
     range: std::ops::RangeInclusive<f64>,
@@ -594,7 +600,7 @@ fn number_row(
             )
             .clicked()
         {
-            pending = Some(snapped(value + step));
+            pending = Some(snapped(pending.unwrap_or(value) + step));
         }
         let display = pending.unwrap_or(value);
         let current = format!("{display:.0}");
@@ -606,18 +612,18 @@ fn number_row(
             Vec2::new(56.0, ROW),
             egui::TextEdit::singleline(&mut text).horizontal_align(Align::Center),
         );
-        if pending.is_some() {
-            numbers.remove(id);
-            *change = Some(make(display));
+        if let Some(next) = pending {
+            if (next - value).abs() > f64::EPSILON {
+                *change = Some(make(next));
+            }
         } else {
             let enter =
                 response.has_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
             if response.lost_focus() || enter {
-                numbers.remove(id);
-                let typed = text.trim().parse::<f64>().ok();
-                if let Some(typed) = typed {
-                    if (low..=high).contains(&typed) && (typed - value).abs() > f64::EPSILON {
-                        *change = Some(make(snapped(typed)));
+                if let Ok(typed) = text.trim().parse::<f64>() {
+                    let next = snapped(typed);
+                    if (low..=high).contains(&typed) && (next - value).abs() > f64::EPSILON {
+                        *change = Some(make(next));
                     }
                 }
             } else if response.changed() || response.has_focus() {
@@ -646,7 +652,7 @@ fn look(
     families: &[String],
     names: &[&str],
     change: &mut Option<Change>,
-    numbers: &mut std::collections::HashMap<&'static str, String>,
+    numbers: &mut HashMap<&'static str, String>,
 ) {
     heading(ui, theme, strings::SETTINGS_APPEARANCE);
     row(ui, theme, strings::SETTINGS_THEME, |ui| {
@@ -762,7 +768,7 @@ fn terminal(
     theme: &Theme,
     config: &Config,
     change: &mut Option<Change>,
-    numbers: &mut std::collections::HashMap<&'static str, String>,
+    numbers: &mut HashMap<&'static str, String>,
 ) {
     heading(ui, theme, strings::SETTINGS_TERMINAL);
     number_row(
@@ -837,13 +843,13 @@ fn terminal(
     });
 }
 
-/// The user interface: the sidebar, the logo, the language and the status bar.
+/// The window: the margin, the logo, the walkthrough, the language and the tab switches.
 fn interface(
     ui: &mut egui::Ui,
     theme: &Theme,
     config: &Config,
     change: &mut Option<Change>,
-    numbers: &mut std::collections::HashMap<&'static str, String>,
+    numbers: &mut HashMap<&'static str, String>,
 ) {
     heading(ui, theme, strings::SETTINGS_WINDOW);
     number_row(

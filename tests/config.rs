@@ -604,8 +604,8 @@ fn a_config_written_by_the_panel_reads_back_as_itself() {
         back.profiles, config.profiles,
         "a profile with a space in its name keeps its tile"
     );
-    assert_eq!(back.sidebar, false);
-    assert_eq!(back.onboarding, false);
+    assert!(!back.sidebar);
+    assert!(!back.onboarding);
     assert_eq!(back.language, config.language);
     assert_eq!(back.margin, 6);
     assert_eq!(back.theme_name, config.theme_name);

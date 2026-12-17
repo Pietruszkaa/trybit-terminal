@@ -119,8 +119,9 @@ walkthrough: the newly written default file sets it true, and Skip, Finish or Es
 writes false so it shows once. A file that lacks the key defaults to false, so an
 existing config never sees the walkthrough after an upgrade. The User interface group
 has a `Show again` button that opens the walkthrough at once without changing the key.
-The scrollback limit is 0 to 50,000 lines; a larger value is refused at load. `language` is checked against the supported list; English (`"en"`) is
-the only code until translations arrive.
+The scrollback limit is 0 to 50,000 lines; a larger value is refused at load.
+`language` is checked against the supported list; English (`"en"`) is the only code
+until translations arrive.
 
 `ui.restore_session` saves the open window in `session.toml` beside the config file when
 the app exits, and restores it on the next start. It puts back tabs, splits, the active

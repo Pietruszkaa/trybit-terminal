@@ -1295,8 +1295,11 @@ impl App {
                 self.redraw();
             }
             Chosen::OnboardingDone => {
-                self.config.onboarding = false;
-                self.save_config();
+                // A walkthrough opened again from Settings does not change the key.
+                if self.config.onboarding {
+                    self.config.onboarding = false;
+                    self.save_config();
+                }
                 self.redraw();
             }
             Chosen::Palette(action) => self.run_palette(event_loop, action),

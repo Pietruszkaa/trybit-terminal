@@ -63,3 +63,58 @@ fn the_walkthrough_draws_its_first_page_and_closes_on_escape() {
     assert!(done, "Escape dismisses the walkthrough and reports it");
     assert!(!state.is_open());
 }
+
+/// A target on the right side puts the card to its left, with a dot on the target.
+#[test]
+fn the_walkthrough_card_sits_beside_its_target_and_points_at_it() {
+    let ctx = context();
+    let theme = Theme::default();
+    let mut state = onboarding::State::default();
+    state.open();
+    let target = Rect::from_min_max(pos2(884.0, 300.0), pos2(932.0, 348.0));
+    let targets = onboarding::Targets {
+        profile: Some(target),
+        ..Default::default()
+    };
+    let mut dot = None;
+    for _ in 0..2 {
+        let output = ctx.run(input(Vec::new()), |ctx| {
+            let _ = state.show(ctx, &theme, &targets);
+        });
+        dot = output
+            .shapes
+            .iter()
+            .find_map(|clipped| match &clipped.shape {
+                egui::epaint::Shape::Circle(circle) => Some(circle.center),
+                _ => None,
+            });
+    }
+    let card = state.rect().expect("the card was drawn");
+    assert!(
+        card.right() < target.left(),
+        "the card {card:?} sits left of the target {target:?}"
+    );
+    assert!(
+        dot.is_some_and(|at| (at - target.center()).length() < 0.5),
+        "the pointer dot sits on the target: {dot:?}"
+    );
+
+    // Without a target there is no dot.
+    let ctx = context();
+    let mut state = onboarding::State::default();
+    state.open();
+    let mut dot = None;
+    for _ in 0..2 {
+        let output = ctx.run(input(Vec::new()), |ctx| {
+            let _ = state.show(ctx, &theme, &onboarding::Targets::default());
+        });
+        dot = output
+            .shapes
+            .iter()
+            .find_map(|clipped| match &clipped.shape {
+                egui::epaint::Shape::Circle(circle) => Some(circle.center),
+                _ => None,
+            });
+    }
+    assert!(dot.is_none(), "no target, no pointer dot");
+}

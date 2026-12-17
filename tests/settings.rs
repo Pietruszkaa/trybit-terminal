@@ -30,7 +30,7 @@ fn the_settings_panel_draws_its_rows() {
     for _ in 0..2 {
         let mut change = None;
         let _ = ctx.run(input(), |ctx| {
-            change = state.show(ctx, &Theme::default(), &config, &[]);
+            change = state.show(ctx, &Theme::default(), &config, &[], Rect::NOTHING);
         });
         assert!(change.is_none(), "no press, no change");
     }
@@ -51,7 +51,7 @@ fn the_open_panel_covers_the_grid_it_is_drawn_across() {
     state.open();
     for _ in 0..2 {
         let _ = ctx.run(input(), |ctx| {
-            state.show(ctx, &Theme::default(), &config, &[]);
+            state.show(ctx, &Theme::default(), &config, &[], Rect::NOTHING);
         });
     }
     assert!(
@@ -204,7 +204,7 @@ fn draw_panel(
     };
     let mut change = None;
     let output = ctx.run(input, |ctx| {
-        change = state.show(ctx, &Theme::default(), config, &[]);
+        change = state.show(ctx, &Theme::default(), config, &[], Rect::NOTHING);
     });
     let words = output
         .shapes
@@ -273,7 +273,7 @@ fn click_panel(
         let input = press(at, down);
         let mut got = None;
         let _ = ctx.run(input, |ctx| {
-            got = state.show(ctx, &Theme::default(), config, &[]);
+            got = state.show(ctx, &Theme::default(), config, &[], Rect::NOTHING);
         });
         if got.is_some() {
             change = got;
@@ -339,7 +339,7 @@ fn a_numeric_row_commits_from_arrows_slider_and_typed_text() {
     for down in [true, false] {
         let input = press(field, down);
         let _ = ctx.run(input, |ctx| {
-            let _ = state.show(ctx, &Theme::default(), &config, &[]);
+            let _ = state.show(ctx, &Theme::default(), &config, &[], Rect::NOTHING);
         });
     }
     let select_all = RawInput {
@@ -354,7 +354,7 @@ fn a_numeric_row_commits_from_arrows_slider_and_typed_text() {
         ..Default::default()
     };
     let _ = ctx.run(select_all, |ctx| {
-        let _ = state.show(ctx, &Theme::default(), &config, &[]);
+        let _ = state.show(ctx, &Theme::default(), &config, &[], Rect::NOTHING);
     });
     let type_text = RawInput {
         screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(960.0, 640.0))),
@@ -362,7 +362,7 @@ fn a_numeric_row_commits_from_arrows_slider_and_typed_text() {
         ..Default::default()
     };
     let _ = ctx.run(type_text, |ctx| {
-        let _ = state.show(ctx, &Theme::default(), &config, &[]);
+        let _ = state.show(ctx, &Theme::default(), &config, &[], Rect::NOTHING);
     });
     // A pause frame with no input must not drop the draft while the field has focus.
     let pause = RawInput {
@@ -371,7 +371,7 @@ fn a_numeric_row_commits_from_arrows_slider_and_typed_text() {
     };
     let mut after_pause = None;
     let _ = ctx.run(pause, |ctx| {
-        after_pause = state.show(ctx, &Theme::default(), &config, &[]);
+        after_pause = state.show(ctx, &Theme::default(), &config, &[], Rect::NOTHING);
     });
     assert_eq!(after_pause, None, "a pause frame commits nothing");
     let (_, words) = draw_panel(&ctx, &mut state, &config, Vec::new());
@@ -392,7 +392,7 @@ fn a_numeric_row_commits_from_arrows_slider_and_typed_text() {
     };
     let mut typed = None;
     let _ = ctx.run(enter, |ctx| {
-        typed = state.show(ctx, &Theme::default(), &config, &[]);
+        typed = state.show(ctx, &Theme::default(), &config, &[], Rect::NOTHING);
     });
     assert_eq!(
         typed,
@@ -405,4 +405,28 @@ fn a_numeric_row_commits_from_arrows_slider_and_typed_text() {
         words.iter().any(|(text, _)| text == "20"),
         "the field shows the typed value: {words:?}"
     );
+}
+
+/// The title-bar Settings button is the panel's own toggle, so a press on it must not
+/// close the panel as an outside press before the button's click arrives.
+#[test]
+fn a_press_on_the_settings_toggle_button_is_not_an_outside_press() {
+    let ctx = context();
+    let mut state = settings::State::default();
+    state.open();
+    let config = Config::default();
+    let toggle = Rect::from_min_size(pos2(800.0, 0.0), vec2(34.0, 38.0));
+    let input = press(toggle.center(), true);
+    let _ = ctx.run(input, |ctx| {
+        let _ = state.show(ctx, &Theme::default(), &config, &[], toggle);
+    });
+    assert!(
+        state.is_open(),
+        "a press on the toggle button keeps the panel open for the button's own toggle"
+    );
+    let input = press(pos2(100.0, 100.0), true);
+    let _ = ctx.run(input, |ctx| {
+        let _ = state.show(ctx, &Theme::default(), &config, &[], toggle);
+    });
+    assert!(!state.is_open(), "a press elsewhere puts the panel away");
 }

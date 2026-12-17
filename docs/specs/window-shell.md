@@ -262,8 +262,8 @@ line from the card. Back, Skip and Next or Finish move through it. Skip, Finish 
 closes it and writes `ui.onboarding = false`, so it appears once. A newly written
 first-run config sets the key true; a file that lacks the key defaults to false, so
 existing configs do not show the walkthrough after an upgrade. A file with the key false
-never opens it on start; `Show again` in the User interface group opens it at once. There
-is no switch for it in Settings.
+never opens it on start; `Show again` in the User interface group closes the settings
+panel and opens it at once. There is no switch for it in Settings.
 
 Startup draws the window with the tab bar, rail, status band and terminal grid first.
 The list of installed font families for the settings panel's font chooser is collected
