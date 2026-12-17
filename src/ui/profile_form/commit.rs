@@ -180,6 +180,11 @@ mod tests {
         state.open_edit(0, &profile);
         let form = state.form.as_mut().expect("form");
         assert_eq!(form.credential.as_deref(), Some("box"));
+        assert_eq!(form.password_hint(), strings::PROFILE_FORM_PASSWORD_SAVED);
+        assert_eq!(
+            form.password_note(),
+            Some((strings::PROFILE_FORM_CREDENTIALS, "box"))
+        );
         form.forget();
         assert!(
             secrets::exists("box"),
@@ -206,6 +211,48 @@ mod tests {
         assert_eq!(saved.ssh.expect("ssh").password, None);
         assert!(!secrets::exists("box"), "Save removes the entry");
         assert!(!value.exists(), "the fake tool deleted the value");
+
+        // A new password replaces the saved value under the same entry name.
+        fs::write(&value, "old-secret\n").expect("seed entry again");
+        state.open_edit(0, &profile);
+        let form = state.form.as_mut().expect("form");
+        form.password = "new-secret".to_string();
+        let saved = commit(form, "box", Some(22), None).expect("save replacement");
+        assert_eq!(saved.ssh.expect("ssh").password.as_deref(), Some("box"));
+        assert_eq!(
+            fs::read_to_string(&value).expect("entry"),
+            "new-secret\n",
+            "Save replaces the keyring value"
+        );
+
+        // An entry removed outside the app reads as unsaved: no note, no Forget, and
+        // Save drops the stale reference without calling the keyring.
+        fs::remove_file(&value).expect("simulate secret-tool clear");
+        state.open_edit(0, &profile);
+        let form = state.form.as_mut().expect("form");
+        assert_eq!(
+            form.credential, None,
+            "a missing entry is not shown as saved"
+        );
+        assert_eq!(form.password_hint(), strings::PROFILE_FORM_PASSWORD_HINT);
+        assert_eq!(form.password_note(), None);
+        let saved = commit(form, "box", Some(22), None).expect("save stale reference");
+        assert_eq!(saved.ssh.expect("ssh").password, None);
+
+        // A broken keyring keeps the error free of the password and names the entry;
+        // clearing the password field still saves the profile for system ssh.
+        std::env::set_var(secrets::TOOL_ENV, "/definitely/not/secret-tool");
+        state.open_edit(0, &profile);
+        let form = state.form.as_mut().expect("form");
+        assert_eq!(form.credential, None);
+        form.password = "s3cr3t-value".to_string();
+        let err = commit(form, "box", Some(22), None).expect_err("the keyring fails");
+        assert!(err.contains("box"), "{err}");
+        assert!(!err.contains("s3cr3t-value"), "{err}");
+        assert_eq!(form.password, "s3cr3t-value");
+        form.password.clear();
+        let saved = commit(form, "box", Some(22), None).expect("save without a password");
+        assert_eq!(saved.ssh.expect("ssh").password, None);
 
         std::env::remove_var(secrets::TOOL_ENV);
         let _ = fs::remove_dir_all(dir);

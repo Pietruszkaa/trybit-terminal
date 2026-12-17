@@ -14,7 +14,9 @@ regenerates `THIRD-PARTY-NOTICES.md`, and writes
 `logo/trybit-dark.svg`. The script unpacks the archive into a temporary directory and
 runs its `install.sh` with `DESTDIR` set, checking that the desktop entry, icon, man page,
 licence and notices all install. Set `TRYBIT_SKIP_BUILD=1` to reuse the current release
-binaries. The V1 build does not publish a release automatically.
+binaries. `./scripts/release.sh <version>` runs the full release flow: version
+bump, checks, package, checksum, commit, tag, push and GitHub upload. See
+[releasing.md](releasing.md) for the checklist.
 
 ## Package contents
 

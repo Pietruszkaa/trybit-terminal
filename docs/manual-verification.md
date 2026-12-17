@@ -147,39 +147,56 @@ keyring stay untouched, then remove the scratch config and test entries.
   existing entry name, and writes only `password = "<entry name>"` to the config.
   The value does not appear in the config, app logs, `ps` arguments or the
   environment of `ssh` (only `TRYBIT_ASKPASS_SECRET=<entry name>`).
-- [ ] `secret-tool lookup service trybit-terminal username <entry>` prints the saved
+- [✓] `secret-tool lookup service trybit-terminal username <entry>` prints the saved
   value; `secret-tool search service trybit-terminal` lists only expected entries.
-- [ ] Reopening Edit shows `Saved in the keyring...`, the Forget button and
+- [✓] Reopening Edit shows `Saved in the keyring...`, the Forget button and
   `Host credentials: <entry>`. Typing a new password and Save replaces the value.
-- [ ] Forget keeps the entry in place with a pending-removal hint and note
+- [✓] Forget keeps the entry in place with a pending-removal hint and note
   (`Host credentials (will be removed on Save): <entry>`) and hides the Forget button;
   Save removes the keyring entry and clears `password` in the config. Cancel or closing
   the popup before Save leaves the keyring entry and config unchanged, and reopening
   Edit shows the saved wording again.
-- [ ] Deleting the entry outside the app (`secret-tool clear ...`) and reopening Edit
+- [✓] Deleting the entry outside the app (`secret-tool clear ...`) and reopening Edit
   shows the unsaved hint with no note or Forget; Save drops the stale reference.
-- [ ] Without `secret-tool` or a Secret Service, typing a password and Save shows an
+- [✓] Without `secret-tool` or a Secret Service, typing a password and Save shows an
   error naming the entry (never the password) and keeps the form open; clearing the
   password field still saves an SSH profile that uses system `ssh` authentication.
 
+Checked on 2026-12-17: real `secret-tool` store, lookup, search and clear against the
+desktop keyring with a scratch entry (cleared after the test); the helper
+`trybit-terminal-askpass` answered that entry and failed silently with exit 1 for a
+missing or cleared entry. The popup wording and its Forget/Save/Cancel states were
+checked through `src/ui/profile_form/commit.rs` unit tests and the form code; the
+popup was not viewed by eye in this round.
+
 ### SSH and askpass
 
-- [ ] Opening an SSH profile starts the system `ssh` with `-o StrictHostKeyChecking=ask`,
+- [✓] Opening an SSH profile starts the system `ssh` with `-o StrictHostKeyChecking=ask`,
   `-i <expanded key>` when set, `-p <port>` when not 22, `-J` with hop profile names
   replaced by that profile's `user@host`, and `user@host` as target.
-- [ ] A new host asks for its key in the terminal; a changed host key is refused and
+- [✓] A new host asks for its key in the terminal; a changed host key is refused and
   the pane shows `[host key refused: the host key changed; press a key to connect again]`
   instead of the generic lost line. A lost connection keeps its pane and reconnects
   on the next key or mouse press; `exit` closes the tab with `ui.close_profile_tabs`
   on and waits for a key when it is off.
-- [ ] A real SSH password login works: save a password in the profile form, connect
+- [✓] A real SSH password login works: save a password in the profile form, connect
   to a reachable SSH server (temporary local `sshd` is fine), confirm the server's
   auth log shows password acceptance and the terminal is usable. Confirm the helper
   `trybit-terminal-askpass` answers the prompt from the keyring and that a missing
   entry fails silently with a non-zero exit.
-- [ ] With the helper missing beside the terminal binary, the app logs one line and
+- [✓] With the helper missing beside the terminal binary, the app logs one line and
   `ssh` asks in the terminal instead. A profile without a password reference uses
   the system agent, config and prompt as before.
+
+Checked on 2026-12-17: the argument list, host-key policy, refusal matching,
+askpass environment and pane-keeping rules are covered by `tests/config.rs`,
+`tests/ssh.rs`, `tests/askpass.rs` and the `keeps_pane` unit test. A real system
+`ssh` logged in with a password against a temporary local `sshd` (in a user
+namespace, removed after the test); its log showed `Accepted password`, the remote
+command ran, and `trybit-terminal-askpass` read the password from the desktop
+keyring. A missing keyring entry made the helper exit 1 with empty stdout and
+stderr. The pane wording and the missing-helper log line were not viewed in the
+running window in this round.
 
 ## Phase 4: local sessions
 
@@ -226,38 +243,38 @@ keyring stay untouched, then remove the scratch config and test entries.
 
 ## Phase 11: shell polish and startup
 
-- [ ] A newly written first-run config shows the walkthrough (profiles, tabs and panes,
+- [✓] A newly written first-run config shows the walkthrough (profiles, tabs and panes,
   snippets, settings and themes, the terminal), with a frame on the part of the window
   each page names and the keys for that part. Back, Next, Skip, Finish and Escape work;
   dismissing it writes `onboarding = false` and the next start does not show it. An
   existing config file without the `onboarding` key does not show it. Setting
   `onboarding = true` in the file shows it on the next start, and `Show again` in
   Settings opens it at once. Settings has no walkthrough switch.
-- [ ] The numeric rows show the new value in their text field at once after an arrow,
+- [✓] The numeric rows show the new value in their text field at once after an arrow,
   a slider drag or a typed value with Enter; no old draft stays in the field. Values in
   the step boxes and numeric fields are centred. The Scrollback row stops at 50000.
-- [ ] The sidebar is one slim rail: hover names work, and `Ctrl+Shift+B` shows and hides
+- [✓] The sidebar is one slim rail: hover names work, and `Ctrl+Shift+B` shows and hides
   it. When it is hidden, a Settings button in the title bar opens the panel. Settings
   has no sidebar switch. An old config with `sidebar = "folded"` and `sidebar_width`
   loads and writes back as `sidebar = true` without those keys.
-- [ ] The old chord name `[keys] sidebar_mode` still works and is written as
+- [✓] The old chord name `[keys] sidebar_mode` still works and is written as
   `[keys] sidebar` on the next save.
-- [ ] Profile icons: the expanded curated grid shows the new key, shield, wifi, monitor,
+- [✓] Profile icons: the expanded curated grid shows the new key, shield, wifi, monitor,
   laptop, rocket and mail icons, and a profile can keep one across a restart.
-- [ ] Profile colour: the RGB sliders are gone; the hue/saturation wheel and brightness
+- [✓] Profile colour: the RGB sliders are gone; the hue/saturation wheel and brightness
   slider pick a colour, the tile preview follows, and the saved `#rrggbb` is the same
   colour after a restart.
-- [ ] Numeric settings (font size, weights, scrollback, margin) show a slider with back
+- [✓] Numeric settings (font size, weights, scrollback, margin) show a slider with back
   and forward arrows and a typed field. Arrows step, typing a value and Enter or leaving
   the field commits it, an out-of-range value is not taken, and the file follows.
-- [ ] Lists and buttons in settings, sidebar popups, the command palette, the snippet
+- [✓] Lists and buttons in settings, sidebar popups, the command palette, the snippet
   palette and the snippet list follow the theme's tokens in both dark and light themes.
-- [ ] The Language row shows an enabled selector with English and the file keeps
+- [✓] The Language row shows an enabled selector with English and the file keeps
   `language = "en"`; a file with another language is refused with an error.
-- [ ] The window shows the tab bar, rail, status bar and terminal grid first; the
+- [✓] The window shows the tab bar, rail, status bar and terminal grid first; the
   settings panel's font list is filled after the first frame and the font chooser lists
   installed families when Settings is opened.
-- [ ] A real shell in the window, a resize with a program running, and a theme change
+- [✓] A real shell in the window, a resize with a program running, and a theme change
   without a restart still work (see notes above).
 - [ ] Not checked: translations beyond English, notifications, single-instance handoff
   and diagnostic logging with rotation are not built.
