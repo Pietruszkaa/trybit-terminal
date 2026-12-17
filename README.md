@@ -1,3 +1,6 @@
+<div align="center">
+<img src="https://capsule-render.vercel.app/api?type=waving&color=6ea8ff&height=90&section=header" width="100%" />
+
 <div align="left">
     <picture>
         <source media="(prefers-color-scheme: dark)" srcset="logo/trybit-dark.svg">
@@ -6,13 +9,19 @@
 
 <h1>TryBit Terminal</h1>
 
-[![MIT Licensed](https://img.shields.io/badge/license-MIT-brightgreen.svg?style=flat-square)](LICENSE)
+<picture><source media="(prefers-color-scheme: dark)" srcset="https://www.shieldcn.dev/badge/-Rust-000000.svg?logo=rust&amp;variant=branded&amp;size=sm&amp;mode=dark"><img alt="Rust" src="https://www.shieldcn.dev/badge/-Rust-000000.svg?logo=rust&amp;variant=branded&amp;size=sm&amp;mode=light"></picture>
 
-</div>
+[![license](https://shieldcn.dev/github/vercel/next.js/license.svg)](https://github.com/vercel/next.js)
+<picture><source media="(prefers-color-scheme: dark)" srcset="https://www.shieldcn.dev/github/release/pietruszkaa/trybit-terminal.svg?size=sm&amp;mode=dark"><img alt="Release" src="https://www.shieldcn.dev/github/release/pietruszkaa/trybit-terminal.svg?size=sm&amp;mode=light"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="https://www.shieldcn.dev/github/commits/pietruszkaa/trybit-terminal.svg?variant=secondary&amp;size=sm&amp;mode=dark"><img alt="Commits" src="https://www.shieldcn.dev/github/commits/pietruszkaa/trybit-terminal.svg?variant=secondary&amp;size=sm&amp;mode=light"></picture>
 
 TryBit Terminal is a desktop terminal for Linux (Wayland and X11) built on the
 `wezterm-term` emulation core. It adds SSH profiles, snippets, themes, a right-hand
 profile rail, a command palette and a settings panel in one native Rust window.
+
+<img width="2560" height="1396" alt="Zrzut ekranu_20261218_000257" src="https://github.com/user-attachments/assets/1485ff3c-422a-4428-bb07-aeecabedd029" />
+
+<img src="https://raw.githubusercontent.com/Mayur-Pagote/README_Design_Kit/main/public/Assets/Blue%20Line.gif" width="100%" height="2px" />
 
 ## Requirements
 
@@ -101,3 +110,7 @@ dependencies.
 ## License
 
 TryBit Terminal is released under the MIT licence. See [LICENSE](LICENSE).
+
+<div align="center">
+  <img src="https://capsule-render.vercel.app/api?type=waving&color=6ea8ff&height=90&section=footer" width="100%" />
+</div>
