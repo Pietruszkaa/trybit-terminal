@@ -1,3 +1,10 @@
 /target
 /docs/perf/runs/*.txt
 /tmp
+/dist
+
+# Local working memory and harness instructions, not part of the published tree.
+/agents.md
+/task_plan.md
+/progress.md
+/findings.md

@@ -1,0 +1,69 @@
+.TH TRYBIT-TERMINAL 1 "2026-12-16" "trybit-terminal 0.6.0-pre" "User Commands"
+.SH NAME
+trybit-terminal \- a desktop terminal built on WezTerm's emulator core
+.SH SYNOPSIS
+.B trybit-terminal
+.SH DESCRIPTION
+.B trybit-terminal
+starts a desktop terminal window with tabs, split panes, profiles, snippets, themes,
+a command palette and a settings panel.
+.PP
+The terminal uses the emulation core of WezTerm through the pinned
+.B wezterm-term
+crate.  The window and its panels use egui and wgpu on Wayland or X11.
+.PP
+The shell started in a new tab comes from the
+.B SHELL
+environment variable, and falls back to
+.BR sh (1).
+.SH FILES
+.TP
+.I ~/.config/trybit/terminal/trybit.toml
+The configuration file.  It is written with every default on first run and is watched
+for changes.
+.TP
+.I ~/.config/trybit/terminal/themes/*.toml
+Custom theme files named by the configuration.
+.TP
+.I ~/.cache/trybit/terminal/
+The default cache directory for the program's own data.
+.SH ENVIRONMENT
+.TP
+.B SHELL
+The shell a new tab starts.
+.TP
+.B TRYBIT_TERMINAL_LATENCY_LOG
+When set to a path, the input-latency probe writes its measurements to that file.
+.TP
+.B TRYBIT_FRAME_TIMING
+When set, the window prints the cost of shell frames to standard error.
+.TP
+.B TRYBIT_RESIZE_LOG
+When set, the window logs resize events and their frame timestamps.
+.TP
+.B TRYBIT_SECRET_TOOL
+Overrides the keyring command used for SSH profile passwords; the default is
+.BR secret-tool .
+The value is intended for tests.
+.SH FILES IN THE PACKAGE
+The package installs
+.BR trybit-terminal ,
+the helper
+.BR trybit-terminal-askpass (1)
+beside it,
+the desktop entry
+.IR io.trybit.Terminal.desktop ,
+the icon
+.IR io.trybit.Terminal.svg ,
+and the licence and third-party notice files under
+.IR /usr/share/doc/trybit-terminal/ .
+.SH EXIT STATUS
+The program exits with status 0 after the last window closes, and non-zero when it
+cannot start the window or the event loop.
+.SH SEE ALSO
+.BR sh (1),
+.BR ssh (1),
+.BR secret-tool (1)
+.PP
+The full documentation and release notes are installed under
+.IR /usr/share/doc/trybit-terminal/ .

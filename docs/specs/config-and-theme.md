@@ -24,8 +24,8 @@ keep their runs out of the real one.
 
 ```toml
 theme = "dark"            # a theme name, or a theme file beside the config
-font_family = "Adwaita Mono"
-font_size = 15.0          # 6 to 48
+font_family = "LiterationMono Nerd Font Mono"
+font_size = 14.0          # 6 to 48
 font_weight = 400         # 100 to 900, as Tabby's font weight
 font_bold_family = ""     # empty: the normal family
 font_bold_weight = 700    # 100 to 900
@@ -33,8 +33,9 @@ margin = 0                # 0 to 64 px of empty border around the grid
 export_dir = ""           # where Export to file writes; empty: beside the program
 scrollback = 3500         # 0 to 1,000,000
 [ui]
-tab_bar = true            # the off switch for the tab bar
+logo = true                # false hides the logo and moves the tabs left
 status_bar = true         # the off switch for the band at the bottom
+close_profile_tabs = true # close a profile tab when its session ends by itself
 sidebar = "folded"         # folded, dynamic or unfolded
 sidebar_width = 176       # the unfolded panel's width; a drag writes it, 112 to 360
 [keys]                    # one chord per action; an action named here takes its chord
@@ -66,7 +67,9 @@ password = "box"          # optional: name of a system keyring entry, never the 
 
 Saved commands have a table of their own. A snippet's `profiles` is the list of profiles it
 belongs to, and a name no profile has is a past host: the snippet shows `(gone)` beside it
-in the settings panel's Snippets group until a profile with that name exists again:
+in the settings panel's Snippets group until a profile with that name exists again. Two
+snippets may share a `key` when both are pinned to profiles and share no pin; a global
+snippet (no pins) conflicts with every other snippet on the same key:
 
 ```toml
 [snippets]
@@ -115,8 +118,8 @@ files again and applies:
 
 - the terminal palette of every open pane (`Emulator::set_theme`);
 - the window clear colour and the chrome (`Renderer::set_background`, `compose`);
-- the tab bar on or off (the file is the only place for it: the settings panel has no
-  switch), then the layout is recomputed.
+- the logo on or off at the start of the always-shown tab bar, then the layout is
+  recomputed.
 
 `font_family`, `font_size`, `font_weight`, `font_bold_family`, `font_bold_weight` and
 `margin` reload like everything else: the glyph atlas is rasterised again in place, the
@@ -200,7 +203,7 @@ The terminal's 16 ANSI colours are the theme's own table, separate from the inte
 tokens, as `project-style` requires.
 
 The interface tokens that the style guide's CSS has values for (`chev`, `led1`, `led2`,
-`led3`) are taken from `docs/logo/trybit-theme.css`. The owner approved the rest on
+`led3`) are taken from `logo/trybit-theme.css`. The owner approved the rest on
 2026-12-12: `bg`, `surface`, `text`, `border` and `accent` (with the tokens built on
 them) are a neutral ramp around the logo colours. The palette is no longer provisional.
 `tests/theme.rs` keeps it readable: text on `bg` and on `surface` stays above 7:1, muted

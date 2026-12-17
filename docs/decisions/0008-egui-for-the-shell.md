@@ -45,8 +45,9 @@ be chosen before phase 6 goes further.
   inside the shader.
 - Input goes to `egui_winit::State` first. What egui consumes does not reach the
   terminal; that is what a text field in the settings panel will need.
-- The shell is off when `ui.tab_bar` is false: no bar, no reserved pixels, and the
-  terminal gets the whole window.
+- The shell is always shown in the V1 build: the tab bar is permanent, and `ui.logo`
+  switches only the logo inside it. The original `ui.tab_bar` switch was removed in the
+  V1 review on 2026-12-16.
 
 ## What it costs, and how it is checked
 
@@ -63,7 +64,7 @@ be chosen before phase 6 goes further.
   window state is never given a key event: egui-winit consumes Tab always, because Tab
   moves egui's own focus, and then every key is consumed because a widget holds it. A text
   field in the settings panel is the change that hands keys over again.
-- Frame cost: the shell is one extra pass over a 34 px band plus the tessellation. The
+- Frame cost: the shell is one extra pass over a 38 px band plus the tessellation. The
   frame budget is checked after the change, on the same run that measures the live fill
   of a screen of new Chinese text, because a shell that eats the frame time is not worth
   its looks.

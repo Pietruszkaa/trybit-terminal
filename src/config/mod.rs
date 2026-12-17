@@ -300,8 +300,9 @@ pub struct Config {
     /// The mounts the status bar measures. One entry is one disk, so `/home` on the
     /// same filesystem as `/` is not a second, identical row unless it is named here.
     pub disk_mounts: Vec<String>,
-    /// One off switch for the tab bar; false gives the panes the whole window.
-    pub tab_bar: bool,
+    /// Whether the logo is drawn at the left end of the tab bar; false moves the
+    /// tabs left into its place.
+    pub logo: bool,
     /// One off switch for the status bar at the bottom, and one per number it shows.
     pub status_bar: bool,
     /// Whether a profile tab closes when its session ends by itself. A connection that
@@ -358,7 +359,7 @@ impl Default for Config {
             export_dir: String::new(),
             scrollback: 3500,
             disk_mounts: vec!["/".to_string()],
-            tab_bar: true,
+            logo: true,
             status_bar: true,
             close_profile_tabs: true,
             keys: Keys::default(),
@@ -619,7 +620,7 @@ impl Config {
             pins.sort();
             pins.dedup();
             // A chord is kept in one spelling, so two snippets that ask for the same key
-            // are the same text.
+            // compare as the same text.
             let key = match key {
                 Some(key) => Some(
                     Chord::parse(&key)
@@ -658,8 +659,9 @@ impl Config {
                 ));
             }
         }
-        // A chord answers one thing: a snippet's key may not take a window action's chord,
-        // and two snippets may not ask for the same one.
+        // A chord answers one thing: a snippet's key may not take a window action's chord.
+        // Two snippets may share a key only when both are pinned to separate profiles and
+        // share no pin; a global snippet runs everywhere, so it conflicts with any other.
         for (index, snippet) in snippets.iter().enumerate() {
             let Some(key) = &snippet.key else {
                 continue;
@@ -676,6 +678,7 @@ impl Config {
                     .key
                     .as_deref()
                     .is_some_and(|held| Chord::same(held, key))
+                    && share_pins(&other.pins, &snippet.pins)
             }) {
                 return Err(format!(
                     "snippets: '{}' and '{}' both ask for {key}",
@@ -700,7 +703,7 @@ impl Config {
             export_dir,
             scrollback,
             disk_mounts,
-            tab_bar: raw.ui.tab_bar.unwrap_or(defaults.tab_bar),
+            logo: raw.ui.logo.unwrap_or(defaults.logo),
             status_bar: raw.ui.status_bar.unwrap_or(defaults.status_bar),
             close_profile_tabs: raw
                 .ui
@@ -835,7 +838,7 @@ impl Config {
             }
         }
         out.push_str("\n[ui]\n");
-        out.push_str(&format!("tab_bar = {}\n", self.tab_bar));
+        out.push_str(&format!("logo = {}\n", self.logo));
         out.push_str(&format!("status_bar = {}\n", self.status_bar));
         out.push_str(&format!(
             "close_profile_tabs = {}\n",
@@ -883,6 +886,13 @@ impl Config {
         std::fs::write(path, DEFAULT_TOML)
             .map_err(|err| format!("cannot write {}: {err}", path.display()))
     }
+}
+
+/// Whether two snippets would both apply to a profile: an empty pin list means every
+/// terminal, so it overlaps every other list; two non-empty lists overlap when they name
+/// the same profile.
+pub fn share_pins(a: &[String], b: &[String]) -> bool {
+    a.is_empty() || b.is_empty() || a.iter().any(|pin| b.contains(pin))
 }
 
 /// A non-empty trimmed string from the file, or `None` when it is absent or blank.
@@ -1038,7 +1048,7 @@ impl RawKeys {
 #[derive(Deserialize, Default)]
 #[serde(deny_unknown_fields)]
 struct RawUi {
-    tab_bar: Option<bool>,
+    logo: Option<bool>,
     status_bar: Option<bool>,
     close_profile_tabs: Option<bool>,
     sidebar: Option<String>,

@@ -7,9 +7,9 @@
 use winit::event::WindowEvent;
 use winit::window::Window;
 
-use crate::config::Config;
-use crate::config::Profile;
-use crate::config::Snippet;
+use super::icons::Icon;
+use crate::colour::Colour;
+use crate::config::{Config, Profile, Snippet, Status, StatusStyle};
 use crate::emulator::Progress;
 use crate::stats::Stats;
 use crate::theme::Theme;
@@ -33,6 +33,12 @@ use super::Chosen;
 pub enum Listen {
     Key(crate::keys::Action),
     Snippet,
+}
+
+/// A short message in a small popup at the bottom center of the window.
+struct Toast {
+    text: String,
+    until: std::time::Instant,
 }
 
 pub struct Shell {
@@ -60,6 +66,8 @@ pub struct Shell {
     switcher: switcher::State,
     /// The settings panel at the bottom-left of the window.
     settings: settings::State,
+    /// A short message in a small popup at the bottom center, and when it goes away.
+    toast: Option<Toast>,
     /// The faces the two layers draw with: the bar's, then the grid's. They are printed
     /// once, so a machine that resolves a different face than the config names says so.
     faces: (String, String),
@@ -68,6 +76,42 @@ pub struct Shell {
     /// `TRYBIT_SHELL_TIMING`: print what one shell frame costs. Off by default, and it
     /// only prints, so the frame it measures is the frame the window draws.
     timing: bool,
+    /// What the last egui frame was built from. An echo frame changes only the grid,
+    /// so the bar, sidebar and status band keep the frame they already have.
+    frame: Option<FrameKey>,
+    /// True until the egui vertex buffers are written for the current shell frame.
+    buffers_stale: bool,
+    /// The screen the egui vertex buffers were written for.
+    buffers_for: Option<([u32; 2], f32)>,
+}
+
+/// The inputs the shell draws from, compared to skip an unchanged frame.
+#[derive(PartialEq)]
+struct FrameKey {
+    size: (u32, u32),
+    scale: f64,
+    theme: Theme,
+    tabs: Vec<(String, bool)>,
+    stats: Stats,
+    progress: Progress,
+    scroll: Option<usize>,
+    focus: Option<egui::Rect>,
+    rows: Vec<(String, Icon, Colour)>,
+    profile: Option<String>,
+    sidebar: sidebar::Sidebar,
+    can_copy: bool,
+    toast: Option<String>,
+    config: FrameConfig,
+}
+
+#[derive(PartialEq)]
+struct FrameConfig {
+    logo: bool,
+    status_bar: bool,
+    status: Status,
+    status_style: StatusStyle,
+    profiles: Vec<Profile>,
+    snippets: Vec<Snippet>,
 }
 
 impl Shell {
@@ -77,9 +121,10 @@ impl Shell {
         format: wgpu::TextureFormat,
         scale: f64,
         font_family: &str,
+        db: &fontdb::Database,
     ) -> Self {
         let context = egui::Context::default();
-        let faces = set_font(&context, font_family);
+        let faces = set_font_with(&context, font_family, db);
         let state = egui_winit::State::new(
             context.clone(),
             egui::ViewportId::ROOT,
@@ -105,9 +150,13 @@ impl Shell {
             palette: palette::State::default(),
             switcher: switcher::State::default(),
             settings: settings::State::default(),
-            families: crate::font::families(),
+            toast: None,
+            families: crate::font::families_in(db),
             faces,
             timing: std::env::var_os("TRYBIT_SHELL_TIMING").is_some(),
+            frame: None,
+            buffers_stale: true,
+            buffers_for: None,
         }
     }
 
@@ -157,6 +206,50 @@ impl Shell {
         profile: Option<&str>,
     ) -> Option<Chosen> {
         let started = std::time::Instant::now();
+        let now = std::time::Instant::now();
+        if self.toast.as_ref().is_some_and(|toast| now >= toast.until) {
+            self.toast = None;
+        }
+        let toast = self.toast.as_ref().map(|toast| toast.text.clone());
+        let remaining = self
+            .toast
+            .as_ref()
+            .map(|toast| toast.until.saturating_duration_since(now));
+        let size = window.inner_size();
+        let key = FrameKey {
+            size: (size.width, size.height),
+            scale: window.scale_factor(),
+            theme: theme.clone(),
+            tabs: tabs
+                .iter()
+                .map(|tab| (tab.title.clone(), tab.active))
+                .collect(),
+            stats: stats.clone(),
+            progress,
+            scroll,
+            focus,
+            rows: rows
+                .iter()
+                .map(|row| (row.name.to_string(), row.icon, row.colour))
+                .collect(),
+            profile: profile.map(str::to_string),
+            sidebar: sidebar.clone(),
+            can_copy: menu.can_copy,
+            toast: toast.clone(),
+            config: FrameConfig {
+                logo: config.logo,
+                status_bar: config.status_bar,
+                status: config.status,
+                status_style: config.status_style,
+                profiles: config.profiles.clone(),
+                snippets: config.snippets.clone(),
+            },
+        };
+        let quiet =
+            !self.context.has_requested_repaint() && self.state.egui_input().events.is_empty();
+        if quiet && self.frame.as_ref() == Some(&key) {
+            return None;
+        }
         // The snippet list's two groups: the active profile's snippets, then the ones that
         // belong to no profile and run in any terminal.
         let mine: Vec<snippet_list::Row<'_>> = match profile {
@@ -187,12 +280,9 @@ impl Shell {
         let input = self.state.take_egui_input(window);
         let mut chosen = None;
         let output = self.context.run(input, |ctx| {
-            // A band that is switched off is not drawn either, not only not reserved: a
-            // hidden bar that still draws is the switch that looks broken.
-            if config.tab_bar {
-                if let Some(action) = title_bar::show(ctx, theme, tabs, &mut self.bar) {
-                    chosen = Some(Chosen::Bar(action));
-                }
+            // The tab bar is always drawn; the logo inside it can be switched off.
+            if let Some(action) = title_bar::show(ctx, theme, tabs, &mut self.bar, config.logo) {
+                chosen = Some(Chosen::Bar(action));
             }
             // The sidebar comes before the status bar: the column runs to the window's
             // floor, and the band fills only the room to its left.
@@ -235,7 +325,7 @@ impl Shell {
             if let Some(item) = self.profile_menu.show(ctx, theme) {
                 chosen = Some(Chosen::ProfileMenu(item));
             }
-            if let Some(answer) = self.form.show(ctx, theme, &config.profiles) {
+            if let Some(answer) = self.form.show(ctx, theme, &config.profiles, &self.families) {
                 chosen = Some(Chosen::Profile(answer));
             }
             if let Some(event) = self.snippets.show(ctx, theme, &mine, &global, profile) {
@@ -255,6 +345,32 @@ impl Shell {
             if let Some(index) = self.switcher.show(ctx, theme, tabs) {
                 chosen = Some(Chosen::Switcher(index));
             }
+            // The export notice sits above every surface for a few seconds.
+            if let Some(text) = &toast {
+                if let Some(remaining) = remaining {
+                    ctx.request_repaint_after(remaining);
+                }
+                egui::Area::new(egui::Id::new("toast"))
+                    .order(egui::Order::Foreground)
+                    .anchor(egui::Align2::CENTER_BOTTOM, egui::Vec2::new(0.0, -34.0))
+                    .show(ctx, |ui| {
+                        let frame = egui::Frame::popup(&ctx.style())
+                            .inner_margin(egui::Margin::symmetric(14, 8))
+                            .fill(colour(theme.ui.surface_2))
+                            .stroke(egui::Stroke::new(1.0_f32, colour(theme.ui.border)));
+                        frame.show(ui, |ui| {
+                            ui.set_max_width((ctx.screen_rect().width() - 80.0).max(160.0));
+                            ui.add(
+                                egui::Label::new(
+                                    egui::RichText::new(text)
+                                        .size(12.0)
+                                        .color(colour(theme.ui.text)),
+                                )
+                                .wrap(),
+                            );
+                        });
+                    });
+            }
         });
         self.state
             .handle_platform_output(window, output.platform_output);
@@ -263,6 +379,8 @@ impl Shell {
             .context
             .tessellate(output.shapes, output.pixels_per_point);
         self.textures.append(output.textures_delta);
+        self.frame = Some(key);
+        self.buffers_stale = true;
         if self.timing {
             eprintln!(
                 "shell: {:.0} us, {} shapes, {} textures in, {} out, repaint {}, time {:.3}",
@@ -275,6 +393,15 @@ impl Shell {
             );
         }
         chosen
+    }
+
+    /// Shows a short message in a popup at the bottom center for four seconds.
+    pub fn toast(&mut self, text: impl Into<String>) {
+        self.toast = Some(Toast {
+            text: text.into(),
+            until: std::time::Instant::now() + std::time::Duration::from_secs(4),
+        });
+        self.context.request_repaint();
     }
 
     /// Opens the terminal's menu at `at`, a point in logical pixels.
@@ -409,6 +536,11 @@ impl Shell {
         self.snippet_form.editing()
     }
 
+    /// The profiles the snippet in the popup is pinned to.
+    pub fn snippet_pins(&self) -> Vec<String> {
+        self.snippet_form.pins()
+    }
+
     /// True while the settings panel's surface covers `at`, in logical points. The app asks
     /// before it gives a press to the grid, because the panel is drawn across the grid's
     /// right side and a press on it is the panel's own.
@@ -448,23 +580,33 @@ impl Shell {
     /// than widening under the hand that closed it.
     pub fn note_closed(&mut self) {
         self.bar.note_closed();
+        self.invalidate();
     }
 
     /// Says whether the desktop has a window menu of its own, which a right press on the
     /// bar asks for instead of drawing ours.
     pub fn set_system_menu(&mut self, on: bool) {
         self.bar.system_menu = on;
+        self.invalidate();
     }
 
     /// Rasterises the shell's text again in another family, after a config change.
     pub fn set_font(&mut self, font_family: &str) {
-        self.faces = set_font(&self.context, font_family);
-        self.families = crate::font::families();
+        let db = crate::font::database();
+        self.faces = set_font_with(&self.context, font_family, &db);
+        self.families = crate::font::families_in(&db);
+        self.invalidate();
     }
 
     /// True when egui asked for another frame: an animation, or a hover that moved.
     pub fn wants_repaint(&self) -> bool {
         self.context.has_requested_repaint()
+    }
+
+    /// Forces the next frame to build the shell again, for a change the frame key
+    /// cannot see, such as new faces in the egui context.
+    pub fn invalidate(&mut self) {
+        self.frame = None;
     }
 
     /// Draws the frame egui last built, into the pass the grid is already in.
@@ -483,8 +625,13 @@ impl Shell {
         for (id, delta) in &self.textures.set {
             self.renderer.update_texture(device, queue, *id, delta);
         }
-        self.renderer
-            .update_buffers(device, queue, encoder, &self.jobs, &screen);
+        let descriptor = (screen.size_in_pixels, screen.pixels_per_point);
+        if self.buffers_stale || self.buffers_for != Some(descriptor) {
+            self.renderer
+                .update_buffers(device, queue, encoder, &self.jobs, &screen);
+            self.buffers_stale = false;
+            self.buffers_for = Some(descriptor);
+        }
         let pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("shell"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -514,14 +661,14 @@ impl Shell {
 /// tests use this too, so the bar they click is measured with a real font.
 pub fn context(font_family: &str) -> egui::Context {
     let context = egui::Context::default();
-    set_font(&context, font_family);
+    let db = crate::font::database();
+    set_font_with(&context, font_family, &db);
     context
 }
 
 /// The terminal's own face, found the same way the atlas finds it: the family the config
 /// names, else the system's monospace face, with its name so the log can say which.
-fn face(family: &str) -> Option<(String, Vec<u8>)> {
-    let db = crate::font::database();
+fn face(db: &fontdb::Database, family: &str) -> Option<(String, Vec<u8>)> {
     // An empty family is the bundled face: the generic family is answered from a set with
     // no order, and a bar in another face on the next run is a bug.
     let bundled = fontdb::Family::Name(crate::font::BUNDLED_FAMILY);
@@ -544,19 +691,18 @@ fn face(family: &str) -> Option<(String, Vec<u8>)> {
     // monospace family still gets text in the bar rather than none.
     // The bundle is the bytes in this binary, whatever else the disk calls that family.
     let id = crate::font::is_bundled(family)
-        .then(|| crate::font::bundled_face(&db))
+        .then(|| crate::font::bundled_face(db))
         .flatten()
         .or_else(|| db.query(&query))
         .or_else(|| db.faces().next().map(|face| face.id))?;
-    named_face(&db, id)
+    named_face(db, id)
 }
 
 /// The desktop's own UI face, so the bar's words look like the rest of the desktop rather
 /// than like the terminal. The generic sans family is asked first; a database that answers
 /// nothing for it is asked for the families a desktop most often has by name.
-fn ui_face() -> Option<(String, Vec<u8>)> {
+fn ui_face(db: &fontdb::Database) -> Option<(String, Vec<u8>)> {
     const NAMED: [&str; 4] = ["Noto Sans", "DejaVu Sans", "Liberation Sans", "Cantarell"];
-    let db = crate::font::database();
     let generic = [fontdb::Family::SansSerif];
     let named: Vec<fontdb::Family> = NAMED
         .iter()
@@ -569,7 +715,7 @@ fn ui_face() -> Option<(String, Vec<u8>)> {
             stretch: fontdb::Stretch::Normal,
             style: fontdb::Style::Normal,
         };
-        if let Some(found) = db.query(&query).and_then(|id| named_face(&db, id)) {
+        if let Some(found) = db.query(&query).and_then(|id| named_face(db, id)) {
             return Some(found);
         }
     }
@@ -586,17 +732,23 @@ fn named_face(db: &fontdb::Database, id: fontdb::ID) -> Option<(String, Vec<u8>)
 /// Gives egui two families: the desktop's own face for the bar's words, and the
 /// terminal's for anything that must line up with the grid. Without this the shell has no
 /// font at all, because egui's own fonts are switched off (ADR 0008).
-fn set_font(context: &egui::Context, family: &str) -> (String, String) {
-    let Some((terminal_name, bytes)) = face(family) else {
-        eprintln!("config: no font face for the shell, its text stays off");
-        return (String::new(), String::new());
-    };
+fn set_font_with(context: &egui::Context, family: &str, db: &fontdb::Database) -> (String, String) {
+    let (terminal_name, terminal_font) =
+        if crate::font::is_bundled(family) && crate::font::bundled_face(db).is_some() {
+            (
+                crate::font::BUNDLED_FAMILY.to_string(),
+                std::sync::Arc::new(egui::FontData::from_static(crate::font::BUNDLED)),
+            )
+        } else {
+            let Some((name, bytes)) = face(db, family) else {
+                eprintln!("config: no font face for the shell, its text stays off");
+                return (String::new(), String::new());
+            };
+            (name, std::sync::Arc::new(egui::FontData::from_owned(bytes)))
+        };
     let mut fonts = egui::FontDefinitions::empty();
-    fonts.font_data.insert(
-        "terminal".to_owned(),
-        std::sync::Arc::new(egui::FontData::from_owned(bytes)),
-    );
-    let (ui, ui_name) = match ui_face() {
+    fonts.font_data.insert("terminal".to_owned(), terminal_font);
+    let (ui, ui_name) = match ui_face(db) {
         Some((name, bytes)) => {
             fonts.font_data.insert(
                 "ui".to_owned(),

@@ -26,8 +26,11 @@ password itself. The profile form's masked password field writes the value to th
 keyring and stores only that entry name in the config.
 
 A profile is either a `command` or an `ssh` table; a profile that names neither or
-both is refused when the file is read. A font size must be 6 to 48 and a weight 100
-to 900, the same limits as the global font settings.
+both is refused when the file is read. New profiles start as SSH; the Command choice
+stays only for editing an older command profile, because snippets cover new commands.
+A font size must be 6 to 48 and a weight 100 to 900, the same limits as the global
+font settings. In the profile popup, theme, font family and font size are dropdown
+lists with `Use global` as the inheriting first entry.
 
 ## The look
 
@@ -139,7 +142,8 @@ Limits:
 - `tests/palette.rs`: two profiles with different hosts, fonts and themes; two
   typed letters plus Enter open the right profile.
 - `tests/settings.rs`: the popup draws its rows and the same frame width for the
-  command form and the SSH form.
+  command form and the SSH form; the popup is 540 points wide and holds the pointer on
+  its frame.
 - Seen on 2026-12-16 in a private KWin session before the review fixes: the
   profile popup's look and password rows, the stable popup width, keyring save and
   Forget wording, two profile tabs switching theme and font, and a password login

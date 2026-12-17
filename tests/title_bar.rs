@@ -59,7 +59,7 @@ fn run(
         ..Default::default()
     };
     let _ = ctx.run(input, |ctx| {
-        action = show(ctx, &theme(), tabs, bar);
+        action = show(ctx, &theme(), tabs, bar, true);
     });
     action
 }
@@ -202,7 +202,7 @@ fn the_new_tab_button_follows_the_last_tab() {
     let at = centre(&first.bar, Action::NewTab);
     let last = first.bar.tabs[1].rect.right();
     assert!(
-        at.x > last && at.x < last + 4.0 + 24.0,
+        at.x > last && at.x < last + 4.0 + 34.0,
         "the button sits beside the last tab: {at:?}, tab ends at {last}"
     );
     let clicked = frame_with(&ctx, &tabs(), press(at), 800.0);
@@ -304,6 +304,25 @@ fn a_click_on_the_empty_part_of_the_bar_is_a_move_not_a_button() {
     assert_eq!(
         frame_with(&ctx, &tabs(), press(pos2(4.0, HEIGHT / 2.0)), 800.0).action,
         Some(Action::MoveWindow)
+    );
+}
+
+#[test]
+fn the_logo_can_be_hidden_and_the_tabs_move_left() {
+    let ctx = context();
+    let mut bar = Bar::default();
+    let input = RawInput {
+        screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(800.0, HEIGHT))),
+        ..Default::default()
+    };
+    let _ = ctx.run(input, |ctx| {
+        show(ctx, &theme(), &tabs(), &mut bar, false);
+    });
+    assert_eq!(bar.logo, Rect::NOTHING, "no logo is drawn");
+    assert!(
+        bar.tabs[0].rect.left() < 20.0,
+        "the first tab takes the logo's place: {:?}",
+        bar.tabs[0].rect
     );
 }
 

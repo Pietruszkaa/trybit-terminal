@@ -30,7 +30,7 @@ use crate::theme::Theme;
 use super::strings;
 
 /// How wide the popup is, in logical points.
-const WIDTH: f32 = 620.0;
+const WIDTH: f32 = 540.0;
 /// The height of one field, and the gap under it.
 const FIELD: f32 = 32.0;
 const GAP: f32 = 8.0;
@@ -104,7 +104,7 @@ impl State {
     pub fn open_new(&mut self) {
         self.form = Some(Form {
             editing: None,
-            kind: Kind::Custom,
+            kind: Kind::Ssh,
             name: String::new(),
             command: String::new(),
             host: String::new(),
@@ -182,12 +182,13 @@ impl State {
 
     /// Draws the popup while it is open and answers what it was told, if anything.
     /// `profiles` is the list the names must be unique against, and where a hop finds
-    /// its profile.
+    /// its profile. `families` is every installed font family for the look dropdown.
     pub fn show(
         &mut self,
         ctx: &egui::Context,
         theme: &Theme,
         profiles: &[Profile],
+        families: &[String],
     ) -> Option<Answer> {
         let form = self.form.as_mut()?;
         let mut answer = None;
@@ -210,21 +211,35 @@ impl State {
                     } else {
                         strings::PROFILE_NEW
                     };
-                    ui.label(egui::RichText::new(title).size(20.0).strong());
+                    ui.horizontal(|ui| {
+                        ui.label(egui::RichText::new(title).size(20.0).strong());
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            let close = egui::Button::new(
+                                egui::RichText::new(strings::POPUP_CLOSE)
+                                    .size(18.0)
+                                    .color(widgets::colour(theme.ui.text_muted)),
+                            )
+                            .fill(egui::Color32::TRANSPARENT)
+                            .stroke(Stroke::NONE);
+                            if ui.add(close).clicked() {
+                                answer = Some(Answer::Cancel);
+                            }
+                        });
+                    });
                     ui.add_space(6.0);
                     // The icon's preview stays above the body: the list under it scrolls,
                     // the picture of what is chosen does not.
                     widgets::preview(ui, theme, form);
                     ui.add_space(6.0);
                     egui::ScrollArea::vertical()
-                        .max_height((ctx.screen_rect().height() - 140.0).max(160.0))
+                        .max_height((ctx.screen_rect().height() - 115.0).max(220.0))
                         .show(ui, |ui| {
                             // The icon list sits at the top of the body, under the preview.
                             if form.choose_icon {
                                 widgets::icons(ui, theme, form);
                                 ui.add_space(6.0);
                             }
-                            layout::body(ui, theme, form, profiles, &mut answer);
+                            layout::body(ui, theme, form, profiles, families, &mut answer);
                         });
                 });
             });

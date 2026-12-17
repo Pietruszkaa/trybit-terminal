@@ -24,9 +24,9 @@ Status: from the owner, 2026-12-11. This is a design constraint, not a proposal.
 2. **The sidebar stays slim.** It is a rail of tiles, not a dashboard: no descriptions, no cards. A profile is a tile with an icon and a background colour, both chosen in the config, and the names come out of the rail rather than sitting in it. (The owner replaced the 220 px column with this on 2026-12-14; the earlier width range was 160 to 320.)
    - Three modes: permanently unfolded, dynamic, and permanently folded.
    - Folded, a hovered tile's name slides out, and the names of the tiles next to it, and the ones next to those, each a little smaller. The hover is read over the whole sidebar, so the names shrink and grow as the pointer moves.
-   - The tiles stay in one place on the right, so a name never moves the tile out from under the pointer.
+   - A hovered profile tile grows a little and pushes nearby profile tiles away; it stays on the right edge, and its name comes out to the left. The settings, snippets and `+` tiles show icons only.
 3. **Close rule:** any click outside the settings panel closes it, and so does Escape. A click on the title bar, the sidebar or the grid all count as outside.
-4. **A snippet types its text into the active terminal.** It does not open a pane and it does not send keys. A modifier held during the click also presses Enter, which runs the line. Default modifier `Ctrl`, overridable in the keymap; the exact default is decided in phase 6 and written here.
+4. **A snippet types its text into the active terminal.** It does not open a pane and it does not send keys. A Ctrl press during the click also presses Enter, which runs the line. Default modifier `Ctrl`, overridable in the keymap; the exact default is decided in phase 6 and written here.
 
 ## Keys to settle in phase 6
 

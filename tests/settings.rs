@@ -73,7 +73,7 @@ fn the_profile_popup_draws_a_new_profile_and_an_old_one() {
     for _ in 0..2 {
         let mut answer = None;
         let _ = ctx.run(input(), |ctx| {
-            answer = state.show(ctx, &Theme::default(), &[]);
+            answer = state.show(ctx, &Theme::default(), &[], &[]);
         });
         assert!(answer.is_none(), "nothing typed, nothing saved");
     }
@@ -87,7 +87,7 @@ fn the_profile_popup_draws_a_new_profile_and_an_old_one() {
     };
     state.open_edit(0, &profile);
     let _ = ctx.run(input(), |ctx| {
-        state.show(ctx, &Theme::default(), &[]);
+        state.show(ctx, &Theme::default(), &[], &[]);
     });
     assert!(state.is_open(), "an edit opens the same popup");
     state.close();
@@ -101,7 +101,7 @@ fn popup_width(state: &mut profile_form::State, profiles: &[Profile]) -> (f32, f
     let mut right = f32::NEG_INFINITY;
     for _ in 0..2 {
         let output = ctx.run(input(), |ctx| {
-            let _ = state.show(ctx, &Theme::default(), profiles);
+            let _ = state.show(ctx, &Theme::default(), profiles, &[]);
         });
         left = f32::INFINITY;
         right = f32::NEG_INFINITY;
@@ -165,7 +165,7 @@ fn popup_hovered(ctx: &Context, at: Pos2) -> bool {
             ..input()
         };
         let _ = ctx.run(hover, |ctx| {
-            let _ = state.show(ctx, &Theme::default(), &[]);
+            let _ = state.show(ctx, &Theme::default(), &[], &[]);
         });
     }
     ctx.wants_pointer_input()
@@ -175,11 +175,11 @@ fn popup_hovered(ctx: &Context, at: Pos2) -> bool {
 /// reach the grid under it.
 #[test]
 fn the_popup_holds_the_pointer_on_its_own_frame() {
-    // The popup is 620 wide with 20 of frame on each side, centred in a 960 wide window:
-    // its left frame starts near 150, and the middle of the window is inside its height.
+    // The popup is 540 wide with 20 of frame on each side, centred in a 960 wide window:
+    // its left frame starts near 190, and the middle of the window is inside its height.
     let ctx = context();
     assert!(
-        popup_hovered(&ctx, pos2(155.0, 320.0)),
+        popup_hovered(&ctx, pos2(195.0, 320.0)),
         "the frame's padding holds the pointer"
     );
     let ctx = context();

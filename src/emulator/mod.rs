@@ -102,7 +102,7 @@ fn from_srgba(colour: (f32, f32, f32, f32)) -> Colour {
 /// decorations.
 ///
 /// Reverse video is already applied, so a reversed cell has the swapped pair.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Cell {
     pub ch: char,
     pub fg: Colour,
@@ -346,7 +346,7 @@ impl Emulator {
             .lines_in_phys_range(start..end)
             .iter()
             .map(|line| {
-                let mut row = vec![blank.clone(); cols];
+                let mut row = vec![blank; cols];
                 for cell in line.visible_cells() {
                     let index = cell.cell_index();
                     if index >= cols {

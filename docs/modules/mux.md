@@ -39,4 +39,4 @@ rectangles, the focused pane, and what a close does. Nothing here draws or spawn
   `Close::Window`. The caller closes the window.
 - `focus_direction` compares centres, so a very uneven split can pick the diagonal
   neighbour. It is good enough for two and four panes; a region-based rule is later work.
-- The tree is not saved anywhere yet. Layout persistence is phase 6.
+- The tree is not saved anywhere yet. Session and layout restore is Phase 9 in `docs/specs/future-steps.md`.

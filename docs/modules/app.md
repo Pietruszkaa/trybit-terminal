@@ -15,7 +15,10 @@ The window's own chords are the file's: `[keys]` holds one per action (`new_tab`
 each a `Ctrl+Shift+letter` until the file or the settings panel's Keys group names
 another; the four focus actions default to `Ctrl+Shift+Alt` with an arrow. The palette's
 chord opens a search list over every window action; a chosen row runs the same function
-its key, tile or menu row runs. A chord no action holds falls through to the program.
+its key, tile or menu row runs. A snippet chord picks the snippet whose pins match the
+focused tab's profile, or a global snippet with no pins. Escape closes every shell popup,
+including the profile and snippet forms. A chord no action holds falls through to the
+program.
 `Ctrl+Shift+Left / Right` resizes the split that holds the focused pane and `Ctrl+Tab` /
 `Ctrl+Shift+Tab` walk the tabs with the switcher shown until Ctrl is let go; neither is in
 the table. The four focus actions move the focus to the
@@ -32,21 +35,23 @@ focused pane's pty.
 `compose` takes the layout, the grid size, the two colours and one `PaneView` per pane,
 and returns the cells the renderer draws:
 
-1. row 0 is the tab bar: ` N:title ` for each tab, the active one reversed;
-2. every pane of the active tab is copied into its rectangle;
-3. any cell of the pane area that no pane covers is a divider, painted halfway between
+1. every pane of the active tab is copied into its rectangle;
+2. any cell of the pane area that no pane covers is a divider, painted halfway between
    the two colours;
-4. the cursor of the focused pane is drawn as a reversed cell.
+3. the cursor of the focused pane is drawn as a reversed cell.
+
+The tab bar, sidebar and status bar are drawn by the egui shell around this grid, not
+inside `compose`.
 
 This is pure, so `tests/compose.rs` tests it and writes a picture with no window.
 
 ## When a shell ends
 
 `user_event` polls every session and reads its exit code. A pane whose child has ended
-is closed: its session is dropped (which kills and joins), `mux.close_pane` removes it,
-the ptys are resized to the new layout, and the frame is redrawn. The focus moves only
-when the closed pane had it. If it was the last pane of the last tab, the window closes
-and the process exits 0.
+is closed unless `keeps_pane` keeps it for a profile tab: its session is dropped (which
+kills and joins), `mux.close_pane` removes it, the ptys are resized to the new layout,
+and the frame is redrawn. The focus moves only when the closed pane had it. If it was
+the last pane of the last tab, the window closes and the process exits 0.
 
 ## The latency probe
 
@@ -107,7 +112,8 @@ the input-latency budget are read against that: see `docs/perf/input-latency-met
   askpass environment to the child; the secret stays in the keyring.
 - `Session::cells()` allocates a grid per pane per frame. The damage model removes it.
 - The tab title is the name of the profile the tab was opened with, else `user@host`.
-  The pane's escape-sequence title is not used.
+  The pane's escape-sequence title is not used. Custom tab names and tab reordering are
+  Phase 9 work.
 - A dead pane is still in `sessions`, so `compose` draws the words `Session::say` wrote
   into it. A key or a press in it calls `reconnect`, which replaces the session, not the
   pane. The pane of a profile that starts a command is never kept.

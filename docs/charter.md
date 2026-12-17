@@ -2,7 +2,7 @@ Summary: the project charter for TryBit Terminal: mission, non-goals, assumption
 
 # TryBit Terminal: project charter
 
-Status: approved by the owner on 2026-12-11, with two changes: plugins are the last optional item after v1, and every user-facing feature has an off switch.
+Status: approved by the owner on 2026-12-11, with two changes: plugins are the last optional item after v1, and every user-facing feature has an off switch. Updated for the V1 review on 2026-12-16: the tab bar is always shown, the logo has its own switch, and the remaining notices are phased in `docs/specs/future-steps.md`.
 
 ## Mission
 A desktop terminal that keeps WezTerm's emulation core and adds the parts that make Tabby feel like an application: profiles with a real connection list, a sidebar, panels, a settings screen, themes that apply without a restart, and a layout that survives a reboot. Lighter and more opinionated than WezTerm, faster and more predictable than Tabby. One person maintains it, so every feature must pay for its own upkeep.
@@ -54,6 +54,8 @@ The owner's brief is in `docs/ui-brief.md`. In one line: a stylised title bar th
 ## Feature switches
 Every user-facing feature has one config key that turns it off. The default is on, except where a row says otherwise. Off means off: no work in the background, no memory set aside, no key bound. Each switch gets a test in both states, and the settings screen shows the same key, so the file and the interface cannot disagree. A feature with no switch is not finished.
 
+The V1 review on 2026-12-16 made two exceptions explicit. The tab bar is always shown and has no off key; the logo inside it has the `ui.logo` switch. The Language row is a disabled placeholder until translations exist.
+
 ## Module map
 
 | Module | Responsibility (one sentence) |
@@ -63,7 +65,7 @@ Every user-facing feature has one config key that turns it off. The default is o
 | `src/emulator/` | The only place that touches `wezterm-term`: builds the terminal, implements its configuration trait, exposes screen lines and input encoding. |
 | `src/session/` | One terminal: a pty, an emulator, a write queue and the state a pane needs to live. |
 | `src/pty/` | Spawning, resizing, reading and writing a child on `portable-pty`, including a bounded write queue. |
-| `src/mux/` | Tabs, the split tree, focus, zoom, close guards and the saved layout. Pure data. |
+| `src/mux/` | Tabs, the split tree, focus, close guards and the saved layout. Pure data. Zoom and persisted layout are not built yet (Phase 9). |
 | `src/render/` | GPU surface, glyph atlas, cell quads, cursor, selection and window chrome. |
 | `src/ui/` | Sidebar, command palette, tab switcher, settings screen, launcher, toasts and dialogs on `egui`. |
 | `src/config/` | The TOML schema, defaults, validation, first-run file and live reload. |
@@ -110,5 +112,13 @@ One goal per phase, one session, one readable commit, verification from `agents.
 | 6 | App shell | The application feel: title bar with the tabs, right sidebar, palette, switcher, settings slide-out | Every action reachable from the keyboard and the palette; focus always visible; the settings panel edits every config key and closes on a click in the grid; no user-facing string inside a widget |
 | 7 | Profiles and SSH | Named hosts with credentials that stay secret | Two profiles with different hosts, fonts and themes open from the launcher in two keystrokes; SSH through the system `ssh`; a changed host key is refused; no secret in config, log or panic message |
 | 8 | Hardening and package | A build we can hand to someone else | Budgets met and reported; `cargo deny` clean; notices file complete; desktop entry and man page installed from the package; release notes state what is missing |
+| 8b | V1 review pass | Finish the small owner notices and correct the docs for V1 | Small UI, config and popup tweaks applied, empty Vault page removed, status memory percent only, wider profile-name range, export notice added, shared snippet keys checked, README written, docs updated, planning files and duplicate assets removed from git history |
+| 9 | Tabs and session restore | Close the largest V1 gap and finish tab workflow | Tabs, splits, active tab and scrollback restore between sessions; drag reorder; right-click rename, pin and duplicate |
+| 10 | Terminal and snippet workflow | Finish the daily terminal interactions | Snippet groups launched by one chord; system export directory chooser; SSH config import overhaul; cursor shapes and blinking; optional link-open key; command profiles retired after migration |
+| 11 | Shell polish and startup | Make the shell faster to read and quicker to appear | Stylized lists and buttons; one slim sidebar rail; more profile icons; circular colour picker and slider controls; onboarding; first frame shows the main shell before deferred work; real language support |
+| 12 | Custom themes and app icon (after V1) | Let users shape and brand their own theme | Theme editor for colours, rounding, borders, grid background and logo colours; app icon follows the active theme |
+| 13 | Images and detached windows (after V1) | Finish the long-term window and drawing features | Image protocol host and renderer; detach tabs, splits or grids into separate windows with saved state |
+| 14 | Docker manager (after V1) | Manage containers from the terminal window | Container list, lifecycle actions, logs and shell attach through system Docker |
+| 15 | Windows build (after V1) | Make the terminal available on Windows | Windowing, rendering, pty, keyring and packaging work on Windows while Linux stays primary |
 
-Each phase ends with a report and a stop. Scope changes need approval before the next phase starts.
+Each phase ends with a report and a stop. Scope changes need approval before the next phase starts. The detailed TODO list for Phases 9 to 15 is in `docs/specs/future-steps.md`.

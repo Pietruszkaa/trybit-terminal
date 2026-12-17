@@ -65,8 +65,9 @@ scrollback = 3500
 # key = "Ctrl+L"
 
 [ui]
-# The tab bar. false gives the panes the whole window.
-tab_bar = true
+# Whether the logo is drawn at the left end of the tab bar. false moves the tabs left
+# into its place. The tab bar itself is always shown.
+logo = true
 # The status bar at the bottom. false takes the band away, and every switch below with it.
 status_bar = true
 # Whether a profile tab closes when its session ends by itself. A connection that is

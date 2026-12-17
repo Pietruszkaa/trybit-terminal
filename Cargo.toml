@@ -65,3 +65,10 @@ wayland-protocols-plasma = { version = "0.3", features = ["client"] }
 # window's own surface to ask the compositor when the frame was presented. Patch is in
 # vendor/winit; nothing else there is changed.
 winit = { path = "vendor/winit" }
+
+[profile.release]
+# The size budget in docs/perf/README.md is at most 0.60 of upstream. Keep release
+# builds linked as one unit and stripped; the development profile stays incremental.
+lto = true
+codegen-units = 1
+strip = "symbols"

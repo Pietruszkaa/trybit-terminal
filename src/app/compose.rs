@@ -24,6 +24,38 @@ pub fn compose(
     view: impl Fn(PaneId) -> Option<PaneView>,
 ) -> Vec<Vec<Cell>> {
     let (cols, rows) = grid;
+    let area = pane_area(grid);
+    let rects = mux.active_tab().rects(area);
+    // One pane filling the grid needs no blank copy, no coverage map and no divider
+    // pass: its rows are already the screen, with only the cursor to reverse.
+    if cols > 0 && rows > 0 {
+        if let [(pane, rect)] = rects.as_slice() {
+            if rect.x == area.x
+                && rect.y == area.y
+                && rect.width == area.width
+                && rect.height == area.height
+            {
+                if let Some(mut view) = view(*pane) {
+                    if view.cells.len() == rect.height as usize
+                        && view
+                            .cells
+                            .iter()
+                            .all(|line| line.len() == rect.width as usize)
+                    {
+                        if *pane == mux.focused() {
+                            if let Some((x, y)) = view.cursor {
+                                if x < rect.width as usize && y < rect.height as usize {
+                                    let cell = &mut view.cells[y][x];
+                                    std::mem::swap(&mut cell.fg, &mut cell.bg);
+                                }
+                            }
+                        }
+                        return view.cells;
+                    }
+                }
+            }
+        }
+    }
     let blank = Cell {
         ch: ' ',
         fg: theme.terminal.foreground,
@@ -36,9 +68,6 @@ pub fn compose(
     if cols == 0 || rows == 0 {
         return screen;
     }
-
-    let area = pane_area(grid);
-    let rects = mux.active_tab().rects(area);
     let mut covered = vec![vec![false; cols as usize]; rows as usize];
     let mut focused_cursor = None;
     for (pane, rect) in &rects {
@@ -56,7 +85,7 @@ pub fn compose(
                 }
                 covered[y][x] = true;
                 if let Some(cell) = pane_view.cells.get(row).and_then(|line| line.get(col)) {
-                    screen[y][x] = cell.clone();
+                    screen[y][x] = *cell;
                 }
             }
         }

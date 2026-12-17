@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=TryBit Terminal
+Comment=A desktop terminal built on WezTerm's emulator core
+Exec=trybit-terminal
+Icon=io.trybit.Terminal
+Terminal=false
+Categories=System;TerminalEmulator;
+Keywords=terminal;console;shell;ssh;pty;
+StartupNotify=true

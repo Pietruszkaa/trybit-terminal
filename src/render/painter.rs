@@ -72,6 +72,11 @@ pub struct Painter {
     layout: wgpu::BindGroupLayout,
     background: Colour,
     quads: u32,
+    /// Reused quad lists, so a frame does not allocate new ones every time.
+    scratch: Vec<[f32; 12]>,
+    foreground: Vec<[f32; 12]>,
+    /// The viewport size last written to the uniform buffer.
+    viewport: (u32, u32),
 }
 
 impl Painter {
@@ -206,6 +211,9 @@ impl Painter {
             layout: bind_group_layout,
             background,
             quads: 0,
+            scratch: Vec::new(),
+            foreground: Vec::new(),
+            viewport: (0, 0),
         })
     }
 
@@ -240,6 +248,11 @@ impl Painter {
 
     pub fn font_name(&self) -> &str {
         &self.atlas.font_name
+    }
+
+    /// The font database the shell shares with the atlas.
+    pub fn database(&self) -> &fontdb::Database {
+        self.atlas.database()
     }
 
     /// The primary face as a sentence: the family, the cut, and where it came from.
@@ -281,19 +294,24 @@ impl Painter {
         height: u32,
         screen: &[Vec<Cell>],
     ) {
-        queue.write_buffer(
-            &self.uniform,
-            0,
-            bytemuck::cast_slice(&[width as f32, height as f32]),
-        );
+        if self.viewport != (width, height) {
+            queue.write_buffer(
+                &self.uniform,
+                0,
+                bytemuck::cast_slice(&[width as f32, height as f32]),
+            );
+            self.viewport = (width, height);
+        }
         // A character the atlas does not have yet is rasterised here, and the texture is
         // uploaded again when the pixels moved: the atlas grows as the screen asks for it.
         self.atlas.ensure(screen.iter().flat_map(|row| {
-            row.iter().map(|cell| GlyphKey {
-                ch: cell.ch,
-                italic: cell.italic,
-                bold: cell.bold,
-            })
+            row.iter()
+                .filter(|cell| cell.ch != ' ')
+                .map(|cell| GlyphKey {
+                    ch: cell.ch,
+                    italic: cell.italic,
+                    bold: cell.bold,
+                })
         }));
         self.pending = self.atlas.pending();
         if self.uploaded != self.atlas.generation {
@@ -301,10 +319,10 @@ impl Painter {
             self.bind_group = atlas_bind_group(device, &self.layout, &self.uniform, &view);
             self.uploaded = self.atlas.generation;
         }
-        let list = self.build_instances(width, height, screen);
-        self.quads = list.len() as u32;
-        if list.len() > self.capacity {
-            self.capacity = list.len().next_power_of_two();
+        self.build_instances(screen);
+        self.quads = self.scratch.len() as u32;
+        if self.scratch.len() > self.capacity {
+            self.capacity = self.scratch.len().next_power_of_two();
             self.instances = device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some("instances"),
                 size: (self.capacity * 48) as u64,
@@ -312,8 +330,8 @@ impl Painter {
                 mapped_at_creation: false,
             });
         }
-        if !list.is_empty() {
-            queue.write_buffer(&self.instances, 0, bytemuck::cast_slice(&list));
+        if !self.scratch.is_empty() {
+            queue.write_buffer(&self.instances, 0, bytemuck::cast_slice(&self.scratch));
         }
     }
 
@@ -324,65 +342,65 @@ impl Painter {
         pass.draw(0..6, 0..self.quads);
     }
 
-    fn build_instances(&self, _width: u32, _height: u32, screen: &[Vec<Cell>]) -> Vec<[f32; 12]> {
+    fn build_instances(&mut self, screen: &[Vec<Cell>]) {
         let cell_w = self.atlas.cell_w as f32;
         let cell_h = self.atlas.cell_h as f32;
-        let mut instances = Vec::with_capacity(screen.iter().map(Vec::len).sum::<usize>() * 3);
         let solid = self.atlas.solid_uv();
         let solid_rect = [solid[0], solid[1], solid[0], solid[1]];
         let pad = self.atlas.pad as f32;
         let box_w = self.atlas.box_w as f32;
         let box_h = self.atlas.box_h as f32;
-        // Backgrounds first, glyphs second: a glyph keeps the four pixels of padding
-        // it may draw past its cell, instead of a later cell's background covering them.
+        let background = self.background;
+        let mut backgrounds = std::mem::take(&mut self.scratch);
+        backgrounds.clear();
+        let mut foreground = std::mem::take(&mut self.foreground);
+        foreground.clear();
+        let atlas = &self.atlas;
+        // One pass over the screen. Backgrounds go in `backgrounds` and glyphs and
+        // underlines in `foreground`, so every background still draws first and a
+        // glyph keeps the padding it draws past its cell. Blank cells do nothing.
         for (row, line) in screen.iter().enumerate() {
+            let y = row as f32 * cell_h;
             for (col, cell) in line.iter().enumerate() {
-                if cell.bg != self.background {
-                    // The clear already paints the default background. Compare the
-                    // resolved colour, so a reversed cell whose pair works out to the
-                    // default still draws when it differs, and never draws when it does not.
+                let custom_bg = cell.bg != background;
+                if !custom_bg && cell.ch == ' ' && !cell.underline {
+                    continue;
+                }
+                let x = col as f32 * cell_w;
+                if custom_bg {
                     push_quad(
-                        &mut instances,
-                        [col as f32 * cell_w, row as f32 * cell_h, cell_w, cell_h],
+                        &mut backgrounds,
+                        [x, y, cell_w, cell_h],
                         solid_rect,
                         cell.bg.rgba(),
                     );
                 }
-            }
-        }
-        for (row, line) in screen.iter().enumerate() {
-            for (col, cell) in line.iter().enumerate() {
-                let x = col as f32 * cell_w;
-                let y = row as f32 * cell_h;
-                let key = GlyphKey {
-                    ch: cell.ch,
-                    italic: cell.italic,
-                    bold: cell.bold,
-                };
-                if let Some(uv) = self.atlas.uv(key) {
-                    let foreground = cell.fg.rgba();
-                    push_quad(
-                        &mut instances,
-                        [x - pad, y - pad, box_w, box_h],
-                        uv,
-                        foreground,
-                    );
-                    if self.atlas.faux(key) {
-                        // Faux bold: the same glyph one pixel to the right, which
-                        // thickens every stroke without a second rasterisation. A real
-                        // bold face is drawn once, with its own shapes.
-                        push_quad(
-                            &mut instances,
-                            [x - pad + 1.0, y - pad, box_w, box_h],
-                            uv,
-                            foreground,
-                        );
+                if cell.ch != ' ' {
+                    let key = GlyphKey {
+                        ch: cell.ch,
+                        italic: cell.italic,
+                        bold: cell.bold,
+                    };
+                    if let Some(uv) = atlas.uv(key) {
+                        let ink = cell.fg.rgba();
+                        push_quad(&mut foreground, [x - pad, y - pad, box_w, box_h], uv, ink);
+                        if atlas.faux(key) {
+                            // Faux bold: the same glyph one pixel to the right, which
+                            // thickens every stroke without a second rasterisation. A real
+                            // bold face is drawn once, with its own shapes.
+                            push_quad(
+                                &mut foreground,
+                                [x - pad + 1.0, y - pad, box_w, box_h],
+                                uv,
+                                ink,
+                            );
+                        }
                     }
                 }
                 if cell.underline {
                     let thickness = 1.0f32.max((cell_h * 0.08).round());
                     push_quad(
-                        &mut instances,
+                        &mut foreground,
                         [x, y + cell_h - thickness, cell_w, thickness],
                         solid_rect,
                         cell.fg.rgba(),
@@ -390,7 +408,9 @@ impl Painter {
                 }
             }
         }
-        instances
+        backgrounds.extend_from_slice(&foreground);
+        self.scratch = backgrounds;
+        self.foreground = foreground;
     }
 }
 

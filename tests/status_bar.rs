@@ -43,10 +43,7 @@ fn words(segments: &[trybit_terminal::ui::status_bar::Segment]) -> Vec<&str> {
 #[test]
 fn the_segments_name_the_processor_memory_and_disks() {
     let shown = segments(&stats(), &Status::default());
-    assert_eq!(
-        words(&shown),
-        ["42%", "5.2 GB / 16.0 GB", "/ 41%", "/home 25%"]
-    );
+    assert_eq!(words(&shown), ["42%", "33%", "/ 41%", "/home 25%"]);
     let icons: Vec<Icon> = shown.iter().map(|segment| segment.icon).collect();
     assert_eq!(icons, [Icon::Cpu, Icon::Memory, Icon::Disk, Icon::Disk]);
 }
@@ -55,7 +52,7 @@ fn the_segments_name_the_processor_memory_and_disks() {
 fn every_switch_takes_its_own_segment_away() {
     let base = Status::default();
     let cpu_off = Status { cpu: false, ..base };
-    assert_eq!(words(&segments(&stats(), &cpu_off))[0], "5.2 GB / 16.0 GB");
+    assert_eq!(words(&segments(&stats(), &cpu_off))[0], "33%");
     let memory_off = Status {
         memory: false,
         ..base

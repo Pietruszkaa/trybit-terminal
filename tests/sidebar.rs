@@ -74,6 +74,51 @@ fn a_folded_name_comes_out_only_near_the_rail() {
 }
 
 #[test]
+fn a_folded_name_list_reaches_down_the_rail() {
+    let ctx = trybit_terminal::ui::shell::context("");
+    let theme = Theme::default();
+    let rows = [
+        Row {
+            name: "one",
+            icon: Icon::Terminal,
+            colour: theme.ui.surface_2,
+        },
+        Row {
+            name: "two",
+            icon: Icon::Terminal,
+            colour: theme.ui.surface_2,
+        },
+        Row {
+            name: "three",
+            icon: Icon::Terminal,
+            colour: theme.ui.surface_2,
+        },
+        Row {
+            name: "four",
+            icon: Icon::Terminal,
+            colour: theme.ui.surface_2,
+        },
+        Row {
+            name: "five",
+            icon: Icon::Terminal,
+            colour: theme.ui.surface_2,
+        },
+    ];
+    let mut sidebar = Sidebar::default();
+    let at = pos2(960.0 - RAIL / 2.0, 10.0 + 19.0);
+    let mut seen = Vec::new();
+    for _ in 0..30 {
+        seen = frame(&ctx, &mut sidebar, Some(at), &rows).0;
+    }
+    for name in ["one", "two", "three", "four", "five"] {
+        assert!(
+            seen.iter().any(|(word, _)| word == name),
+            "the name {name} should stay visible: {seen:?}"
+        );
+    }
+}
+
+#[test]
 fn a_folded_name_comes_out_over_the_grid() {
     let ctx = trybit_terminal::ui::shell::context("");
     let mut sidebar = Sidebar::default();

@@ -7,8 +7,8 @@
 //! out on hover; unfolded, the panel is always out and the grid gives it its width.
 //!
 //! The pointer is read over the whole column, not over a tile, so the names grow and shrink
-//! as the hand moves down the rail. The tiles themselves never move: a name comes out to
-//! their left, so a tile never moves out from under the pointer.
+//! as the hand moves down the rail. A hovered profile tile also grows a little and pushes
+//! its neighbours away, so the tile under the hand is easy to see without an accent rim.
 //!
 //! No colour and no word lives here: the colours are the theme's tokens and the words are
 //! the profiles' names.
@@ -20,9 +20,8 @@ use crate::config::SidebarMode;
 use crate::theme::Theme;
 
 use super::icons::Icon;
-use super::strings;
 
-/// The width of the rail, in logical points: the tile, and the room its ring needs.
+/// The width of the rail, in logical points: the tile and the room its growth needs.
 pub const RAIL: f32 = 56.0;
 /// The width of the whole panel when it is unfolded, and the room a drag may give it.
 pub const WIDE: f32 = crate::config::SIDEBAR_WIDE;
@@ -42,9 +41,13 @@ const TOP: f32 = 10.0;
 const GAP: f32 = 8.0;
 /// A name's size with the pointer on it, in points.
 const LABEL: f32 = 13.0;
-/// How far down the rail a neighbour's name keeps most of its size. A larger number makes
-/// the falloff slower, so more names are readable at once.
+/// How far down the rail a neighbour's tile keeps its hover growth.
 const FALLOFF: f32 = 70.0;
+/// How far down the rail a neighbour's name stays readable. A larger number makes the
+/// falloff slower, so more names are readable at once.
+const NAME_FALLOFF: f32 = 160.0;
+/// How far a hovered profile tile pushes its neighbours away, in points.
+const PUSH: f32 = 5.0;
 
 fn colour(colour: Colour) -> Color32 {
     Color32::from_rgb(colour.r, colour.g, colour.b)
@@ -98,6 +101,8 @@ pub struct Sidebar {
     /// One eased weight per place in the column: 0 keeps the name in the rail, 1 shows it
     /// at full size.
     weights: Vec<f32>,
+    /// One eased hover weight per profile: 0 is the resting tile, 1 is the enlarged one.
+    pulse: Vec<f32>,
     /// How far the dynamic panel is out of the rail, 0 to 1.
     slide: f32,
     /// The unfolded panel's width, which a drag at its edge changes.
@@ -112,6 +117,7 @@ impl Default for Sidebar {
         Self {
             mode: SidebarMode::default(),
             weights: Vec::new(),
+            pulse: Vec::new(),
             slide: 0.0,
             wide: WIDE,
             names: Vec::new(),
@@ -233,9 +239,9 @@ impl Sidebar {
                 });
                 let shift = ctx.input(|input| input.modifiers.shift);
                 let dt = ctx.input(|input| input.stable_dt).clamp(0.0, 0.05);
-                // A slow ease: a name that appears in a fifth of a second reads as a slide
-                // rather than as a jump.
-                let rate = 1.0 - (-dt * 9.0).exp();
+                // A quick ease: the name and the tile follow the pointer smoothly, and
+                // still settle in a few frames.
+                let rate = 1.0 - (-dt * 14.0).exp();
 
                 self.weights.resize(slots.len(), 0.0);
                 let mut moving = false;
@@ -247,12 +253,12 @@ impl Sidebar {
                         (SidebarMode::Folded, true) => {
                             let at = cursor.map_or(0.0, |at| at.y);
                             let away = at - centre(full, index, profiles);
-                            (-1.5 * (away / FALLOFF).powi(2)).exp()
+                            (-1.5 * (away / NAME_FALLOFF).powi(2)).exp()
                         }
                         (SidebarMode::Folded, false) => 0.0,
                     };
                     *weight += (target - *weight) * rate;
-                    if (*weight - target).abs() < 0.002 {
+                    if (*weight - target).abs() < 0.001 {
                         *weight = target;
                     } else {
                         moving = true;
@@ -269,6 +275,25 @@ impl Sidebar {
                     self.slide = target;
                 } else {
                     moving = true;
+                }
+
+                // The profile tiles grow and push their neighbours away under the pointer.
+                self.pulse.resize(profiles, 0.0);
+                let pointer_y = cursor.map(|at| at.y);
+                for (index, pulse) in self.pulse.iter_mut().enumerate() {
+                    let target = match (hot, pointer_y) {
+                        (true, Some(at)) => {
+                            let away = at - centre(full, index, profiles);
+                            (-1.5 * (away / FALLOFF).powi(2)).exp()
+                        }
+                        _ => 0.0,
+                    };
+                    *pulse += (target - *pulse) * rate;
+                    if (*pulse - target).abs() < 0.001 {
+                        *pulse = target;
+                    } else {
+                        moving = true;
+                    }
                 }
                 if moving {
                     ctx.request_repaint();
@@ -302,10 +327,30 @@ impl Sidebar {
                 let mut shown = Vec::new();
                 for (index, slot) in slots.iter().enumerate() {
                     let weight = self.weights[index];
-                    let middle = centre(full, index, profiles);
+                    let base = centre(full, index, profiles);
+                    let emphasis = if index < profiles {
+                        self.pulse[index]
+                    } else {
+                        0.0
+                    };
+                    // A hovered profile tile pushes its profile neighbours away from it.
+                    let mut push = 0.0;
+                    if index < profiles {
+                        for (other, pulse) in self.pulse.iter().enumerate() {
+                            if other == index {
+                                continue;
+                            }
+                            let from = centre(full, other, profiles);
+                            let distance = (base - from).abs();
+                            let pull = *pulse * (-1.5 * (distance / (FALLOFF * 1.2)).powi(2)).exp();
+                            push += (base - from).signum() * PUSH * pull;
+                        }
+                    }
+                    let middle = base + push;
+                    let side = TILE + 6.0 * emphasis;
                     let tile = Rect::from_center_size(
                         Pos2::new(rail.center().x, middle),
-                        Vec2::splat(TILE),
+                        Vec2::splat(side),
                     );
                     // How far the name is out of the rail. Only the dynamic panel carries
                     // the names with it; folded and unfolded names sit beside the rail.
@@ -314,13 +359,13 @@ impl Sidebar {
                     } else {
                         1.0
                     };
+                    // The three rail tiles keep no popup name: their icons speak for them.
                     let name = match slot {
-                        Slot::Row(row) => row.name,
-                        Slot::Plus => strings::SIDEBAR_NEW_PROFILE,
-                        Slot::Snippet => strings::SIDEBAR_SNIPPETS,
-                        Slot::Settings => strings::SIDEBAR_SETTINGS,
+                        Slot::Row(row) => Some(row.name),
+                        Slot::Plus | Slot::Snippet | Slot::Settings => None,
                     };
-                    let label = label(ctx, theme, name, middle, weight, out, rail);
+                    let label =
+                        name.and_then(|name| label(ctx, theme, name, middle, weight, out, rail));
                     let target = label.as_ref().map_or(tile, |label| tile.union(label.rect));
                     let response = ui.interact(
                         target,
@@ -381,25 +426,15 @@ impl Sidebar {
                             },
                         ),
                     };
-                    let radius = if response.hovered() { 12 } else { 10 };
+                    let radius = if response.hovered() || emphasis > 0.01 {
+                        12
+                    } else {
+                        10
+                    };
                     // The tiles go on the same layer as the dynamic panel, after it, so
                     // the panel that slides out never covers them.
                     over.rect_filled(tile, CornerRadius::same(radius), colour(fill));
-                    over.extend(glyph.shapes(tile.shrink(TILE * 0.24), tint));
-                    if weight > 0.02 || response.hovered() {
-                        over.rect_stroke(
-                            tile,
-                            CornerRadius::same(radius),
-                            Stroke::new(
-                                1.0_f32,
-                                faded(
-                                    ui_theme.accent,
-                                    weight.max(if response.hovered() { 0.6 } else { 0.0 }),
-                                ),
-                            ),
-                            egui::StrokeKind::Inside,
-                        );
-                    }
+                    over.extend(glyph.shapes(tile.shrink(side * 0.24), tint));
                     if let Some(label) = &label {
                         paint_label(&over, theme, label, weight);
                         shown.push(label.rect);
@@ -430,7 +465,7 @@ fn label(
     slide: f32,
     rail: Rect,
 ) -> Option<Label> {
-    if weight < 0.004 {
+    if weight < 0.003 {
         return None;
     }
     // The name grows a little as it fades in, so it slides out of the rail instead of

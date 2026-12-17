@@ -29,18 +29,18 @@ const TAB_GAP: f32 = 4.0;
 const TAB_MAX: f32 = 180.0;
 const TAB_MIN: f32 = 90.0;
 /// Room for the close button on the active tab.
-const CLOSE: f32 = 22.0;
+const CLOSE: f32 = 26.0;
 /// Between the tab strip and the window buttons.
 const BEFORE_BUTTON: f32 = 6.0;
-/// The new-tab button: a small tab of its own beside the last tab.
-const BUTTON: f32 = 26.0;
+/// The new-tab button: a square tab of its own beside the last tab.
+const BUTTON: f32 = HEIGHT - INSET;
 /// The width of one window button at the right end of the bar.
 pub const CONTROL: f32 = 34.0;
 /// The box the window button's icon is drawn in.
 const CONTROL_ICON: f32 = 16.0;
 /// How far a tab's cross sits from the tab's right edge: it is centered in the corner of
 /// the tab, not pinned to its edge.
-const CROSS_INSET: f32 = 6.0;
+const CROSS_INSET: f32 = 5.0;
 /// Room beside a word in the menu a right press on the bar opens.
 const MENU_PAD: f32 = 10.0;
 /// How long the tabs keep their width after one of them closed. They close ranks at once,
@@ -59,9 +59,9 @@ const TAB_CORNERS: CornerRadius = CornerRadius {
     se: 0,
 };
 /// The radius of one dot of the logo, in points. The chevron is two and a half dots tall
-/// on each side, so the whole logo stands 27 points high in a 34 point bar.
+/// on each side, so the whole logo stands 27 points high in a 38 point bar.
 const DOT: f32 = 2.6;
-/// The logo's own proportions come from `docs/logo/trybit-dark.svg`: a 120x80 box, a
+/// The logo's own proportions come from `logo/trybit-dark.svg`: a 120x80 box, a
 /// chevron from 17 to 46 across and 15 to 65 down with a stroke of 12, and three dots of
 /// radius 6 at 63, 80 and 97 across. This is the one scale that fits them together, with
 /// the dots at `DOT`.
@@ -206,7 +206,13 @@ fn label(index: usize, title: &str) -> String {
 }
 
 /// Draws the bar for one frame and answers what a click did, if one landed.
-pub fn show(ctx: &egui::Context, theme: &Theme, tabs: &[Tab], bar: &mut Bar) -> Option<Action> {
+pub fn show(
+    ctx: &egui::Context,
+    theme: &Theme,
+    tabs: &[Tab],
+    bar: &mut Bar,
+    logo: bool,
+) -> Option<Action> {
     bar.hits.clear();
     bar.tabs.clear();
     let ui_theme = &theme.ui;
@@ -231,40 +237,45 @@ pub fn show(ctx: &egui::Context, theme: &Theme, tabs: &[Tab], bar: &mut Bar) -> 
             );
 
             // The logo: a chevron in `chev`, then three dots in `led1` to `led3`, at the
-            // proportions of the brand's own drawing.
-            let chevron = x + CHEVRON_STROKE / 2.0;
-            let half = 25.0 * LOGO;
-            let wide = 29.0 * LOGO;
-            // Two thick segments and a circle at each end and at the point: the drawing
-            // has round caps and a round join, and this layer's stroke has neither.
-            let ink = colour(ui_theme.chev);
-            let tip = egui::pos2(chevron, middle - half);
-            let elbow = egui::pos2(chevron + wide, middle);
-            let foot = egui::pos2(chevron, middle + half);
-            for (from, to) in [(tip, elbow), (elbow, foot)] {
-                ui.painter()
-                    .line_segment([from, to], Stroke::new(CHEVRON_STROKE, ink));
+            // proportions of the brand's own drawing. With the logo hidden the tabs take
+            // its place.
+            if logo {
+                let chevron = x + CHEVRON_STROKE / 2.0;
+                let half = 25.0 * LOGO;
+                let wide = 29.0 * LOGO;
+                // Two thick segments and a circle at each end and at the point: the drawing
+                // has round caps and a round join, and this layer's stroke has neither.
+                let ink = colour(ui_theme.chev);
+                let tip = egui::pos2(chevron, middle - half);
+                let elbow = egui::pos2(chevron + wide, middle);
+                let foot = egui::pos2(chevron, middle + half);
+                for (from, to) in [(tip, elbow), (elbow, foot)] {
+                    ui.painter()
+                        .line_segment([from, to], Stroke::new(CHEVRON_STROKE, ink));
+                }
+                for at in [tip, elbow, foot] {
+                    ui.painter().circle_filled(at, CHEVRON_STROKE / 2.0, ink);
+                }
+                for (index, led) in [ui_theme.led1, ui_theme.led2, ui_theme.led3]
+                    .into_iter()
+                    .enumerate()
+                {
+                    let at = chevron + (63.0 - 17.0 + 17.0 * index as f32) * LOGO;
+                    ui.painter()
+                        .circle_filled(egui::pos2(at, middle), DOT, colour(led));
+                }
+                let logo = egui::Rect::from_min_max(
+                    egui::pos2(x, middle - half - CHEVRON_STROKE / 2.0),
+                    egui::pos2(
+                        chevron + (103.0 - 17.0) * LOGO + CHEVRON_STROKE / 2.0,
+                        middle + half + CHEVRON_STROKE / 2.0,
+                    ),
+                );
+                bar.logo = logo;
+                x = logo.right() + AFTER_LOGO;
+            } else {
+                bar.logo = Rect::NOTHING;
             }
-            for at in [tip, elbow, foot] {
-                ui.painter().circle_filled(at, CHEVRON_STROKE / 2.0, ink);
-            }
-            for (index, led) in [ui_theme.led1, ui_theme.led2, ui_theme.led3]
-                .into_iter()
-                .enumerate()
-            {
-                let at = chevron + (63.0 - 17.0 + 17.0 * index as f32) * LOGO;
-                ui.painter()
-                    .circle_filled(egui::pos2(at, middle), DOT, colour(led));
-            }
-            let logo = egui::Rect::from_min_max(
-                egui::pos2(x, middle - half - CHEVRON_STROKE / 2.0),
-                egui::pos2(
-                    chevron + (103.0 - 17.0) * LOGO + CHEVRON_STROKE / 2.0,
-                    middle + half + CHEVRON_STROKE / 2.0,
-                ),
-            );
-            bar.logo = logo;
-            x = logo.right() + AFTER_LOGO;
 
             // The window buttons own the right end of the bar: three of them, flush with
             // its edge, the way a title bar's are.
@@ -419,8 +430,8 @@ pub fn show(ctx: &egui::Context, theme: &Theme, tabs: &[Tab], bar: &mut Bar) -> 
                     // The cross turns red under the pointer, in the danger token.
                     if close.hovered() {
                         painter.rect_filled(
-                            cross.shrink(2.0),
-                            CornerRadius::same(RADIUS - 2),
+                            cross.shrink(1.0),
+                            CornerRadius::same(RADIUS - 1),
                             colour(ui_theme.danger),
                         );
                     }
@@ -428,7 +439,7 @@ pub fn show(ctx: &egui::Context, theme: &Theme, tabs: &[Tab], bar: &mut Bar) -> 
                         cross.center(),
                         Align2::CENTER_CENTER,
                         strings::CLOSE_TAB.to_string(),
-                        FontId::proportional(FONT_SIZE + 2.0),
+                        FontId::proportional(FONT_SIZE + 3.0),
                         if close.hovered() {
                             colour(ui_theme.accent_contrast)
                         } else {
@@ -467,7 +478,7 @@ pub fn show(ctx: &egui::Context, theme: &Theme, tabs: &[Tab], bar: &mut Bar) -> 
                 plus.center(),
                 Align2::CENTER_CENTER,
                 strings::NEW_TAB.to_string(),
-                FontId::proportional(FONT_SIZE + 4.0),
+                FontId::proportional(FONT_SIZE + 9.0),
                 if response.hovered() {
                     colour(ui_theme.text)
                 } else {

@@ -1,51 +1,133 @@
-Summary: the profile and settings ideas that are not in the window yet, kept so they are not lost or half-built.
+Summary: the remaining TryBit Terminal work after the V1 pass, ordered into phases by priority, including missing charter items and ideas from the owner's notices list.
 
 # Future steps
 
-The parts of the profile and settings work that are not in the window yet, kept here so
-they are not lost and not half-built. Each one is a step of its own.
+This file holds work that is not in the V1 build. The phases below are ordered by
+importance. Phase 9 comes next; the custom theme and image work waits until after the
+V1 release.
 
-## SSH keys kept in the terminal
+## Missing from the plan
 
-Today an SSH profile starts the system `ssh`, so the machine's keys, agent and config do
-all the work. The next step is keys the terminal holds itself:
+Some items were promised in `docs/charter.md`, named in the module map or requested in
+the owner's notes but had no phase line and no release-note entry:
 
-- make an Ed25519 key, in a passphrase-protected file under the config directory, and keep
-  the passphrase in the desktop's secret service (not in the config file);
-- start `ssh` with that key through `SSH_AUTH_SOCK` or `-i`, so the rest of the system is
-  untouched;
-- use the best method the platform offers; libsodium (age) or OpenSSH's own format are the
-  two choices to compare before writing code.
+- Session and layout restore. The charter promises a layout that survives a reboot,
+  and the module map gave `src/mux/` a saved layout. `Mux` keeps tabs and splits only
+  in memory, and the earlier release notes did not list this gap.
+- Link opening. The owner's notices list asks for an optional required key to open
+  links. The terminal does not detect hyperlinks or open a URL yet.
+- Images. The emulation parser is upstream's, but the adapter has no image host or
+  renderer, so an image protocol produces no picture.
+- Zoom, saved profile recents, notifications, single-instance handoff and diagnostic
+  logging. These appear in the charter's module map or feature intent, but the V1
+  build has none of them.
+- Docker manager. It was named at the start of development and asked for again in the
+  owner's notes, but had no phase. Phase 14 covers it after V1.
+- Windows build. The charter says Windows comes later and V1 is Linux only, but there
+  was no phase for it. Phase 15 covers the platform work after V1.
 
-## A secure export of those keys
+## Phase 9: tabs and session restore (next)
 
-- one file, encrypted with a long password the user gives at export time, using `age` with
-  a passphrase (scrypt) so it opens on a machine without this terminal;
-- the export says how to decrypt it (`age --decrypt`), in plain text beside the payload;
-- nothing is written unencrypted, not even for a moment.
+This phase closes the largest V1 gap and the tab workflow requests.
 
-## Snippets
+- Save open tabs, splits, the active tab and each pane's profile name between app
+  sessions, and restore them on the next start. Restore scrollback text where the
+  emulator exposes it. Plain shells start again in their saved working directory when
+  the directory can be read.
+- Rearrange tabs by dragging. Pinned tabs move to the front, stay open when Close or
+  Close current terminal asks to close them, and can be reordered only among other
+  pinned tabs.
+- Right-click a tab for a context menu: change the tab name to a custom name, pin or
+  unpin the tab, and duplicate the tab with its split layout.
+- Keep the custom tab name in the saved session when the tab is restored.
 
-The snippets tile is a placeholder. The step is a list of saved commands: name, command
-and a key binding, started in the focused pane; the list is a `[snippets]` table in the
-config, so it has the same file and the same write as the profiles.
+## Phase 10: terminal and snippet workflow
 
-## Fonts
+- Snippet groups: one key chord opens a palette-like list of the snippets in a group
+  for the active profile. A press runs the chosen snippet. Keep the existing
+  per-snippet chords and profile pins.
+- Export directory chosen through the system file dialog instead of typing a path in
+  settings.
+- Overhaul `~/.ssh/config` import to use the system ssh resources. Keep jump chains,
+  IdentityFile, keys and agent settings, Include and Match rules and host aliases, so
+  an imported host behind a jump host connects through it with its own key. Import
+  every host at once instead of one from the form.
+- Cursor shape setting: block, vertical bar or underline. Add a cursor blinking switch
+  with a default on setting, both stored in the config.
+- Optional required key for opening links. The default is no required key. The
+  terminal detects URLs over the pointer and opens them through the desktop.
+- Finish the command-profile retirement. New profiles already default to SSH and hide
+  Command; edit of an older command profile still shows Command so old configs keep
+  working. Add a migration path, then remove the Command choice from the form.
+- Recent profiles in the command palette, ranked beside the config profiles.
 
-- The chooser lists every family the machine has. A downloader for Nerd Fonts is a step of
-  its own: fetch one family to `~/.local/share/fonts/trybit/`, check its archive hash, and
-  add it to the database without a restart. Tabby itself does not download fonts either:
-  it lists the installed ones, so a Nerd Font must be installed first.
-- A bold family of its own, beside the bold weight, when a family's bold cut is a separate
-  face.
+## Phase 11: shell polish and startup
 
-## Profiles
+- Stylized lists and buttons across the settings panel, sidebar popups, palette and
+  snippet list, following the same theme tokens.
+- Remove the unfolded and dynamic sidebar modes now that hover names exist. Keep one
+  slim rail whose names slide out on hover, and migrate or remove the `sidebar`,
+  `sidebar_width` and `sidebar_mode` keys and the unfold drag grip.
+- Add more profile icons to the curated Lucide set.
+- Replace the three RGB profile colour sliders with a circular colour picker.
+- Use sliders with arrow buttons and hand-editable value fields for numeric settings
+  where a slider fits.
+- Onboarding on first run: a short walkthrough of profiles, snippets, themes and the
+  key chords.
+- Faster startup: show the window with the tab bar, sidebar, status bar and terminal
+  grid first, then load secondary panels and data after the first frame.
+- Real language support behind the Language setting. V1 ships the English placeholder
+  only; translations come after the first release.
+- Notifications, single-instance handoff and diagnostic logging with rotation when
+  they become worth their upkeep.
 
-- Import every host from `~/.ssh/config` at once, instead of one from the form.
-- Port forwards, and a jump host picked from a list of the config's SSH profiles rather
-  than typed by name.
+## Phase 12: custom themes and app icon (after V1 release)
 
-## Settings
+- Theme editor for colours, corner rounding, UI element borders and the terminal grid
+  background. A new custom theme starts from the dark defaults.
+- Logo colours are editable for a custom theme. Built-in themes keep their bundled
+  logo colours.
+- App icon changes with the active theme.
 
-- Free text where the keyboard is worth taking: `export_dir`, and a path for the font.
-- The disk mounts of the status bar.
+## Phase 13: images and detached windows (after V1 release)
+
+- Image engine: connect the emulator's image protocol to a host in the adapter and
+  draw images in the grid with size limits.
+- Detaching tabs, splits or grids into separate windows, with the window state saved
+  in the session.
+
+## Phase 14: Docker manager (after V1 release)
+
+- A Docker manager through the system Docker CLI or socket: list containers and images,
+  start, stop, restart and remove containers, show logs and open a terminal in a
+  container. Keep credentials and daemon setup in Docker, not in the config. Details
+  still need design.
+
+## Phase 15: Windows build (after V1 release)
+
+- Port windowing, shell rendering, pty sessions, askpass and keyring access, packaging
+  and desktop integration to Windows. Linux stays the primary V1 platform; macOS
+  remains separate work.
+
+## SSH keys, profiles and fonts
+
+These items remain after the phases above:
+
+- SSH keys kept in the terminal: make an Ed25519 key in a passphrase-protected file
+  under the config directory, keep the passphrase in the desktop secret service, and
+  pass the key to `ssh` through `SSH_AUTH_SOCK` or `-i`.
+- Secure export of those keys: one file encrypted with a long password through `age`
+  with scrypt, with plain-text decrypt instructions beside it. Nothing is written
+  unencrypted.
+- SSH port forwards, and a jump host picked from a list of the config's SSH profiles
+  rather than typed by name.
+- Font downloader for Nerd Fonts: fetch one family to `~/.local/share/fonts/trybit/`,
+  check the archive hash, and add it without a restart.
+- A bold family of its own beside the bold weight, when a family's bold cut is a
+  separate face.
+
+## Settings and limits
+
+- Zoom for the focused pane, and close guards for programs that ask before they quit.
+- Free text where the keyboard is worth taking: a font file path, and other path
+  values that do not have a picker yet.

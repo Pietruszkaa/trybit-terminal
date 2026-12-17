@@ -114,19 +114,10 @@ impl Theme {
         PROJECT.to_vec()
     }
 
-    /// The words the settings panel shows for a theme name.
+    /// The name the settings panel shows for a theme: the same lowercase ID the config
+    /// uses, so the list and the file always agree.
     pub fn label(name: &str) -> &str {
-        match name {
-            "dark" => "Dark",
-            "dark-red" => "Dark, red lead",
-            "dark-green" => "Dark, green lead",
-            "dark-blue" => "Dark, blue lead",
-            "light" => "Light",
-            "light-red" => "Light, red lead",
-            "light-green" => "Light, green lead",
-            "light-blue" => "Light, blue lead",
-            other => other,
-        }
+        name
     }
 
     /// A built-in theme by name. A theme with a leading colour takes its chevron, its
@@ -356,7 +347,7 @@ mod tests {
     fn every_theme_parses_and_has_all_tokens() {
         for name in Theme::names() {
             let theme = Theme::builtin(name).unwrap_or_else(|| panic!("{name} does not parse"));
-            assert!(!theme.name.is_empty());
+            assert_eq!(theme.name, name);
             assert_eq!(theme.ansi.len(), 16);
         }
     }
@@ -380,7 +371,7 @@ mod tests {
 
     #[test]
     fn the_default_is_the_first_theme() {
-        assert_eq!(Theme::default().name, "Dark");
+        assert_eq!(Theme::default().name, "dark");
     }
 
     #[test]

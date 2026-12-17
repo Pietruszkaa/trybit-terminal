@@ -42,6 +42,7 @@ use crate::ui::shell::{Listen, Shell};
 use crate::ui::sidebar::{self, Sidebar};
 use crate::ui::snippet_form;
 use crate::ui::snippet_list;
+use crate::ui::strings;
 use crate::ui::title_bar::{Action as BarAction, Tab};
 use crate::ui::Chosen;
 use compose::{compose, pane_area, PaneView};
@@ -205,10 +206,9 @@ impl App {
         pane_area(self.grid)
     }
 
-    /// The bar's height in physical pixels. Zero when the bar is switched off, and then
-    /// the terminal gets the whole window.
+    /// The bar's height in physical pixels. The tab bar is always shown.
     fn bar_px(&self) -> u32 {
-        layout::bar_height(self.scale, self.config.tab_bar)
+        layout::bar_height(self.scale, true)
     }
 
     /// The status bar's height in physical pixels. Zero when it is switched off.
@@ -666,6 +666,14 @@ impl App {
         }
     }
 
+    /// Shows a short note at the bottom center of the window.
+    fn notify(&mut self, text: String) {
+        if let Some(shell) = &mut self.ui {
+            shell.toast(text);
+        }
+        self.redraw();
+    }
+
     /// Where an export goes: the directory the config names, with a leading `~` read as
     /// the home directory, or else beside the program, or else the home directory.
     fn export_dir(&self) -> Option<PathBuf> {
@@ -684,8 +692,8 @@ impl App {
             .or_else(|| std::env::var_os("HOME").map(PathBuf::from))
     }
 
-    /// Writes the visible screen to a file, and says where.
-    fn export(&self) {
+    /// Writes the visible screen to a file, and says where in a bottom-center notice.
+    fn export(&mut self) {
         let screen = self.compose();
         let text = screen
             .iter()
@@ -699,6 +707,7 @@ impl App {
         if !self.config.export_dir.trim().is_empty() {
             if let Err(message) = std::fs::create_dir_all(&dir) {
                 eprintln!("export: cannot create {}: {message}", dir.display());
+                self.notify(format!("{} {message}", strings::EXPORT_FAILED));
                 return;
             }
         }
@@ -708,8 +717,14 @@ impl App {
             .unwrap_or(0);
         let path = dir.join(format!("trybit-{stamp}.txt"));
         match std::fs::write(&path, text) {
-            Ok(()) => eprintln!("export: wrote {}", path.display()),
-            Err(message) => eprintln!("export: cannot write {}: {message}", path.display()),
+            Ok(()) => {
+                eprintln!("export: wrote {}", path.display());
+                self.notify(format!("{} {}", strings::EXPORT_WROTE, path.display()));
+            }
+            Err(message) => {
+                eprintln!("export: cannot write {}: {message}", path.display());
+                self.notify(format!("{} {message}", strings::EXPORT_FAILED));
+            }
         }
     }
 
@@ -1025,12 +1040,18 @@ impl App {
                 return;
             }
             // A snippet's own chord types it into the focused pane, as a press on its row
-            // does. A chord answers one thing, so the file refuses a shared one.
+            // does. Snippets with separate profiles may share a chord, so the focused
+            // tab's profile picks the one that runs.
+            let profile = self.active_profile();
             if let Some(index) = self.config.snippets.iter().position(|snippet| {
                 snippet
                     .key
                     .as_deref()
                     .is_some_and(|key| Chord::same(key, &text))
+                    && (snippet.pins.is_empty()
+                        || profile
+                            .as_deref()
+                            .is_some_and(|name| snippet.pins.iter().any(|pin| pin == name)))
             }) {
                 self.run_snippet(index, false);
                 return;
@@ -1221,6 +1242,27 @@ impl App {
             .any(|(index, existing)| existing.name == snippet.name && Some(index) != editing);
         if taken {
             eprintln!("snippets: {} already names a snippet", snippet.name);
+            return;
+        }
+        let chord_taken = snippet.key.as_deref().is_some_and(|key| {
+            self.config
+                .snippets
+                .iter()
+                .enumerate()
+                .any(|(index, existing)| {
+                    Some(index) != editing
+                        && existing
+                            .key
+                            .as_deref()
+                            .is_some_and(|held| Chord::same(held, key))
+                        && crate::config::share_pins(&snippet.pins, &existing.pins)
+                })
+        });
+        if chord_taken {
+            eprintln!(
+                "snippets: {} asks for a chord another snippet uses",
+                snippet.name
+            );
             return;
         }
         match editing {
@@ -1483,6 +1525,7 @@ impl App {
                 }
             }
             settings::Change::StatusBar(on) => self.config.status_bar = on,
+            settings::Change::Logo(on) => self.config.logo = on,
             settings::Change::CloseProfileTabs(on) => self.config.close_profile_tabs = on,
             settings::Change::Status(status) => self.config.status = status,
             settings::Change::StatusStyle(style) => self.config.status_style = style,
@@ -1546,6 +1589,11 @@ impl App {
     fn catch_snippet_chord(&mut self, chord: Chord) {
         let text = chord.text();
         let editing = self.ui.as_ref().and_then(Shell::snippet_editing);
+        let pins = self
+            .ui
+            .as_ref()
+            .map(Shell::snippet_pins)
+            .unwrap_or_default();
         let taken = self
             .config
             .keys
@@ -1562,6 +1610,7 @@ impl App {
                                 .key
                                 .as_deref()
                                 .is_some_and(|key| Chord::same(key, &text))
+                            && crate::config::share_pins(&pins, &snippet.pins)
                     })
                     .map(|(_, snippet)| snippet.name.clone())
             });
@@ -1960,6 +2009,7 @@ impl App {
         // The shell runs first: this frame's bar is decided before the frame is recorded,
         // and the click it answers is acted on once the frame is out.
         let mut shell = self.ui.take();
+        let stats = self.sampler.current().clone();
         // Copy is offered only for a range: a press on one cell selects nothing.
         let menu = context_menu::Menu {
             can_copy: self
@@ -1984,7 +2034,6 @@ impl App {
             .collect();
         let profile = self.active_profile();
         if let (Some(shell), Some(window)) = (shell.as_mut(), self.window.as_ref()) {
-            let stats = self.sampler.stats().clone();
             let progress = self
                 .mux
                 .as_ref()
@@ -2028,9 +2077,14 @@ impl App {
         }
         // Tell the desk a frame is on its way. On Wayland this asks for a frame callback,
         // and winit paces the next redraw to it: one frame per refresh, at the newest size,
-        // instead of a frame for every size the pointer passed through.
-        if let Some(window) = &self.window {
-            window.pre_present_notify();
+        // instead of a frame for every size the pointer passed through. The latency probe
+        // reads presentation feedback on the same Wayland connection, so while it is on
+        // the probe leaves the frame-callback pacing off: winit would otherwise wait for a
+        // callback the probe has already read on its own queue until the next input event.
+        if !self.latency.is_on() {
+            if let Some(window) = &self.window {
+                window.pre_present_notify();
+            }
         }
         let margin = self.margin_px();
         let rendered = {
@@ -2085,10 +2139,14 @@ impl App {
         // did not reach this time get another frame straight away.
         let more = renderer.pending();
         self.renderer = Some(renderer);
+        // Read the machine's numbers after the frame is out, so the small /proc reads
+        // never sit between a key's echo and the frame that shows it.
+        self.sampler.stats();
+        let stats_changed = self.sampler.current() != &stats;
         // A bar that is animating, or a hover that moved, asks for the next frame.
         let animating = shell.as_ref().is_some_and(|shell| shell.wants_repaint());
         self.ui = shell;
-        if more || animating {
+        if more || animating || stats_changed {
             if self.frame_timing || self.resize_log {
                 eprintln!("again: atlas {more}, bar {animating}");
             }
@@ -2127,9 +2185,20 @@ impl ApplicationHandler<Wake> for App {
             }
         };
         self.scale = window.scale_factor();
-        let renderer = match Renderer::new(
-            window.clone(),
-            wgpu::Backends::all(),
+        // Start the first shell before the renderer and font databases are built: the
+        // child gets its pty at once and the window shows its output when the first
+        // frame is ready.
+        let mux = Mux::new(0);
+        let first = mux.focused();
+        self.mux = Some(mux);
+        let rect = self.pane_area();
+        if let Err(message) = self.start_session(first, rect) {
+            eprintln!("{message}");
+            event_loop.exit();
+            return;
+        }
+        let renderer = match start_renderer(
+            &window,
             self.view_theme.terminal.background,
             font_pixels(self.view_font_size, self.scale),
             &self.view_font,
@@ -2182,6 +2251,7 @@ impl ApplicationHandler<Wake> for App {
             renderer.format(),
             self.scale,
             &self.view_font.family,
+            renderer.font_database(),
         );
         // A Wayland desktop shows its own window menu, with its own actions, and it is
         // the one a right press should bring.
@@ -2217,17 +2287,9 @@ impl ApplicationHandler<Wake> for App {
             }
         }
         self.window = Some(window);
-
-        let mux = Mux::new(0);
-        let first = mux.focused();
-        self.mux = Some(mux);
-        let rect = self.pane_area();
-        if let Err(message) = self.start_session(first, rect) {
-            eprintln!("{message}");
-            event_loop.exit();
-            return;
-        }
-        self.redraw();
+        // The first session started at the initial cell size; give it the grid the
+        // renderer's real font makes before the first frame.
+        self.relayout();
     }
 
     fn user_event(&mut self, event_loop: &ActiveEventLoop, event: Wake) {
@@ -2348,6 +2410,10 @@ impl ApplicationHandler<Wake> for App {
                 self.on_mouse(state, button)
             }
             WindowEvent::MouseWheel { delta, .. } if !consumed => self.on_wheel(delta),
+            // Keys reach the app even when egui consumed them: typing routes keys to the
+            // shell's fields, and Escape must still close a popup. `on_key` decides which
+            // keys belong to the shell and which go to the terminal.
+            WindowEvent::KeyboardInput { event, .. } => self.on_key(event_loop, &event),
             _ if consumed => self.redraw(),
             WindowEvent::Focused(focused) => {
                 // The measuring driver sends no key until it sees this, and stops on
@@ -2372,7 +2438,6 @@ impl ApplicationHandler<Wake> for App {
             WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
                 self.on_scale_changed(scale_factor);
             }
-            WindowEvent::KeyboardInput { event, .. } => self.on_key(event_loop, &event),
             _ => {}
         }
         // egui asked for a frame: a hover moved, or the wheel scrolled the tab strip.
@@ -2380,6 +2445,28 @@ impl ApplicationHandler<Wake> for App {
             self.redraw();
         }
     }
+}
+
+/// Builds the window's renderer on Vulkan first and falls back to GL, as ADR 0005
+/// decided. Asking for one backend at a time keeps wgpu from loading the GL driver and
+/// its LLVM stack on a Vulkan machine, which is several megabytes of shared pages.
+fn start_renderer(
+    window: &Arc<Window>,
+    background: crate::colour::Colour,
+    font_size: f32,
+    fonts: &Fonts,
+) -> Result<Renderer, String> {
+    let mut errors = Vec::new();
+    for backends in [wgpu::Backends::VULKAN, wgpu::Backends::GL] {
+        match Renderer::new(window.clone(), backends, background, font_size, fonts) {
+            Ok(renderer) => return Ok(renderer),
+            Err(message) => errors.push(format!("{backends:?}: {message}")),
+        }
+    }
+    Err(format!(
+        "no usable graphics backend ({})",
+        errors.join("; ")
+    ))
 }
 
 /// Whether a pane whose shell ended keeps its place: a profile's connection always keeps

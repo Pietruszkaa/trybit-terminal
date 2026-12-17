@@ -10,7 +10,8 @@ says. `+ New snippet` opens the popup (`src/ui/snippet_form.rs`), and a right pr
 row opens the same popup on that snippet, where it can be changed or removed. A snippet
 whose pin names no profile shows `(gone)` beside it, so saving it does not drop the host
 it came from. The settings panel's `Snippets` group lists every snippet, with the same
-popup behind `Edit` and `+ New snippet`.
+popup behind `Edit` and `+ New snippet`. The popup's `×` button at the top right, Escape
+and Cancel close it without saving.
 
 ## The file
 
@@ -54,12 +55,6 @@ logs      journalctl -u box        No key         [Edit] [Delete]
 - **+ New snippet** opens the same popup on an empty snippet.
 - The row shows the chord that runs the snippet, or `No key`.
 
-## The Vault
-
-The Vault is a category of the settings panel kept for a later slice: secrets and
-credentials will live there. It holds no snippet now, because the `Snippets` group lists
-every one of them, including the ones whose host is gone.
-
 ## Keys
 
 A `Keys` category lists every action the window answers with its chord: the sidebar's
@@ -71,11 +66,14 @@ list over every window action (`docs/specs/window-shell.md`).
 
 A snippet's own `key` is caught the same way, in the snippet popup: a press on its `Key`
 button starts listening, the next chord becomes the key, and `Escape` keeps the old one.
-A chord answers one thing, so a chord a window action or another snippet already answers
-is refused, and the popup says which one has it. The file refuses the same two cases when
-it is read. A pressed snippet key types the snippet into the focused pane, as a press on
-its row in the list does. `Ctrl+Shift+letter` is the room the window's own chords and the
-snippets share, so a snippet key is best chosen from the letters no action holds.
+A chord a window action already answers is refused, and the popup says which action has
+it. Two snippets may share a key when both are pinned to profiles and their pin lists do
+not overlap. A snippet with no pins runs in every terminal, so it conflicts with any
+other snippet on the same key. The popup disables Save and the config reader refuses the
+same conflicts. A pressed snippet key types the matching snippet into the focused pane,
+picked by the focused tab's profile when several snippets share the chord.
+`Ctrl+Shift+letter` is the room the window's own chords and the snippets share, so a
+snippet key is best chosen from the letters no action holds.
 
 The panel takes the keyboard while it listens, as a popup does, but the chord is caught in
 the app and not in egui: `App::on_key` reads the key and the modifiers as the desktop

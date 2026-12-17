@@ -120,9 +120,10 @@ pub fn bundled_face(db: &fontdb::Database) -> Option<fontdb::ID> {
 }
 
 /// Every family the machine has, sorted, for the settings panel's font chooser. The
-/// bundled face is in the database too, so it is always offered.
-pub fn families() -> Vec<String> {
-    let db = database();
+/// bundled face is in the database too, so it is always offered. The shell shares the
+/// grid's database, so opening the window loads the system font list once instead of
+/// three times.
+pub fn families_in(db: &fontdb::Database) -> Vec<String> {
     let mut names: Vec<String> = db
         .faces()
         .flat_map(|face| face.families.iter())
@@ -138,6 +139,8 @@ pub fn families() -> Vec<String> {
 pub fn database() -> fontdb::Database {
     let mut db = fontdb::Database::new();
     db.load_system_fonts();
-    db.load_font_data(BUNDLED.to_vec());
+    // Keep the bundled face as the static slice instead of copying 2.8 MB into the
+    // database; the atlas and the shell read it from the binary.
+    db.load_font_source(fontdb::Source::Binary(std::sync::Arc::new(BUNDLED)));
     db
 }

@@ -1,10 +1,46 @@
-Summary: the checklist of functions for the owner to verify by hand from the standard work environment, with Phase 7 listed first and the earlier UI phases after it.
+Summary: the checklist of functions for the owner to verify by hand from the standard work environment, with the V1 review passes and Phase 7 listed first and the earlier UI phases after it.
 
 # Manual verification list
 
 These checks are for a person at the standard desktop session, with the project
 built from the working tree. Internal tests cover the headless paths; the boxes
 stay open until the owner sees them in the running window.
+
+## V1 review pass
+
+- [✓] The tab bar is always shown; no tab-bar switch exists. Turning Show logo off in
+  the User interface group hides the logo and moves the tabs left into its place.
+- [✓] Hovering a profile tile grows it and pushes the nearby profiles away. No accent
+  rim appears on tiles. Settings, Snippets and `+` show no popup names; only profile
+  names slide out.
+- [✓] Escape closes New profile and Edit profile without saving, and also closes the
+  snippet popup.
+- [✓] The tab close red area is larger and easy to hit. The new-tab button is a square
+  and its `+` is larger than the tab's cross.
+- [✓] The Look group shows a swatch of the theme lead colour beside the theme list.
+  The User interface group shows Show logo and a disabled Language row with English.
+- [ ] Memory in the status bar shows only a percentage, for example `33%`.
+- [✓] The command palette is wide enough for longer action labels.
+- [✓] New profile opens as SSH. The Command choice is hidden for a new profile and
+  shown when editing an older command profile. The popup is narrower and taller, and
+  Theme, Font family and Font size are dropdowns with `Use global` as the first row.
+- [✓] Two snippets pinned to separate profiles can save the same key chord. On each
+  profile's tab that chord runs the matching snippet. A global snippet on the same
+  chord conflicts, and Save stays disabled with the key message.
+
+## Additional V1 notes
+
+- [ ] Profile and snippet popups have an `×` at the top right that closes them without
+  saving. Escape and Cancel still work.
+- [ ] The Settings panel has no Vault group; profile passwords stay under Host
+  credentials in the profile popup.
+- [ ] With several profiles, moving the pointer along the rail keeps several names
+  above and below it readable, not only the nearest one.
+- [ ] Export to file shows a small popup at the bottom center with the saved path for a
+  few seconds, from both the terminal menu and the command palette.
+- [ ] The theme list in Look shows lowercase IDs: `dark`, `dark-red`, `dark-green`,
+  `dark-blue`, `light`, `light-red`, `light-green`, `light-blue`, not `Dark` or
+  `Dark, red lead`.
 
 ## Phase 7: profiles and SSH
 
@@ -15,35 +51,37 @@ keyring stay untouched, then remove the scratch config and test entries.
 
 ### Profile form and look
 
-- [ ] The sidebar `+` opens "New profile". Switching Type between Command and SSH
-  keeps the popup the same width; the SSH User field ends before Port on one row.
-- [ ] A command profile saves and starts its command; the tile shows the chosen icon
-  and colour.
-- [ ] An SSH profile saves host, user, port, comma-separated hops and an identity
+- [✓] The sidebar `+` opens "New profile" as SSH. On an older command profile, Edit
+  shows Command; switching Type keeps the popup the same width; the SSH User field
+  ends before Port on one row.
+- [✓] An older command profile saves and starts its command; the tile shows the chosen
+  icon and colour.
+- [✓] An SSH profile saves host, user, port, comma-separated hops and an identity
   file (file chooser and `~` path); a name that already exists, an empty host, an
   empty command, port 0 or a font size outside 6 to 48 keeps Create disabled and
   shows the matching message.
-- [ ] "Import from ~/.ssh/config" lists hosts, and picking one fills name when empty,
+- [✓] "Import from ~/.ssh/config" lists hosts, and picking one fills name when empty,
   host, user, port and hops.
-- [ ] Theme, font family and font size in the profile form save into `[profiles.<name>]`.
-  Config-file `font_weight`, `font_bold_family` and `font_bold_weight` also apply.
-- [ ] Focusing a profile tab changes the whole window to its theme and font;
+- [✓] Theme, font family and font size chosen from the profile dropdowns save into
+  `[profiles.<name>]`; `Use global` removes the override. Config-file `font_weight`,
+  `font_bold_family` and `font_bold_weight` also apply.
+- [✓] Focusing a profile tab changes the whole window to its theme and font;
   switching to another profile tab changes again, and a plain tab returns the global
   look. Deleting the profile or a tab also returns the global look.
-- [ ] A missing or broken profile theme logs a `profile:` line and keeps the global
+- [?] A missing or broken profile theme logs a `profile:` line and keeps the global
   theme. A custom profile theme file is watched and an edit applies without a restart.
 
 ### Launcher
 
-- [ ] `Ctrl+Shift+P` opens the palette. Two letters of a profile name put
+- [✓] `Ctrl+Shift+P` opens the palette. Two letters of a profile name put
   `Open profile: <name>` on top; Enter opens that profile's tab (or shows it).
-- [ ] Word-start and adjacent-letter matches rank above scattered letters; `Edit` and
+- [✓] Word-start and adjacent-letter matches rank above scattered letters; `Edit` and
   `Delete` stay below `Open` for the same profile; clearing the query grows the list
   back in the same frame.
 
 ### Password and keyring
 
-- [ ] Typing a password in the SSH form masks it. Save stores it in the desktop
+- [✓] Typing a password in the SSH form masks it. Save stores it in the desktop
   keyring under service `trybit-terminal`, username equal to the profile name or
   existing entry name, and writes only `password = "<entry name>"` to the config.
   The value does not appear in the config, app logs, `ps` arguments or the
@@ -84,41 +122,46 @@ keyring stay untouched, then remove the scratch config and test entries.
 
 ## Phase 4: local sessions
 
-- [ ] A new tab starts the configured shell and accepts typing, paste and resize.
-- [ ] Tabs open, switch, close, and the last pane closes the window.
-- [ ] Splits right, left, up and down work from the menu, keep their sizes, and focus
+- [✓] A new tab starts the configured shell and accepts typing, paste and resize.
+- [✓] Tabs open, switch, close, and the last pane closes the window.
+- [✓] Splits right, left, up and down work from the menu, keep their sizes, and focus
   moves between panes with the keyboard and mouse; the focus border is visible.
-- [ ] `vim`, `less`, `htop`, `tmux` and other full-screen programs draw and resize
+- [✓] `vim`, `less`, `htop`, `tmux` and other full-screen programs draw and resize
   correctly; scrollback stays at the configured limit.
-- [ ] Selection, Copy and Paste work with the clipboard; Copy path copies the focused
-  pane's working directory; Export writes the visible screen to `export_dir`.
+- [✓] Selection, Copy and Paste work with the clipboard; Copy path copies the focused
+  pane's working directory; Export writes the visible screen to `export_dir`. - Could use a small popup with "Copied!"
 
 ## Phase 5: config and theme
 
-- [ ] Editing `config.toml` applies theme, font family, size, weight, bold face, margin,
+- [✓] Editing `config.toml` applies theme, font family, size, weight, bold face, margin,
   scrollback, sidebar mode and width, UI switches and keys without a restart; an
   invalid file logs an error and keeps the last good settings.
-- [ ] Switching theme between all eight built-in looks changes the window and terminal
+- [✓] Switching theme between all eight built-in looks changes the window and terminal
   colours at once. A custom theme file beside the config loads and its later edits
   apply without a restart.
-- [ ] Changing scale or moving between displays keeps text at the same logical size;
+- [✓] Changing scale or moving between displays keeps text at the same logical size;
   a missing font family falls back and the log names the face actually drawn.
-- [ ] `export_dir`, disk mount rows, status bar style and each status item behave as
+- [✓] `export_dir`, disk mount rows, status bar style and each status item behave as
   their settings describe; the settings panel and the file stay in sync.
 
 ## Phase 6: app shell
 
-- [ ] The title bar shows the logo dots, numbered tabs, close cross and `+`; clicking
-  each does what it shows and hover feedback works.
-- [ ] The sidebar folds, goes dynamic and unfolds; a drag changes the width and the
-  width survives a restart; profile and snippet tiles list the config entries.
-- [ ] The settings panel opens from the rail, edits every row, closes on Escape or a
+- [✓] The title bar shows the logo dots, numbered tabs, close cross and `+`; the logo
+  switch moves the tabs left; clicking each control does what it shows and hover
+  feedback works.
+- [✓] The sidebar folds, goes dynamic and unfolds; a drag changes the width and the
+  width survives a restart; profile tiles list the config entries and their names slide
+  out on hover.
+- [✓] The settings panel opens from the rail, edits every row, closes on Escape or a
   click outside, and never sends those clicks to the terminal.
-- [ ] Every window action is in the palette and every editable chord can be recorded
+- [✓] Every window action is in the palette and every editable chord can be recorded
   in settings and is stored in the file. `Ctrl+Tab` and `Ctrl+Shift+Tab` walk tabs and
   a press picks one; the focus marker stays visible.
-- [ ] Snippets can be created, edited, deleted and run; a plain press types the text
+- [✓] Snippets can be created, edited, deleted and run; a plain press types the text
   and a Shift press also presses Enter; profile-pinned and global groups appear as
   expected; a deleted profile's pin shows `(gone)`.
-- [ ] The terminal context menu offers Copy, Paste and Split in all four directions;
-  Escape closes menus and popups; tabs with profile names show the profile as title.
+- [✓] The terminal context menu offers Copy, Paste and Split in all four directions;
+  Escape closes menus and popups, including New profile, Edit profile and the snippet
+  popup; tabs with profile names show the profile as title. - No option to set names
+- [ ] Saved tabs, split layouts and scrollback history do not persist yet; tabs cannot
+  be dragged, renamed, pinned or duplicated yet. These are Phase 9 checks.

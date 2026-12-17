@@ -258,6 +258,8 @@ Rig B, on the owner's own session: `DP-1`, `2560x1440`, refresh `179.998 Hz`, an
 
 **Met: p95 10.207 ms is under the 11.111 ms limit, and 1.84 frames is under 2.** The reading holds the same shape as the 60 Hz run (the drawn part is unchanged at about 0.4 ms; almost all of it is the wait for the display).
 
+On 2026-12-16 the probe was checked again on the phase 8 build. While `TRYBIT_TERMINAL_LATENCY_LOG` is set, the app leaves `pre_present_notify`'s frame-callback pacing off: the probe reads `wp_presentation` events on the shared Wayland connection, and winit would otherwise wait for a frame callback the probe has already read on its own queue until the next input event, which batches keys and delays redraws. The normal path, and the resize path, still request the frame callback. With that change the 200-key private run logs one line per key. The phase 8 latency regression was also traced to `scripts/latency.sh` not pinning `SHELL=/bin/sh`: TryBit inherited zsh while upstream ran with sh. The script now sets `SHELL=/bin/sh`, and the final 200-key run measured drawn p50 0.331 ms, p95 0.757 ms against upstream's 0.386/0.776 ms; see `docs/perf/README.md` under "Phase 8 final measurements".
+
 Two things about rig B are worth writing down:
 
 - **The window must be clicked.** KWin did not give an unfocused window the focus, and `Window::focus_window()` did not change that: two runs got no keys at all rather than typing them into the wrong window. The driver refuses to send a key until the app prints `latency: focus true`, and stops the injector if it prints `latency: focus false`. That guard fired twice on 2026-12-12 and is why some attempts have fewer than 80 samples or none.

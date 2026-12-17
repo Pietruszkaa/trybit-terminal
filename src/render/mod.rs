@@ -164,6 +164,11 @@ impl Renderer {
         self.painter.font_name()
     }
 
+    /// The font database the shell shares with the grid's atlas.
+    pub fn font_database(&self) -> &fontdb::Database {
+        self.painter.database()
+    }
+
     /// The grid's primary face, its cut and where it came from.
     pub fn face(&self) -> &str {
         self.painter.face()

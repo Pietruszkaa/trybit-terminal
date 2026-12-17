@@ -115,7 +115,7 @@ XDG_RUNTIME_DIR="$work/run" WAYLAND_DISPLAY="$socket" timeout 5 wayland-info 2>/
     sed 's/^[[:space:]]*//' > "$mode"
 [ -s "$mode" ] || fail "the private session has no output to report"
 
-env -u DISPLAY XDG_RUNTIME_DIR="$work/run" WAYLAND_DISPLAY="$socket" "$binary" "$@" \
+env -u DISPLAY SHELL=/bin/sh XDG_RUNTIME_DIR="$work/run" WAYLAND_DISPLAY="$socket" "$binary" "$@" \
     >> "$log.app" 2>&1 &
 app=$!
 sleep 6

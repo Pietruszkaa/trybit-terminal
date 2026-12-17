@@ -9,7 +9,9 @@
 //! fixed depth, so a paste cannot grow our memory without limit.
 
 use std::io::{self, Read, Write};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, SyncSender};
+use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 
 use portable_pty::{native_pty_system, Child, CommandBuilder, MasterPty, PtySize};
@@ -25,6 +27,15 @@ pub struct CellSize {
     pub height: u16,
 }
 
+/// The direct path for small writes such as key presses. The pty is non-blocking,
+/// and the shared lock keeps the writer thread and the event loop from interleaving
+/// pieces of different writes.
+#[cfg(unix)]
+struct Direct {
+    fd: i32,
+    lock: Arc<Mutex<()>>,
+}
+
 /// A handle that writes to the child through a bounded queue.
 ///
 /// Cloning it gives another handle to the same queue. It is `Write`, so the
@@ -32,6 +43,9 @@ pub struct CellSize {
 #[derive(Clone)]
 pub struct WriteQueue {
     sender: SyncSender<Vec<u8>>,
+    pending: Arc<AtomicUsize>,
+    #[cfg(unix)]
+    direct: Option<Arc<Direct>>,
 }
 
 impl Write for WriteQueue {
@@ -39,15 +53,63 @@ impl Write for WriteQueue {
         if bytes.is_empty() {
             return Ok(0);
         }
-        self.sender
-            .send(bytes.to_vec())
-            .map_err(|_| io::Error::new(io::ErrorKind::BrokenPipe, "the pty writer stopped"))?;
-        Ok(bytes.len())
+        // A small write with an idle queue goes straight to the pty, so a key
+        // press does not wait for the writer thread to wake up. Larger writes and
+        // writes behind queued data keep the bounded queue and its backpressure.
+        #[cfg(unix)]
+        if bytes.len() <= 64 && self.pending.load(Ordering::Acquire) == 0 {
+            if let Some(direct) = &self.direct {
+                if let Ok(_held) = direct.lock.try_lock() {
+                    let written = unsafe {
+                        libc::write(
+                            direct.fd,
+                            bytes.as_ptr().cast::<libc::c_void>(),
+                            bytes.len(),
+                        )
+                    };
+                    if written == bytes.len() as isize {
+                        return Ok(bytes.len());
+                    }
+                    if written > 0 {
+                        return self.enqueue(&bytes[written as usize..]);
+                    }
+                    if written < 0 {
+                        let err = io::Error::last_os_error();
+                        if err.kind() != io::ErrorKind::WouldBlock
+                            && err.kind() != io::ErrorKind::Interrupted
+                        {
+                            return Err(err);
+                        }
+                    }
+                    // The pty had no room or the write was interrupted: queue the
+                    // bytes while still holding the lock, so they stay in order.
+                    return self.enqueue(bytes);
+                }
+            }
+        }
+        self.enqueue(bytes)
     }
 
     fn flush(&mut self) -> io::Result<()> {
-        // The writer thread flushes after every chunk.
+        // The writer thread flushes after every chunk, and a direct write is in
+        // the pty already.
         Ok(())
+    }
+}
+
+impl WriteQueue {
+    /// Puts bytes on the bounded queue, counting the chunk as pending until the
+    /// writer thread has written it.
+    fn enqueue(&self, bytes: &[u8]) -> io::Result<usize> {
+        self.pending.fetch_add(1, Ordering::Release);
+        if self.sender.send(bytes.to_vec()).is_err() {
+            self.pending.fetch_sub(1, Ordering::Release);
+            return Err(io::Error::new(
+                io::ErrorKind::BrokenPipe,
+                "the pty writer stopped",
+            ));
+        }
+        Ok(bytes.len())
     }
 }
 
@@ -111,11 +173,34 @@ impl Pty {
             .master
             .take_writer()
             .map_err(|err| format!("cannot write to the pty: {err}"))?;
+        #[cfg(unix)]
+        let raw_fd = pair.master.as_raw_fd();
+        #[cfg(unix)]
+        if let Some(fd) = raw_fd {
+            set_nonblocking(fd)?;
+        }
         let (sender, queue) = mpsc::sync_channel::<Vec<u8>>(QUEUE_CHUNKS);
+        let pending = Arc::new(AtomicUsize::new(0));
+        let lock = Arc::new(Mutex::new(()));
+        let writer_pending = Arc::clone(&pending);
+        let writer_lock = Arc::clone(&lock);
         let handle = thread::Builder::new()
             .name("pty-writer".to_string())
-            .spawn(move || write_loop(&mut writer, queue))
+            .spawn(move || {
+                #[cfg(unix)]
+                let fd = raw_fd;
+                #[cfg(not(unix))]
+                let fd = None;
+                write_loop(&mut writer, queue, writer_pending, writer_lock, fd)
+            })
             .map_err(|err| format!("cannot start the writer thread: {err}"))?;
+        #[cfg(unix)]
+        let direct = raw_fd.map(|fd| {
+            Arc::new(Direct {
+                fd,
+                lock: Arc::clone(&lock),
+            })
+        });
         Ok((
             Self {
                 master: pair.master,
@@ -123,13 +208,30 @@ impl Pty {
                 reader: Some(reader),
                 writer: Some(handle),
             },
-            WriteQueue { sender },
+            WriteQueue {
+                sender,
+                pending,
+                #[cfg(unix)]
+                direct,
+            },
         ))
     }
 
     /// Takes the reader for the child's output. It can be taken once.
     pub fn take_reader(&mut self) -> Option<Box<dyn Read + Send>> {
         self.reader.take()
+    }
+
+    /// The master file descriptor, on platforms that have one.
+    pub fn raw_fd(&self) -> Option<i32> {
+        #[cfg(unix)]
+        {
+            self.master.as_raw_fd()
+        }
+        #[cfg(not(unix))]
+        {
+            None
+        }
     }
 
     /// Sets the grid size. The child gets `SIGWINCH` and sees the new size.
@@ -169,12 +271,95 @@ impl Drop for Pty {
     }
 }
 
-fn write_loop(writer: &mut Box<dyn Write + Send>, queue: Receiver<Vec<u8>>) {
+#[cfg(unix)]
+fn set_nonblocking(fd: i32) -> Result<(), String> {
+    let flags = unsafe { libc::fcntl(fd, libc::F_GETFL) };
+    if flags < 0 {
+        return Err(format!(
+            "cannot read the pty flags: {}",
+            io::Error::last_os_error()
+        ));
+    }
+    if unsafe { libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK) } < 0 {
+        return Err(format!(
+            "cannot make the pty non-blocking: {}",
+            io::Error::last_os_error()
+        ));
+    }
+    Ok(())
+}
+
+fn write_loop(
+    writer: &mut Box<dyn Write + Send>,
+    queue: Receiver<Vec<u8>>,
+    pending: Arc<AtomicUsize>,
+    lock: Arc<Mutex<()>>,
+    fd: Option<i32>,
+) {
     while let Ok(chunk) = queue.recv() {
-        if writer.write_all(&chunk).is_err() || writer.flush().is_err() {
+        let ok = {
+            let _guard = match lock.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            write_chunk(writer, &chunk, fd)
+        };
+        pending.fetch_sub(1, Ordering::Release);
+        if !ok {
             break;
         }
     }
+}
+
+fn write_chunk(writer: &mut Box<dyn Write + Send>, chunk: &[u8], fd: Option<i32>) -> bool {
+    #[cfg(unix)]
+    if let Some(fd) = fd {
+        return write_all_fd(fd, chunk);
+    }
+    #[cfg(not(unix))]
+    let _ = fd;
+    writer.write_all(chunk).is_ok() && writer.flush().is_ok()
+}
+
+#[cfg(unix)]
+fn write_all_fd(fd: i32, bytes: &[u8]) -> bool {
+    let mut offset = 0;
+    while offset < bytes.len() {
+        let written = unsafe {
+            libc::write(
+                fd,
+                bytes[offset..].as_ptr().cast::<libc::c_void>(),
+                bytes.len() - offset,
+            )
+        };
+        if written > 0 {
+            offset += written as usize;
+            continue;
+        }
+        if written == 0 {
+            return false;
+        }
+        let err = io::Error::last_os_error();
+        match err.kind() {
+            io::ErrorKind::Interrupted => continue,
+            io::ErrorKind::WouldBlock => {
+                let mut poll_fd = libc::pollfd {
+                    fd,
+                    events: libc::POLLOUT,
+                    revents: 0,
+                };
+                let ready = unsafe { libc::poll(&mut poll_fd, 1, -1) };
+                if ready < 0 && io::Error::last_os_error().kind() == io::ErrorKind::Interrupted {
+                    continue;
+                }
+                if ready <= 0 {
+                    return false;
+                }
+            }
+            _ => return false,
+        }
+    }
+    true
 }
 
 fn size(cols: u16, rows: u16, cell: CellSize) -> PtySize {

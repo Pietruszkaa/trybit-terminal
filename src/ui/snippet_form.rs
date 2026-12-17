@@ -5,7 +5,7 @@
 //! shell; the app writes the answer into the config and into the file.
 //!
 //! A pin whose profile is gone is shown as well, with `(gone)` after the name, so saving a
-//! snippet that waits in the Vault does not silently drop the host it came from.
+//! snippet pinned to a missing profile does not silently drop the host it came from.
 
 use egui::{Align, Align2, Color32, Stroke, Vec2};
 
@@ -102,6 +102,14 @@ impl State {
         self.form.as_ref().and_then(|form| form.editing)
     }
 
+    /// The profiles the snippet in the popup is pinned to.
+    pub fn pins(&self) -> Vec<String> {
+        self.form
+            .as_ref()
+            .map(|form| form.pins.clone())
+            .unwrap_or_default()
+    }
+
     /// Takes the chord the window caught. `None` stops listening and keeps the old one.
     pub fn set_key(&mut self, chord: Option<String>) {
         if let Some(form) = &mut self.form {
@@ -155,7 +163,21 @@ impl State {
                     } else {
                         strings::SNIPPET_NEW
                     };
-                    ui.label(egui::RichText::new(title).size(20.0).strong());
+                    ui.horizontal(|ui| {
+                        ui.label(egui::RichText::new(title).size(20.0).strong());
+                        ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                            let close = egui::Button::new(
+                                egui::RichText::new(strings::POPUP_CLOSE)
+                                    .size(18.0)
+                                    .color(colour(theme.ui.text_muted)),
+                            )
+                            .fill(Color32::TRANSPARENT)
+                            .stroke(Stroke::NONE);
+                            if ui.add(close).clicked() {
+                                answer = Some(Answer::Cancel);
+                            }
+                        });
+                    });
                     ui.add_space(6.0);
 
                     // The first field takes the keys once, so a new snippet is typed at
@@ -192,7 +214,7 @@ impl State {
                             }
                         }
                         // A pin whose profile is gone keeps its place and its name, so a
-                        // snippet that waits in the Vault is not changed by saving it.
+                        // snippet pinned to a missing profile is not changed by saving it.
                         let gone: Vec<String> = form
                             .pins
                             .iter()
@@ -253,10 +275,23 @@ impl State {
                     let taken = snippets.iter().enumerate().any(|(index, snippet)| {
                         snippet.name == named && Some(index) != form.editing
                     });
-                    let ready = !named.is_empty() && !form.text.trim().is_empty() && !taken;
+                    let key_taken = form.key.as_deref().is_some_and(|key| {
+                        snippets.iter().enumerate().any(|(index, snippet)| {
+                            Some(index) != form.editing
+                                && snippet
+                                    .key
+                                    .as_deref()
+                                    .is_some_and(|held| crate::keys::Chord::same(held, key))
+                                && crate::config::share_pins(&form.pins, &snippet.pins)
+                        })
+                    });
+                    let ready =
+                        !named.is_empty() && !form.text.trim().is_empty() && !taken && !key_taken;
                     if !ready {
                         let word = if taken {
                             strings::SNIPPET_NAME_TAKEN
+                        } else if key_taken {
+                            strings::SNIPPET_KEY_TAKEN
                         } else {
                             strings::SNIPPET_NO_TEXT
                         };

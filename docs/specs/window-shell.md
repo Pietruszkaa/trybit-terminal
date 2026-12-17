@@ -8,7 +8,7 @@ and the shape is the owner's brief in `docs/ui-brief.md`.
 
 ## The title bar
 
-A band of 34 points at the top of the window, above the panes (`ui.tab_bar`, default on):
+A band of 38 points at the top of the window, above the panes. The tab bar is always shown; `ui.logo` switches only the logo:
 
 ```
  ●●● [1:sh] [2:vim ×]        +
@@ -17,16 +17,18 @@ A band of 34 points at the top of the window, above the panes (`ui.tab_bar`, def
 - The logo is the brand's own drawing, `logo/trybit-dark.svg`, in one place: a
   chevron in `ui.chev`, then three dots in `ui.led1`, `ui.led2` and `ui.led3`. Its
   proportions are the drawing's, so the dots and the chevron keep their ratio at any size,
-  and the whole logo stands 27 points high in the 34 point bar.
+  and the whole logo stands 27 points high in the 38 point bar. With `ui.logo = false`
+  the logo is hidden and the tabs start at the bar's left padding.
 - A tab reads `N:title`, the name of the profile the tab was opened with or
   `user@host`. The active tab is a rounded fill in `ui.accent` with `ui.accent_contrast`
   text; the others are `ui.text_muted`, and `ui.text` on `ui.surface_2` while the pointer
   is over them.
 - The cross on the active tab closes that tab and every pane in it, and turns `ui.danger`
-  under the pointer. It is left out when the tab has no room for it, so a narrow window
-  never shows half a button.
-- `+` sits at the right end and opens a tab. It never moves, so it is always in the same
-  place whatever the titles are.
+  under the pointer. Its hit area is 26 points square and the red fill covers almost the
+  whole area. It is left out when the tab has no room for it, so a narrow window never
+  shows half a button.
+- `+` follows the last tab and opens a tab. It keeps its own slot at the strip's right end,
+  is a 33 point square and draws a larger `+` than the tab's cross.
 - Every tab has the same width, as a browser's do: 180 points while they fit, then less as
   they multiply, down to 90. A label longer than its tab is cut at the tab's edge.
 - Past 90 points each the strip scrolls instead. The wheel over the strip moves it, and a
@@ -35,8 +37,8 @@ A band of 34 points at the top of the window, above the panes (`ui.tab_bar`, def
 - The cross is left out when a tab is too narrow for a label and a button together.
 - One line in `ui.border` under the band, so the bar reads as its own row.
 
-The band is 34 points tall, so at scale 1 it takes 34 physical pixels: the grid below it
-is `(height - 34) / cell_height` rows, and the whole window when the bar is off. The grid
+The band is 38 points tall, so at scale 1 it takes 38 physical pixels: the grid below it
+is `(height - 38) / cell_height` rows. The grid
 is drawn 1:1 inside that band: the shader turns pixels into clip space against the band's
 height, and the pass viewport puts the band below the bar. A whole window height would
 squeeze every row by the bar's share, and a band that kept the status bar's height would
@@ -65,7 +67,9 @@ moves egui's own focus to its first button, and from then on every key is consum
 because a widget holds the focus; in a terminal that is a frozen window. The shell is
 driven by the pointer, except the popups whose fields take the keys while they are open:
 the profile and snippet popups, and the command palette. `App::on_key` asks the same
-question, so a typed key never reaches both.
+question, so a typed key never reaches both. The window sends key events to `App::on_key`
+even when egui consumed them, so Escape closes the profile and snippet popups too; typed
+keys stop at `Shell::typing()` and never reach the terminal.
 
 The window's chords are the file's: `[keys]` names one chord per action (the new tab, the
 close, the two splits, the four focus moves, copy, paste, the sidebar's three modes, this
@@ -76,9 +80,9 @@ action holds goes to the program, so no key does nothing by accident.
 
 ## The command palette
 
-`Ctrl+Shift+P` opens the command palette (`src/ui/palette.rs`) near the top of the window:
-a search field, then one row per window action, with the chord that also runs it at the
-right. The rows are the window's own actions (the Keys group's rows, the palette itself
+`Ctrl+Shift+P` opens the command palette (`src/ui/palette.rs`) near the top of the window.
+The panel is 640 points wide, with a search field and one row per window action, with the
+chord that also runs it at the right. The rows are the window's own actions (the Keys group's rows, the palette itself
 aside), the four split sides, copy current path and export to file, the tabs (next,
 previous, go to a tab, close the active tab), the focus and the split's size, the
 scrollback's three moves, the profiles (open, edit, delete, new), the snippets (run one,
@@ -122,17 +126,20 @@ draws the fallback, the host. An absent colour takes `ui.surface_2`, and the fir
 "Local", takes `ui.accent`. The icon's ink is dark on a light tile and light on a dark
 one, so any colour a profile names stays readable.
 - The pointer is read near the rail, not over a tile: the rail and a band 16 points
-beside it, plus the names themselves while they are out, so a hand that moves onto a name
-keeps it there. That is what lets the names respond as the hand moves down the rail
-instead of flicking on and off as it crosses the tiles. The tiles never move: only the
-names do.
+  beside it, plus the names themselves while they are out, so a hand that moves onto a name
+  keeps it there. That lets the names respond as the hand moves down the rail instead of
+  flicking on and off as it crosses the tiles. A hovered profile tile grows from 38 to 44
+  points and pushes its profile neighbours away by up to 5 points, so the hovered tile is
+  clear without an accent rim.
 - The three modes are `ui.sidebar` in the config, and `Ctrl+Shift+B` walks them:
   - **folded** (the default): the rail alone takes room. A name slides out of the rail on
     hover, and the names above and below it with it, smaller the further they sit from
-    the pointer. The size and the opacity follow a Gaussian falloff over 70 points, eased
-    over about 110 ms, so the column grows and shrinks around the pointer. A name grows
-    from 78 to 100 percent of its size as it fades in, so it slides out rather than
-    appearing.
+    the pointer. The size and the opacity follow a Gaussian falloff over 160 points,
+    eased each frame with `1 - exp(-dt * 14)`, so several names stay readable and the
+    column grows and shrinks around the pointer. A name grows from 78 to 100 percent of
+    its size as it fades in, so it slides out rather than appearing. Only profile names
+    slide out; the tiles for `+`, snippets and settings keep their icons without a popup
+    name.
   - **dynamic**: the rail alone at rest. On hover the whole panel slides out over the
     grid, every name at full size. The panel is drawn under the tiles, so the rail stays
     in view while it opens.
@@ -149,24 +156,29 @@ names do.
 - A press on a tile starts a tab: "Local" in the configured shell, a profile in the
   profile's command.
 - Under the profiles stands a `+` tile, and at the foot of the rail two more: the
-  snippets and the settings. They are places in the same falloff, so their names come out
-  like the profiles' names.
+  snippets and the settings. They use the same icon hover tint and draw no popup name.
 
 ## Profiles: making, changing, removing
 
 A profile is an entry in `[profiles]`, and the rail is its list, so the rail can change it.
 
 - The `+` under the profiles opens a popup (`src/ui/profile_form/mod.rs`) in the middle of
-  the window. A profile is one of two kinds: a **command**, or an **SSH** host. The SSH
-  form asks for the host, the user, the port and any hops (`user@host`, comma separated);
-  it starts the system `ssh`, so `~/.ssh/config` and the agent keep working. A button
-  reads the hosts out of `~/.ssh/config` and fills the form from one of them.
+  the window. New profiles start as an **SSH** host; snippets cover new commands, so the
+  Command choice is shown only when editing an older command profile. The SSH form asks
+  for the host, the user, the port and any hops (`user@host`, comma separated); it starts
+  the system `ssh`, so `~/.ssh/config` and the agent keep working. A button reads the hosts
+  out of `~/.ssh/config` and fills the form from one of them. The popup is 540 points wide
+  and uses the taller scroll area so fewer fields need scrolling. The `×` button at the
+  top right and Escape close the popup and discard its edits.
 - The icon is one of a curated list of the Lucide set (`src/ui/icons.rs`), drawn in a
   grid and shown on the tile; every name in the list is the file's `icon` value. The
   chosen icon is drawn above the list, at the top of the popup, and the list folds under
   it, so the picture stays in view while the list scrolls.
 - The colour is three sliders, red, green and blue, 0 to 255, with the colour they make
   beside them. There is no hex field: the file keeps `#rrggbb`, and the sliders write it.
+- Theme, font family and font size are dropdown lists at the bottom of the popup, not text
+  fields. Each starts with `Use global`, which leaves the profile without an override and
+  inherits the global setting.
 - The identity file is chosen, never typed: a press opens the files of `~/.ssh` (or of
   home, when that directory is absent), a folder opens, a file is taken, and `Clear`
   leaves the field empty so `ssh` uses its own keys.
@@ -189,21 +201,26 @@ the profile names, and slides back out when it closes. It takes the full height 
 the tab bar and the window's floor. Its groups are a column on the left, and one group is
 shown at a time on the right:
 
-- **Look**: the theme, the font family, the bold family (or the font's own bold cut), the
-  font size, the weight of normal text and the weight of bold text;
+- **Look**: the theme with a swatch of its lead colour, the font family, the bold family
+  (or the font's own bold cut), the font size, the weight of normal text and the weight of
+  bold text;
 - **Terminal**: the scrollback, and the directory "Export to file" writes to;
 - **User interface**: the sidebar's three modes, the width the unfolded panel opens at,
-  the empty border around the grid, the status bar switch and whether a profile tab
-  closes at the end;
+  the empty border around the grid, the logo switch, a disabled Language row showing
+  English, the status bar switch and whether a profile tab closes at the end;
 - **Status bar**: the style (percents or bars), the five switches of the band and the
   mounts it measures;
 - **Keys**: one row per action, with the chord that runs it;
 - **Snippets**: every snippet, with the popup behind `Edit` and `+ New snippet`
-  (`docs/specs/snippets-and-keys.md`);
-- **Vault**: kept for the secrets and credentials of a later slice.
+  (`docs/specs/snippets-and-keys.md`).
 
-The tab bar has no switch in the panel: `ui.tab_bar` in the file is the only way to take
-it away.
+The empty Vault placeholder is gone because the system keyring holds profile passwords.
+`Export to file` writes the focused pane's visible screen to the configured directory
+and shows a small popup at the bottom center for four seconds with the saved path or the
+error.
+
+The tab bar is always shown. Its logo has the `ui.logo` switch in the User interface
+group, and turning it off moves the tabs left into the logo's place.
 
 Most controls are a choice, a switch or the name of an installed font. Two values are
 typed: the export directory and the disk mounts, one line each. A typed value is a draft
@@ -220,31 +237,34 @@ its contents have one origin, the area's own, and the area is free to sit beyond
 window's right edge while it slides, so the two come in together rather than one before
 the other. A press outside the panel, anywhere in the window, puts it away, and so does
 Escape. A press on the settings tile puts it away as well. A press on a surface of the
-shell — the panel, a menu or the popup — stays with that surface: egui holds the pointer
+shell, meaning the panel, a menu or the popup, stays with that surface: egui holds the pointer
 over the whole area, so no press on it reaches the grid under it.
 
-The theme list is the eight project themes (`dark`, `dark-red`, `dark-green`,
-`dark-blue` and the same four light). Each takes its chevron and its three dots from
-`assets/themes/logo.toml`, the brand's own table. The six with a lead also take their
-accent from the chevron; `dark` and `light` have no lead, so their accent is one of the
-look's muted shades.
+The theme list is the eight project themes: `dark`, `dark-red`, `dark-green`,
+`dark-blue` and the same four light. The list shows those lowercase IDs, so each row
+matches the `theme` value in the file. Each theme takes its chevron and its three dots
+from `assets/themes/logo.toml`, the brand's own table. The six with a lead also take
+their accent from the chevron; `dark` and `light` have no lead, so their accent is one of
+the look's muted shades.
 
-A band that is switched off is not reserved and not drawn, so the tab bar and the status
-bar each give their points back to the grid.
+The status bar is switched off as a whole by `ui.status_bar`; it is not reserved and not
+drawn, so it gives its points back to the grid. The tab bar is always shown.
 
 The snippets tile above the settings tile opens the snippet list
 (`src/ui/snippet_list.rs`), which sits beside the rail and grows up and left from the
 tile: the snippets of the active profile's tab first, then the ones that belong to no
 profile, then `+ New snippet`. A press types a snippet into the focused pane, and a
 `Ctrl` press also presses Enter. A right press opens the snippet popup on it, where it can
-be changed or removed (`src/ui/snippet_form.rs`); the same popup makes a new one. A
+be changed or removed (`src/ui/snippet_form.rs`); the same popup makes a new one. The
+popup's `×` button at the top right, Escape and Cancel close it without saving. A
 snippet pinned to a profile that is gone keeps its pin and shows `(gone)` in the
 Snippets group.
 
 The sidebar runs to the window's floor: the status bar fills the room to its left, so the
 band does not cross under the rail. A press on a profile shows the last tab that profile
 opened, or opens one when it has none; a Shift press always opens another tab. The rail
-has no tile for this machine: the tab bar's "+" is that.
+has no tile for this machine: the tab bar's "+" is that. A snippet key is shared only by
+snippets pinned to separate profiles; the focused tab's profile chooses which one runs.
 
 ## Selecting, copying and pasting
 
@@ -311,7 +331,7 @@ atlas; egui never draws a character of the terminal.
 The grid is placed below the bar with the render pass's viewport, not with an offset in the
 shader, so the cell geometry does not change. The bar draws in the terminal's own family,
 given to egui through `fontdb`, so the two layers show one face. The costs accepted: the
-text is rasterised a second time into egui's atlas, and one extra pass over a 34 point band
+text is rasterised a second time into egui's atlas, and one extra pass over a 38 point band
 per frame, measured in `progress.md`.
 
 ## Colours reach the picture unchanged
@@ -328,11 +348,11 @@ frame as the title bar. Each number carries an icon from the Lucide set (ADR 000
 as strokes rather than a font:
 
 ```
-[cpu] 16%  [memory] 4.9 GB / 16.6 GB  [disk] / 85%      [down] 661 B/s  [up] 759 B/s
+[cpu] 16%  [memory] 30%  [disk] / 85%      [down] 661 B/s  [up] 759 B/s
 ```
 
 - The numbers are the machine's own, read at most once a second: processor load from the
-  change in `/proc/stat`, memory as used and total from `/proc/meminfo`, one entry per
+  change in `/proc/stat`, memory use as a percentage from `/proc/meminfo`, one entry per
   mount named by `[status] disk_mounts` (default `["/"]`) measured with `statvfs`, and
   network speed from the change in `/proc/net/dev` over every interface but the loopback.
   The band does not look for disks by itself: two paths on one filesystem would show the
@@ -409,7 +429,7 @@ carries what a frame carries:
 
 - **The handle.** A press anywhere on the bar that is not on a tab or a button asks the
   desktop to move the window (`Window::drag_window`), so the hand and the window move
-  together with no threshold. The bar is 38 points high, in `ui.tab_bar`'s band.
+  together with no threshold. The always-shown bar is 38 points high.
 - **The three buttons** at the right end, each 34 points wide and full height: minimize,
   maximize (the same press again gives the screen back) and close. The close one turns
   `ui.danger` under the pointer. They are drawn with the interface icons.
@@ -423,9 +443,9 @@ carries what a frame carries:
   the hand, but every tab keeps its width for 600 ms. A hand closing several therefore
   finds the same cross where it left it, and the width takes the free room when it stops.
 - **The new-tab button** sits beside the last tab, as a browser's does, and keeps a slot of
-  its own at the strip's right end, so no tab can run under it. It is a small tab of its
-  own: 26 points wide, standing on the bar's floor with the same upper corners, so it reads
-  as the next tab. Its `+` is drawn large enough to fill it.
+  its own at the strip's right end, so no tab can run under it. It is a 33 point square
+  standing on the bar's floor with the same upper corners, so it reads as the next tab. Its
+  `+` is larger than the tab's cross.
 - **The menu.** A right press on the bar that is not on a tab or a button asks the desktop
   for its own window menu (`Window::show_window_menu`), which on Wayland is the desk's
   menu with its own actions, its own resize options and its own look. A desktop without a

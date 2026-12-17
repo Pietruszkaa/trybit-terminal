@@ -69,16 +69,10 @@ pub fn segments(stats: &Stats, status: &Status) -> Vec<Segment> {
     }
     if status.memory && stats.memory_total > 0 {
         let share = stats.memory_used as f64 / stats.memory_total as f64;
+        let percent = (share * 100.0).round();
         out.push(Segment {
             share: Some(share.clamp(0.0, 1.0) as f32),
-            ..Segment::new(
-                Icon::Memory,
-                format!(
-                    "{} / {}",
-                    bytes(stats.memory_used),
-                    bytes(stats.memory_total)
-                ),
-            )
+            ..Segment::new(Icon::Memory, format!("{percent:.0}%"))
         });
     }
     if status.disk {

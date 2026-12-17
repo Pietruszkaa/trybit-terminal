@@ -61,6 +61,8 @@ pub enum Change {
     /// The empty border the grid keeps from every edge of the window.
     Margin(u32),
     StatusBar(bool),
+    /// Whether the logo is drawn at the start of the tab bar.
+    Logo(bool),
     /// Whether a profile tab closes when its session ends by itself.
     CloseProfileTabs(bool),
     /// The five switches of the status bar, as they now stand.
@@ -85,18 +87,16 @@ enum Page {
     Status,
     Keys,
     Snippets,
-    Vault,
 }
 
 impl Page {
-    const ALL: [Page; 7] = [
+    const ALL: [Page; 6] = [
         Page::Look,
         Page::Terminal,
         Page::Interface,
         Page::Status,
         Page::Keys,
         Page::Snippets,
-        Page::Vault,
     ];
 
     fn label(self) -> &'static str {
@@ -107,7 +107,6 @@ impl Page {
             Page::Status => strings::SETTINGS_STATUS_SECTION,
             Page::Keys => strings::SETTINGS_KEYS,
             Page::Snippets => strings::SETTINGS_SNIPPETS,
-            Page::Vault => strings::SETTINGS_VAULT,
         }
     }
 }
@@ -196,13 +195,8 @@ impl State {
     ) -> Option<Change> {
         let screen = ctx.screen_rect();
         // The band starts under the tab bar and ends at the window's floor: the sidebar's
-        // own edge, which the status bar no longer crosses.
-        let top = screen.top()
-            + if config.tab_bar {
-                title_bar::HEIGHT
-            } else {
-                0.0
-            };
+        // own edge, which the status bar no longer crosses. The tab bar is always shown.
+        let top = screen.top() + title_bar::HEIGHT;
         let size = Vec2::new(WIDTH, (screen.bottom() - top).max(1.0));
         // A press anywhere else in the window puts the panel away, as Escape does. A
         // press on the settings tile is not here: the sidebar read it first, and it
@@ -377,7 +371,6 @@ impl State {
                                                 Page::Snippets => {
                                                     snippets(ui, theme, config, &mut change)
                                                 }
-                                                Page::Vault => vault(ui, theme),
                                             }
                                         });
                                 });
@@ -548,6 +541,20 @@ fn look(
 ) {
     heading(ui, theme, strings::SETTINGS_APPEARANCE);
     row(ui, theme, strings::SETTINGS_THEME, |ui| {
+        // The theme's lead colour, so the choice is visible before it is applied.
+        let (swatch, _) = ui.allocate_exact_size(Vec2::new(18.0, 18.0), egui::Sense::hover());
+        ui.painter().rect_filled(
+            swatch,
+            egui::CornerRadius::same(9),
+            colour(config.theme.ui.chev),
+        );
+        ui.painter().rect_stroke(
+            swatch,
+            egui::CornerRadius::same(9),
+            Stroke::new(1.0_f32, colour(theme.ui.border)),
+            egui::StrokeKind::Inside,
+        );
+        ui.add_space(4.0);
         egui::ComboBox::from_id_salt("settings-theme")
             .width(CONTROL)
             .selected_text(RichText::new(Theme::label(&config.theme_name)).size(14.0))
@@ -663,7 +670,7 @@ fn terminal(
     );
 }
 
-/// The user interface: the sidebar, the tab bar and the status bar.
+/// The user interface: the sidebar, the logo, the language placeholder and the status bar.
 fn interface(ui: &mut egui::Ui, theme: &Theme, config: &Config, change: &mut Option<Change>) {
     heading(ui, theme, strings::SETTINGS_WINDOW);
     row(ui, theme, strings::SETTINGS_SIDEBAR, |ui| {
@@ -692,6 +699,18 @@ fn interface(ui: &mut egui::Ui, theme: &Theme, config: &Config, change: &mut Opt
                 .clamp(i64::from(*MARGIN.start()), i64::from(*MARGIN.end()));
             *change = Some(Change::Margin(margin as u32));
         }
+    });
+    row(ui, theme, strings::SETTINGS_LOGO, |ui| {
+        if let Some(on) = toggle(ui, config.logo) {
+            *change = Some(Change::Logo(on));
+        }
+    });
+    row(ui, theme, strings::SETTINGS_LANGUAGE, |ui| {
+        // A placeholder until translations exist; the only language today is English.
+        let _ = ui.add_enabled(
+            false,
+            egui::Button::new(RichText::new(strings::LANGUAGE_ENGLISH).size(14.0)),
+        );
     });
     row(ui, theme, strings::SETTINGS_STATUS_BAR, |ui| {
         if let Some(on) = toggle(ui, config.status_bar) {
@@ -889,13 +908,6 @@ fn snippets(ui: &mut egui::Ui, theme: &Theme, config: &Config, change: &mut Opti
             .size(12.0)
             .color(colour(theme.ui.text_muted)),
     );
-}
-
-/// The Vault: a place kept for the secrets and credentials of a later slice. The snippets
-/// it used to hold are all in the Snippets group now, so nothing waits here.
-fn vault(ui: &mut egui::Ui, theme: &Theme) {
-    heading(ui, theme, strings::SETTINGS_VAULT);
-    ui.colored_label(colour(theme.ui.text_muted), strings::VAULT_FUTURE);
 }
 
 /// A snippet's text on one line, short enough for a row: the panel shows a memory of the

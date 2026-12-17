@@ -24,7 +24,8 @@ fn the_written_default_file_is_the_defaults() {
     assert_eq!(config.font_family, defaults.font_family);
     assert_eq!(config.font_size, defaults.font_size);
     assert_eq!(config.scrollback, defaults.scrollback);
-    assert_eq!(config.tab_bar, defaults.tab_bar);
+    assert_eq!(config.logo, defaults.logo);
+    assert!(defaults.logo, "the logo shows by default");
 }
 
 #[test]
@@ -164,6 +165,35 @@ fn a_snippet_key_may_not_take_another_chord() {
 }
 
 #[test]
+fn snippets_on_separate_profiles_may_share_a_key() {
+    let shared = parse(
+        "[snippets.a]\ntext = \"one\"\nprofiles = [\"box\"]\nkey = \"Ctrl+1\"\n\
+         [snippets.b]\ntext = \"two\"\nprofiles = [\"gate\"]\nkey = \"Ctrl+1\"\n",
+    )
+    .expect("disjoint pins share a chord");
+    assert_eq!(shared.snippets.len(), 2);
+    let overlap = parse(
+        "[snippets.a]\ntext = \"one\"\nprofiles = [\"box\", \"gate\"]\nkey = \"Ctrl+1\"\n\
+         [snippets.b]\ntext = \"two\"\nprofiles = [\"gate\"]\nkey = \"Ctrl+1\"\n",
+    )
+    .expect_err("one shared pin is a conflict");
+    assert!(overlap.contains("both ask for"), "{overlap}");
+    let global = parse(
+        "[snippets.a]\ntext = \"one\"\nkey = \"Ctrl+1\"\n\
+         [snippets.b]\ntext = \"two\"\nprofiles = [\"box\"]\nkey = \"Ctrl+1\"\n",
+    )
+    .expect_err("a global snippet runs everywhere");
+    assert!(global.contains("both ask for"), "{global}");
+}
+
+#[test]
+fn the_logo_can_be_switched_off() {
+    let hidden = parse("[ui]\nlogo = false\n").expect("the logo switch parses");
+    assert!(!hidden.logo);
+    assert!(hidden.to_toml().contains("logo = false"));
+}
+
+#[test]
 fn the_sidebar_width_is_the_one_the_file_names() {
     let config = parse("[ui]\nsidebar_width = 240\n").expect("a width");
     assert_eq!(config.sidebar_width, 240.0);
@@ -185,14 +215,14 @@ fn a_partial_file_keeps_the_defaults_for_the_rest() {
     let config = parse("font_size = 13.0\n").expect("a partial file is valid");
     assert_eq!(config.font_size, 13.0);
     assert_eq!(config.theme_name, "dark");
-    assert!(config.tab_bar);
+    assert!(config.logo);
     assert_eq!(config.scrollback, 3500);
 }
 
 #[test]
 fn a_file_can_choose_a_theme_by_its_lead() {
     let config = parse("theme = \"light-blue\"\n").expect("a theme name works");
-    assert_eq!(config.theme.name, "Light, blue lead");
+    assert_eq!(config.theme.name, "light-blue");
     assert_eq!(
         config.theme.ui.chev, config.theme.ui.accent,
         "the lead is the chevron's colour"
@@ -277,7 +307,7 @@ fn the_first_run_writes_the_default_file() {
     // And the file it wrote reads back as the same settings.
     let again = Config::load(&path).expect("the written file parses");
     assert_eq!(again.theme_name, config.theme_name);
-    assert_eq!(again.tab_bar, config.tab_bar);
+    assert_eq!(again.logo, config.logo);
     std::fs::remove_dir_all(&dir).ok();
 }
 

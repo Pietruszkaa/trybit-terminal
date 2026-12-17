@@ -8,6 +8,8 @@ pub const NEW_TAB: char = '+';
 
 /// The button on the active tab: close that tab.
 pub const CLOSE_TAB: char = '×';
+/// The button at the top right of a popup: close it without saving.
+pub const POPUP_CLOSE: &str = "×";
 
 /// Between the tab number and the title, as in `2:shell`.
 pub const TAB_NUMBER: char = ':';
@@ -27,6 +29,9 @@ pub const MENU_COPY: &str = "Copy";
 pub const MENU_PASTE: &str = "Paste";
 pub const MENU_COPY_PATH: &str = "Copy current path";
 pub const MENU_EXPORT: &str = "Export to file";
+/// The bottom-center notice after "Export to file" finishes.
+pub const EXPORT_WROTE: &str = "Exported to";
+pub const EXPORT_FAILED: &str = "Export failed:";
 pub const MENU_NEW_TERMINAL: &str = "New terminal";
 pub const MENU_NEW_PROFILE: &str = "New terminal with profile";
 pub const MENU_CLOSE_TERMINAL: &str = "Close current terminal";
@@ -56,6 +61,7 @@ pub const SNIPPET_FORM_ANY: &str = "No profile chosen: it runs in every terminal
 pub const SNIPPET_GONE: &str = "gone";
 pub const SNIPPET_NO_TEXT: &str = "A snippet needs a name and some text.";
 pub const SNIPPET_NAME_TAKEN: &str = "Another snippet already has this name.";
+pub const SNIPPET_KEY_TAKEN: &str = "Another snippet with an overlapping profile uses this key.";
 pub const SNIPPET_KEY: &str = "Key";
 pub const SNIPPET_NO_KEY: &str = "No key";
 pub const SNIPPETS_EDIT: &str = "Edit";
@@ -98,6 +104,7 @@ pub const PROFILE_FORM_LOOK: &str = "Look overrides (empty inherits the global s
 pub const PROFILE_FORM_THEME: &str = "Theme";
 pub const PROFILE_FORM_FONT: &str = "Font family";
 pub const PROFILE_FORM_FONT_SIZE: &str = "Font size (6 to 48)";
+pub const PROFILE_FORM_INHERIT: &str = "Use global";
 pub const PROFILE_FORM_KEY_HINT: &str = "No file chosen";
 pub const PROFILE_PICK_FILE: &str = "Choose a file";
 pub const PROFILE_KEY_CLEAR: &str = "Clear";
@@ -139,6 +146,9 @@ pub const SETTINGS_SIDEBAR_WIDTH: &str = "Sidebar width";
 pub const SETTINGS_MARGIN: &str = "Margin";
 pub const SETTINGS_STATUS_BAR: &str = "Status bar";
 pub const SETTINGS_CLOSE_PROFILE_TABS: &str = "Close a profile tab at the end";
+pub const SETTINGS_LOGO: &str = "Show logo";
+pub const SETTINGS_LANGUAGE: &str = "Language";
+pub const LANGUAGE_ENGLISH: &str = "English";
 
 /// The command palette: one search list over every window action.
 pub const PALETTE_TITLE: &str = "Search actions";
@@ -199,12 +209,8 @@ pub const SETTINGS_NETWORK: &str = "Network";
 pub const SETTINGS_PROGRESS: &str = "Progress";
 pub const SETTINGS_CLOSE: &str = "Close";
 
-/// The Vault: the snippets whose profile no longer exists.
-pub const SETTINGS_VAULT: &str = "Vault";
 /// The button that takes a snippet away.
 pub const SNIPPET_DELETE: &str = "Delete";
-pub const VAULT_FUTURE: &str =
-    "Passwords are stored in the system keyring. Add one in a profile's credentials.";
 /// The two buttons that step a setting back and forward.
 pub const SETTINGS_BACK: &str = "‹";
 pub const SETTINGS_FORWARD: &str = "›";

@@ -21,9 +21,12 @@ returned flag stops it. `POLL` is 500 ms.
 
 Invariants:
 - every default is a key in `assets/config.toml`; `tests/config.rs` checks that the file
-  parses to `Config::default()`;
+  parses to `Config::default()`; the tab bar is always shown, and `ui.logo` controls the
+  logo;
 - an unknown key is refused (`deny_unknown_fields`), not ignored;
 - a broken file never stops the app and never replaces the last good settings;
+- two snippets may share a key when both have non-empty pins and share no pin; a global
+  snippet conflicts with every other snippet on the same key;
 - `font_family` and `font_size` reload like the colours: `App::apply_font` asks the
   renderer for a new atlas, takes the new cell size, and recomputes the grid; a font
   that does not build leaves the old one in place. `font_size` is logical:

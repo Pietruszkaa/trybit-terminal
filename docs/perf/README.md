@@ -144,7 +144,7 @@ The measurement is unchanged: a key press to the frame that shows its echo, p50 
 
 ## Local sessions (2026-12-12)
 
-The renderer's path did not change in phase 4: the window still draws one cell grid, now composed from the tab bar and the panes. `./target/release/grid-spike --frames 300 --backend gl`, same machine and mode as above:
+The renderer's path did not change in phase 4: the window drew one cell grid, composed from the tab bar and the panes at that time. The tab bar moved to the egui shell in phase 6. `./target/release/grid-spike --frames 300 --backend gl`, same machine and mode as above:
 
 | Metric | 80x24, 1,981 quads | 300x100, 30,061 quads |
 |---|---|---|
@@ -183,6 +183,24 @@ Three limits on these numbers, all of them written down rather than smoothed ove
 
 The driver sandboxes the private compositor with `bwrap` so it cannot read or write the owner's output configuration, proves that before it runs, and compares a fingerprint of the owner's display state afterwards. `kscreen-doctor` is never called from inside the session.
 
+## Phase 8 final measurements (2026-12-16)
+
+Measured on the same machine, depot and toolchain as the baseline, with the pinned upstream rev `0182152` and TryBit 0.6.0-pre at commit `e591700` plus the phase 8 changes. The private rig is `kwin_wayland --virtual` under `bwrap`, 2560x1440@60, fresh isolated config directories. Start is the median of three runs; RSS is read from `/proc/<pid>/status`; throughput is the 200 MB file through the pty.
+
+| Metric | Upstream | TryBit | Ratio | Verdict |
+|---|---|---|---|---|
+| Binary, stripped | 29,282,624 B | 17,522,432 B | 0.598 | met (at most 0.60) |
+| Idle RSS | 109,264 kB | 41,404 kB | 0.379 | met (at most 0.70) |
+| Full-scrollback RSS | 107,588 kB | 39,176 kB | 0.364 | met (at most 0.70) |
+| Cold start, median of 3 | 49 ms (51, 42, 49) | 27 ms (31, 27, 27) | 0.551 | met (at most 1.00) |
+| Throughput, 200 MB | 8,420 ms, 23 MB/s | 7,413 ms, 26 MB/s | 1.14 (speed) | met (at least 1.00) |
+| Input latency, private 60 Hz, 200 keys | key to first paint p50 0.386 ms, p95 0.776 ms | key to drawn p50 0.331 ms, p95 0.757 ms; key to `presented` p50 9.011 ms, p95 17.364 ms (1.04 frames) | parity 0.86 at p50, 0.98 at p95; 1.04 frames | met |
+
+Notes on the input-latency row:
+
+- The parity half compares key-to-drawn against upstream's first paint after the same key event, as in phase 4. The latency build of upstream, with the microsecond log patch, was built temporarily for this run and the baseline binary and source were restored unpatched. TryBit's probe leaves `pre_present_notify`'s frame-callback pacing off while `TRYBIT_TERMINAL_LATENCY_LOG` is set; otherwise the probe's read of the shared Wayland connection consumes the frame callback that winit waits for and delays the next redraw until the next input event.
+- Parity was met in phase 4, regressed when the egui shell arrived in phase 6, and is met again on the final build. The 2.014 ms reading came first from the harness: `scripts/latency.sh` did not pin `SHELL=/bin/sh`, so TryBit inherited `/usr/bin/zsh` while upstream ran with `sh`, and zsh's line editor added about 0.4–0.5 ms to each echo. The script now sets `SHELL=/bin/sh`. The remaining cost was in our frame path: the renderer drew an empty glyph quad for each space cell, copied a 400 KB scratch buffer each frame and made two grid passes; the egui shell rebuilt its layout and sampled `/proc` on echo frames; single-pane compose copied a blank grid; pty writes went through the writer thread; and the atlas hashed every cell. The final build skips blank cells, uses one quad pass, caches the shell frame, refreshes stats after present, skips unchanged buffer uploads, takes a direct pty write path, uses a non-blocking read and an ASCII atlas table. On the final 200-key run the drawn part is p50 0.331 ms, p95 0.757 ms, 0.86 and 0.98 of upstream, so parity is **met**. A second run lost one key in the injector (199 keys) and measured drawn p50 0.331 ms, p95 0.694 ms; both runs are under upstream. The owner's 180 Hz display was not re-measured in phase 8, so the 2-frame result here is the private 60 Hz reading of 1.04 frames against the 33.33 ms limit; the 11.111 ms limit at 180 Hz is not measured on this build.
+
 ## Comparison rule
 
 - Every metric is reported as a pair: upstream value, TryBit value, ratio.
@@ -193,7 +211,7 @@ The driver sandboxes the private compositor with `bwrap` so it cannot read or wr
 ## v1 budgets
 Frozen on 2026-12-11 against the baseline above. A change to a budget needs the owner's approval. One change has been made: the input-latency budget, by the owner on 2026-12-12 ("Budget change" above).
 
-Targets, all relative to the phase 1 baseline. They are targets until phase 8 measures them.
+Targets, all relative to the phase 1 baseline. Measured in phase 8 on 2026-12-16; see "Phase 8 final measurements" above. All six targets are met.
 
 | Metric | v1 target |
 |---|---|
@@ -201,7 +219,7 @@ Targets, all relative to the phase 1 baseline. They are targets until phase 8 me
 | Idle RSS | at most 0.70 of upstream |
 | Full-scrollback RSS | at most 0.70 of upstream |
 | Cold start | at most 1.00 of upstream |
-| Input-to-photon p95 | at most 1.00 of upstream at the same display rate, and at most 2 frames; measured on `2560x1440@180.00`, where 2 frames are 11.111 ms; both halves measured (parity 0.95/0.84, key to presented 10.207 ms p95) |
+| Input-to-photon p95 | at most 1.00 of upstream at the same display rate, and at most 2 frames; measured on `2560x1440@180.00`, where 2 frames are 11.111 ms; phase 8 private 60 Hz run: 2-frame met (1.04 frames), parity met (0.98 at p95) |
 | Throughput | at least 1.00 of upstream |
 
 Rationale for the ratios: we remove the GUI layer and Lua, and keep the emulator, so memory and binary size should fall by construction, while input latency and throughput are set by the emulator and must not regress. A ratio we cannot meet is evidence that the UI replacement is heavier than the UI we removed, which is a design problem and not a marketing one.

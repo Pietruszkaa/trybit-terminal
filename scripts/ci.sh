@@ -19,6 +19,7 @@ step() {
 
 # Docs and links work now; the cargo steps need a package, which arrives in phase 2.
 step "docs" ./scripts/check-docs.sh
+step "notices" python3 scripts/notices.py --check
 
 if [ -f Cargo.toml ]; then
   step "fmt" cargo fmt --all --check

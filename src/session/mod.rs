@@ -71,10 +71,11 @@ impl Session {
         let reader = pty
             .take_reader()
             .ok_or_else(|| "the pty gave no reader".to_string())?;
+        let raw_fd = pty.raw_fd();
         let (sender, chunks) = mpsc::sync_channel(QUEUE_CHUNKS);
         let handle = thread::Builder::new()
             .name("pty-reader".to_string())
-            .spawn(move || read_loop(reader, sender, wake))
+            .spawn(move || read_loop(reader, sender, wake, raw_fd))
             .map_err(|err| format!("cannot start the reader thread: {err}"))?;
         Ok(Self {
             emulator,
@@ -237,9 +238,41 @@ impl Drop for Session {
     }
 }
 
-fn read_loop(mut reader: Box<dyn Read + Send>, sender: SyncSender<Vec<u8>>, wake: impl Fn()) {
+#[cfg(unix)]
+fn wait_readable(fd: i32) -> bool {
+    loop {
+        let mut poll_fd = libc::pollfd {
+            fd,
+            events: libc::POLLIN,
+            revents: 0,
+        };
+        let ready = unsafe { libc::poll(&mut poll_fd, 1, -1) };
+        if ready < 0 {
+            if std::io::Error::last_os_error().kind() == std::io::ErrorKind::Interrupted {
+                continue;
+            }
+            return false;
+        }
+        return ready > 0;
+    }
+}
+
+fn read_loop(
+    mut reader: Box<dyn Read + Send>,
+    sender: SyncSender<Vec<u8>>,
+    wake: impl Fn(),
+    fd: Option<i32>,
+) {
+    #[cfg(not(unix))]
+    let _ = fd;
     let mut buffer = vec![0u8; CHUNK_BYTES];
     loop {
+        #[cfg(unix)]
+        if let Some(fd) = fd {
+            if !wait_readable(fd) {
+                break;
+            }
+        }
         match reader.read(&mut buffer) {
             Ok(0) => break,
             Ok(read) => {
@@ -249,6 +282,7 @@ fn read_loop(mut reader: Box<dyn Read + Send>, sender: SyncSender<Vec<u8>>, wake
                 wake();
             }
             Err(err) if err.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(err) if err.kind() == std::io::ErrorKind::WouldBlock => continue,
             Err(_) => break,
         }
     }

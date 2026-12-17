@@ -16,7 +16,7 @@ use super::strings;
 use super::title_bar::Tab;
 
 /// The panel's width in logical points.
-const WIDTH: f32 = 520.0;
+const WIDTH: f32 = 640.0;
 /// The search field's height, and the height of one row.
 const FIELD: f32 = 32.0;
 const ROW: f32 = 28.0;

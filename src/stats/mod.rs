@@ -74,6 +74,12 @@ impl Sampler {
         self.at = None;
     }
 
+    /// The last numbers, without reading anything. A frame that must stay short uses
+    /// this, and the sample is refreshed after the frame instead.
+    pub fn current(&self) -> &Stats {
+        &self.stats
+    }
+
     /// The numbers, read again at most once a period. Reading them costs a few small
     /// files and one `statvfs` per disk, so a frame that comes sooner keeps the last ones.
     pub fn stats(&mut self) -> &Stats {

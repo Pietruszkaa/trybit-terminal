@@ -143,6 +143,10 @@ pub struct Atlas {
     slots: HashMap<GlyphKey, Slot>,
     /// Characters no face can draw, so the chain is not asked twice.
     missing: HashSet<GlyphKey>,
+    /// ASCII lookups: most of a terminal screen is ASCII, and a direct table skips
+    /// hashing every cell on every frame. Indexed by character and style.
+    fast_slots: [Option<Slot>; 128 * 4],
+    fast_missing: [bool; 128 * 4],
     /// A character whose face scan ran out of budget, and the face index to resume at.
     scanning: Option<(GlyphKey, usize)>,
     /// The bold face as a sentence, for the log: `None` means the family has no bold cut
@@ -158,17 +162,29 @@ pub struct Atlas {
 }
 
 impl Atlas {
+    /// The slot for one glyph, using the ASCII table when it applies.
+    fn slot(&self, key: GlyphKey) -> Option<Slot> {
+        match fast_index(key) {
+            Some(index) => self.fast_slots[index],
+            None => self.slots.get(&key).copied(),
+        }
+    }
+
     /// The texture rectangle for one glyph, or `None` when no face has it.
     pub fn uv(&self, key: impl Into<GlyphKey>) -> Option<[f32; 4]> {
-        self.slots
-            .get(&key.into())
+        self.slot(key.into())
             .map(|slot| box_uv(slot.index, self.width, self.height, self.box_w, self.box_h))
+    }
+
+    /// The font database behind this atlas, shared with the shell's faces.
+    pub fn database(&self) -> &fontdb::Database {
+        self.faces.database()
     }
 
     /// True when this bold glyph has no bold face behind it, so the painter must draw it
     /// twice to thicken it.
     pub fn faux(&self, key: impl Into<GlyphKey>) -> bool {
-        self.slots.get(&key.into()).is_some_and(|slot| slot.faux)
+        self.slot(key.into()).is_some_and(|slot| slot.faux)
     }
 
     /// The centre of the solid white box, for backgrounds, underlines and the cursor.
@@ -229,7 +245,7 @@ impl Atlas {
 
     /// Which face drew a glyph, once the atlas has it.
     pub fn drawn_by(&self, key: impl Into<GlyphKey>) -> Option<usize> {
-        self.slots.get(&key.into()).map(|slot| slot.face)
+        self.slot(key.into()).map(|slot| slot.face)
     }
 
     /// `fonts` is what the config asks for; a family it does not name, or one the system
@@ -292,6 +308,8 @@ impl Atlas {
             generation: 1,
             slots: HashMap::new(),
             missing: HashSet::new(),
+            fast_slots: [None; 128 * 4],
+            fast_missing: [false; 128 * 4],
             scanning: None,
             bold_face,
             pending: false,
@@ -324,8 +342,11 @@ impl Atlas {
         let scanning = self.scanning.map(|(key, _)| key);
         for key in cells {
             let key = key.into();
-            if Some(key) == scanning || self.slots.contains_key(&key) || self.missing.contains(&key)
-            {
+            let known = match fast_index(key) {
+                Some(index) => self.fast_slots[index].is_some() || self.fast_missing[index],
+                None => self.slots.contains_key(&key) || self.missing.contains(&key),
+            };
+            if Some(key) == scanning || known {
                 continue;
             }
             if queued.insert(key) {
@@ -351,7 +372,11 @@ impl Atlas {
                     added += 1;
                 }
                 Step::Missing => {
-                    self.missing.insert(key);
+                    if let Some(index) = fast_index(key) {
+                        self.fast_missing[index] = true;
+                    } else {
+                        self.missing.insert(key);
+                    }
                 }
                 Step::More(next) => self.scanning = Some((key, next)),
             }
@@ -468,14 +493,16 @@ impl Atlas {
             glyph.height,
             &glyph.data,
         );
-        self.slots.insert(
-            key,
-            Slot {
-                index: slot,
-                face,
-                faux,
-            },
-        );
+        let placed = Slot {
+            index: slot,
+            face,
+            faux,
+        };
+        if let Some(index) = fast_index(key) {
+            self.fast_slots[index] = Some(placed);
+        } else {
+            self.slots.insert(key, placed);
+        }
         self.glyphs += 1;
         self.generation += 1;
         true
@@ -497,7 +524,16 @@ impl Atlas {
     }
 }
 
+/// The table index of an ASCII glyph, or `None` for other characters.
+fn fast_index(key: GlyphKey) -> Option<usize> {
+    if !key.ch.is_ascii() {
+        return None;
+    }
+    Some(key.ch as usize * 4 + usize::from(key.italic) * 2 + usize::from(key.bold))
+}
+
 /// Where a character lives in the atlas, and which face drew it.
+#[derive(Clone, Copy)]
 struct Slot {
     /// The box number, counted in boxes.
     index: u32,
@@ -685,6 +721,11 @@ impl Chain {
             },
             name,
         ))
+    }
+
+    /// The font database the chain and the shell share.
+    fn database(&self) -> &fontdb::Database {
+        &self.db
     }
 
     /// How many faces the chain may ask.
