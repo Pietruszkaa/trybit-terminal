@@ -414,7 +414,9 @@ impl Default for Config {
             profiles: Vec::new(),
             snippets: Vec::new(),
             sidebar: true,
-            onboarding: true,
+            // Off for a file that lacks the key, so an existing config never sees the
+            // walkthrough after an upgrade. The new default file sets it to true.
+            onboarding: false,
             language: LANGUAGES[0].to_string(),
             export_dir: String::new(),
             scrollback: 3500,
@@ -844,10 +846,16 @@ impl Config {
         match Self::load(path) {
             Ok(config) => (config, None),
             Err(err) if !path.exists() => match Self::write_default(path) {
-                Ok(()) => (
-                    Config::default(),
-                    Some(format!("no config yet, wrote {}", path.display())),
-                ),
+                Ok(()) => {
+                    // The new default file turns the first-run walkthrough on; the
+                    // in-memory default keeps it off for files that lack the key.
+                    let dir = path.parent().unwrap_or_else(|| Path::new("."));
+                    let config = Self::parse(DEFAULT_TOML, dir).unwrap_or_default();
+                    (
+                        config,
+                        Some(format!("no config yet, wrote {}", path.display())),
+                    )
+                }
                 Err(write) => (Config::default(), Some(format!("{err}; and {write}"))),
             },
             Err(err) => (Config::default(), Some(err)),

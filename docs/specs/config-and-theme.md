@@ -44,7 +44,7 @@ restore_session = true    # false saves nothing and starts a fresh window
 link_key = ""             # empty opens on a plain click; else Ctrl, Shift, Alt or a combo
 recent_profiles = []      # names opened most recently, newest first
 sidebar = true             # false hides the slim right rail
-onboarding = true          # false never shows the first-run walkthrough
+onboarding = true          # false never shows the walkthrough; a missing key is false
 [keys]                    # one chord per action; an action named here takes its chord
 new_tab = "Ctrl+Shift+T"
 sidebar = "Ctrl+Shift+B"   # a missing action keeps its default chord
@@ -113,9 +113,12 @@ snippet and no longer offers a Command type.
 switch at runtime, and the old `sidebar = "folded"|"dynamic"|"unfolded"` mode words and
 `sidebar_width` key are still read and then written back as the single switch. The old
 `[keys] sidebar_mode` chord name is read as `[keys] sidebar`. `ui.onboarding` controls
-the first-run walkthrough: it starts true, and Skip, Finish or Escape writes false so it
-shows once. `language` is checked against the supported list; English (`"en"`) is the
-only code until translations arrive.
+the first-run walkthrough: the newly written default file sets it true, and Skip, Finish
+or Escape writes false so it shows once. A file that lacks the key defaults to false, so
+an existing config never sees the walkthrough after an upgrade. The User interface group
+has the same switch and a `Show again` button that opens the walkthrough at once without
+changing the key. `language` is checked against the supported list; English (`"en"`) is
+the only code until translations arrive.
 
 `ui.restore_session` saves the open window in `session.toml` beside the config file when
 the app exits, and restores it on the next start. It puts back tabs, splits, the active

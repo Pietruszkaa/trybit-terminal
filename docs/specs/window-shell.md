@@ -217,8 +217,9 @@ shown at a time on the right:
   bold text;
 - **Terminal**: the scrollback, the cursor shape, cursor blinking, the modifier needed to open links, and the directory "Export to file" writes to (chosen with `Choose…` in the system directory dialog, or cleared back to beside the program);
 - **User interface**: the sidebar switch, the empty border around the grid, the logo
-  switch, the Language selector (English today), the status bar switch, whether a profile
-  tab closes at the end, and the Restore tabs and sessions switch;
+  switch, the first-run walkthrough switch with `Show again`, the Language selector
+  (English today), the status bar switch, whether a profile tab closes at the end, and
+  the Restore tabs and sessions switch;
 - **Status bar**: the style (percents or bars), the five switches of the band and the
   mounts it measures;
 - **Keys**: one row per action, with the chord that runs it;
@@ -254,7 +255,10 @@ their rows through the same helper.
 When `ui.onboarding` is true, a small walkthrough appears over the window on start
 (`src/ui/onboarding.rs`): one page each for profiles, snippets, themes and key chords,
 with Back, Skip and Next or Finish. Skip, Finish or Escape closes it and writes
-`ui.onboarding = false`, so it appears once; a file with the key false never opens it.
+`ui.onboarding = false`, so it appears once. A newly written first-run config sets the
+key true; a file that lacks the key defaults to false, so existing configs do not show
+the walkthrough after an upgrade. A file with the key false never opens it on start;
+`Show again` in the User interface group opens it at once.
 
 Startup draws the window with the tab bar, rail, status band and terminal grid first.
 The list of installed font families for the settings panel's font chooser is collected

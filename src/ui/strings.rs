@@ -157,6 +157,8 @@ pub const SETTINGS_STATUS_BAR: &str = "Status bar";
 pub const SETTINGS_CLOSE_PROFILE_TABS: &str = "Close a profile tab at the end";
 pub const SETTINGS_LOGO: &str = "Show logo";
 pub const SETTINGS_RESTORE_SESSION: &str = "Restore tabs and sessions";
+pub const SETTINGS_ONBOARDING: &str = "First-run walkthrough";
+pub const SETTINGS_ONBOARDING_AGAIN: &str = "Show again";
 pub const SETTINGS_LANGUAGE: &str = "Language";
 pub const LANGUAGE_ENGLISH: &str = "English";
 

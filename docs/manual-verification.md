@@ -226,9 +226,13 @@ keyring stay untouched, then remove the scratch config and test entries.
 
 ## Phase 11: shell polish and startup
 
-- [ ] First run shows the walkthrough (profiles, snippets, themes, keys). Back, Next,
-  Skip, Finish and Escape work; dismissing it writes `onboarding = false` and the next
-  start does not show it. Setting `onboarding = true` in the file shows it again.
+- [ ] A newly written first-run config shows the walkthrough (profiles, snippets,
+  themes, keys). Back, Next, Skip, Finish and Escape work; dismissing it writes
+  `onboarding = false` and the next start does not show it. An existing config file
+  without the `onboarding` key does not show it. Setting `onboarding = true` in the file
+  shows it on the next start, and `Show again` in Settings opens it at once.
+- [ ] The numeric rows show the new value in their text field at once after an arrow,
+  a slider drag or a typed value with Enter; no old draft stays in the field.
 - [ ] The sidebar is one slim rail: hover names work, `Ctrl+Shift+B` shows and hides it,
   and Show sidebar in Settings matches the file. An old config with `sidebar = "folded"`
   and `sidebar_width` loads and writes back as `sidebar = true` without those keys.

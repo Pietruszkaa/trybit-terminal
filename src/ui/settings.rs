@@ -76,6 +76,10 @@ pub enum Change {
     Logo(bool),
     /// Whether a profile tab closes when its session ends by itself.
     CloseProfileTabs(bool),
+    /// Whether the first-run walkthrough opens on the next start.
+    Onboarding(bool),
+    /// Opens the walkthrough now, without changing the config.
+    OnboardingAgain,
     /// Whether tabs and sessions are saved and restored between runs.
     RestoreSession(bool),
     /// The five switches of the status bar, as they now stand.
@@ -558,8 +562,11 @@ fn number_row(
     let low = *range.start();
     let high = *range.end();
     row(ui, theme, label_text, |ui| {
-        let mut shown = value;
         let snapped = |next: f64| ((next / step).round() * step).clamp(low, high);
+        // The arrow buttons and the slider all answer one pending value for this frame.
+        // The field shows that value at once instead of the old config value, and no
+        // draft is written: a draft belongs only to the field while it is being edited.
+        let mut pending = None;
         if ui
             .add_sized(
                 Vec2::new(26.0, ROW),
@@ -569,9 +576,9 @@ fn number_row(
             )
             .clicked()
         {
-            numbers.remove(id);
-            *change = Some(make(snapped(value - step)));
+            pending = Some(snapped(value - step));
         }
+        let mut shown = pending.unwrap_or(value);
         let slider = ui.add_sized(
             Vec2::new(128.0, ROW),
             egui::Slider::new(&mut shown, low..=high)
@@ -579,8 +586,7 @@ fn number_row(
                 .step_by(step),
         );
         if slider.changed() {
-            numbers.remove(id);
-            *change = Some(make(snapped(shown)));
+            pending = Some(snapped(shown));
         }
         if ui
             .add_sized(
@@ -591,19 +597,29 @@ fn number_row(
             )
             .clicked()
         {
-            numbers.remove(id);
-            *change = Some(make(snapped(value + step)));
+            pending = Some(snapped(value + step));
         }
-        let current = format!("{value:.0}");
-        let draft = numbers.entry(id).or_insert_with(|| current.clone());
-        let response = ui.add_sized(Vec2::new(56.0, ROW), egui::TextEdit::singleline(draft));
-        let enter = response.has_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
-        if response.lost_focus() || enter {
-            let typed = draft.trim().parse::<f64>().ok();
-            numbers.remove(id);
-            if let Some(typed) = typed {
-                if (low..=high).contains(&typed) && (typed - value).abs() > f64::EPSILON {
-                    *change = Some(make(snapped(typed)));
+        let display = pending.unwrap_or(value);
+        let current = format!("{display:.0}");
+        // The draft exists only while the field is being edited. Without a draft the field
+        // reads the current value every frame, so an arrow or slider change is visible in
+        // it at once.
+        let mut text = numbers.remove(id).unwrap_or_else(|| current.clone());
+        let response = ui.add_sized(Vec2::new(56.0, ROW), egui::TextEdit::singleline(&mut text));
+        if pending.is_some() {
+            *change = Some(make(display));
+        } else {
+            if response.changed() {
+                numbers.insert(id, text.clone());
+            }
+            let enter =
+                response.has_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
+            if response.lost_focus() || enter {
+                let typed = text.trim().parse::<f64>().ok();
+                if let Some(typed) = typed {
+                    if (low..=high).contains(&typed) && (typed - value).abs() > f64::EPSILON {
+                        *change = Some(make(snapped(typed)));
+                    }
                 }
             }
         }
@@ -848,6 +864,15 @@ fn interface(
     row(ui, theme, strings::SETTINGS_LOGO, |ui| {
         if let Some(on) = toggle(ui, config.logo) {
             *change = Some(Change::Logo(on));
+        }
+    });
+    row(ui, theme, strings::SETTINGS_ONBOARDING, |ui| {
+        if let Some(on) = toggle(ui, config.onboarding) {
+            *change = Some(Change::Onboarding(on));
+        }
+        ui.add_space(6.0);
+        if ui.button(strings::SETTINGS_ONBOARDING_AGAIN).clicked() {
+            *change = Some(Change::OnboardingAgain);
         }
     });
     row(ui, theme, strings::SETTINGS_LANGUAGE, |ui| {

@@ -223,10 +223,19 @@ fn the_old_sidebar_mode_and_width_keys_are_migrated() {
 fn the_language_and_onboarding_keys_round_trip() {
     let defaults = parse(DEFAULT_TOML).expect("the default file");
     assert_eq!(defaults.language, "en");
-    assert!(defaults.onboarding, "the walkthrough is on for a new file");
+    assert!(
+        defaults.onboarding,
+        "the walkthrough is on in a new default file"
+    );
+    assert!(
+        !Config::default().onboarding && !parse("theme = \"dark\"\n").unwrap().onboarding,
+        "a file without the key keeps the walkthrough off"
+    );
     let off = parse("language = \"en\"\n[ui]\nonboarding = false\n").expect("keys parse");
     assert!(!off.onboarding);
     assert!(off.to_toml().contains("onboarding = false"));
+    let on = parse("[ui]\nonboarding = true\n").expect("the switch parses");
+    assert!(on.onboarding);
     let err = parse("language = \"xx\"\n").expect_err("an unknown language");
     assert!(err.contains("language"), "{err}");
 }
@@ -329,6 +338,10 @@ fn the_first_run_writes_the_default_file() {
     let path = dir.join("nested/config.toml");
     let (config, message) = Config::load_or_first_run(&path);
     assert_eq!(config.theme_name, "dark");
+    assert!(
+        config.onboarding,
+        "a newly written first-run config shows the walkthrough"
+    );
     let message = message.expect("the first run says what it did");
     assert!(message.contains("wrote"), "{message}");
     assert_eq!(
@@ -339,6 +352,10 @@ fn the_first_run_writes_the_default_file() {
     let again = Config::load(&path).expect("the written file parses");
     assert_eq!(again.theme_name, config.theme_name);
     assert_eq!(again.logo, config.logo);
+    assert!(
+        again.onboarding,
+        "the written file keeps the walkthrough on"
+    );
     std::fs::remove_dir_all(&dir).ok();
 }
 

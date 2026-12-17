@@ -1,7 +1,7 @@
 //! The settings panel and the profile popup: one frame of each, drawn in a real egui
 //! context, so the layout runs even though no window is open.
 
-use egui::{pos2, vec2, Context, Event, Pos2, RawInput, Rect};
+use egui::{pos2, vec2, Context, Event, Key, Modifiers, PointerButton, Pos2, RawInput, Rect};
 use trybit_terminal::config::{Config, Profile, Ssh};
 use trybit_terminal::theme::Theme;
 use trybit_terminal::ui::profile_form;
@@ -186,5 +186,208 @@ fn the_popup_holds_the_pointer_on_its_own_frame() {
     assert!(
         !popup_hovered(&ctx, pos2(20.0, 20.0)),
         "the grid at the window's corner is the terminal's"
+    );
+}
+
+/// Runs one frame of the settings panel and answers the change and every word it drew
+/// with the rectangle that word occupied.
+fn draw_panel(
+    ctx: &Context,
+    state: &mut settings::State,
+    config: &Config,
+    events: Vec<Event>,
+) -> (Option<settings::Change>, Vec<(String, Rect)>) {
+    let input = RawInput {
+        screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(960.0, 640.0))),
+        events,
+        ..Default::default()
+    };
+    let mut change = None;
+    let output = ctx.run(input, |ctx| {
+        change = state.show(ctx, &Theme::default(), config, &[]);
+    });
+    let words = output
+        .shapes
+        .iter()
+        .filter_map(|clipped| match &clipped.shape {
+            egui::epaint::Shape::Text(text) => Some((
+                text.galley.text().to_string(),
+                clipped.shape.visual_bounding_rect(),
+            )),
+            _ => None,
+        })
+        .collect();
+    (change, words)
+}
+
+/// The middle of the drawn word `word`, or panic with what was drawn.
+fn word_center(words: &[(String, Rect)], word: &str) -> Pos2 {
+    words
+        .iter()
+        .find(|(text, _)| text == word)
+        .map(|(_, rect)| rect.center())
+        .unwrap_or_else(|| panic!("no word {word:?}: {words:?}"))
+}
+
+/// The back and forward buttons on the same row as the field word `value`.
+fn row_arrows(words: &[(String, Rect)], value: &str) -> (Pos2, Pos2) {
+    let y = word_center(words, value).y;
+    let near = |word: &str| {
+        words
+            .iter()
+            .filter(|(text, _)| text == word)
+            .map(|(_, rect)| rect.center())
+            .find(|at| (at.y - y).abs() < 10.0)
+            .unwrap_or_else(|| panic!("no {word:?} on the row of {value:?}: {words:?}"))
+    };
+    (
+        near(trybit_terminal::ui::strings::SETTINGS_BACK),
+        near(trybit_terminal::ui::strings::SETTINGS_FORWARD),
+    )
+}
+
+fn press(at: Pos2, down: bool) -> RawInput {
+    RawInput {
+        screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(960.0, 640.0))),
+        events: vec![
+            Event::PointerMoved(at),
+            Event::PointerButton {
+                pos: at,
+                button: PointerButton::Primary,
+                pressed: down,
+                modifiers: Modifiers::default(),
+            },
+        ],
+        ..Default::default()
+    }
+}
+
+fn click_panel(
+    ctx: &Context,
+    state: &mut settings::State,
+    config: &Config,
+    at: Pos2,
+) -> Option<settings::Change> {
+    let mut change = None;
+    for down in [true, false] {
+        let input = press(at, down);
+        let mut got = None;
+        let _ = ctx.run(input, |ctx| {
+            got = state.show(ctx, &Theme::default(), config, &[]);
+        });
+        if got.is_some() {
+            change = got;
+        }
+    }
+    change
+}
+
+/// The numeric row keeps a draft only while its field is being edited. An arrow or the
+/// slider must show the new value in the field on the next frame, never the old draft.
+#[test]
+fn a_numeric_row_commits_from_arrows_slider_and_typed_text() {
+    let ctx = context();
+    let mut state = settings::State::default();
+    state.open();
+    let mut config = Config::default();
+    for _ in 0..20 {
+        let _ = draw_panel(&ctx, &mut state, &config, Vec::new());
+    }
+    let (_, words) = draw_panel(&ctx, &mut state, &config, Vec::new());
+    assert_eq!(config.font_size, 14.0);
+    let (back, forward) = row_arrows(&words, "14");
+
+    // Arrow: one step back gives 13, and the field shows 13 on the next frame.
+    let change = click_panel(&ctx, &mut state, &config, back);
+    let next = match change {
+        Some(settings::Change::FontSize(size)) => size,
+        other => panic!("the back arrow committed {other:?}"),
+    };
+    assert_eq!(next, 13.0);
+    config.font_size = next;
+    let (_, words) = draw_panel(&ctx, &mut state, &config, Vec::new());
+    assert!(
+        words.iter().any(|(text, _)| text == "13"),
+        "the field shows the new value after an arrow: {words:?}"
+    );
+    assert!(
+        !words.iter().any(|(text, _)| text == "14"),
+        "the old value is gone after an arrow: {words:?}"
+    );
+
+    // Slider: a press between the two arrows moves the slider to another in-range value.
+    let at = pos2((back.x + forward.x) / 2.0, back.y);
+    let change = click_panel(&ctx, &mut state, &config, at);
+    let next = match change {
+        Some(settings::Change::FontSize(size)) => size,
+        other => panic!("the slider committed {other:?}"),
+    };
+    assert!(
+        (6.0..=48.0).contains(&next) && next != 13.0,
+        "the slider moved the size: {next}"
+    );
+    config.font_size = next;
+    let (_, words) = draw_panel(&ctx, &mut state, &config, Vec::new());
+    let shown = format!("{next:.0}");
+    assert!(
+        words.iter().any(|(text, _)| text == &shown),
+        "the field shows {shown} after the slider: {words:?}"
+    );
+
+    // Typed: press the field, select its text, type 20 and press Enter.
+    let field = word_center(&words, &shown);
+    for down in [true, false] {
+        let input = press(field, down);
+        let _ = ctx.run(input, |ctx| {
+            let _ = state.show(ctx, &Theme::default(), &config, &[]);
+        });
+    }
+    let select_all = RawInput {
+        screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(960.0, 640.0))),
+        events: vec![Event::Key {
+            key: Key::A,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::CTRL,
+        }],
+        ..Default::default()
+    };
+    let _ = ctx.run(select_all, |ctx| {
+        let _ = state.show(ctx, &Theme::default(), &config, &[]);
+    });
+    let type_text = RawInput {
+        screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(960.0, 640.0))),
+        events: vec![Event::Text("20".to_string())],
+        ..Default::default()
+    };
+    let _ = ctx.run(type_text, |ctx| {
+        let _ = state.show(ctx, &Theme::default(), &config, &[]);
+    });
+    let enter = RawInput {
+        screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(960.0, 640.0))),
+        events: vec![Event::Key {
+            key: Key::Enter,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        }],
+        ..Default::default()
+    };
+    let mut typed = None;
+    let _ = ctx.run(enter, |ctx| {
+        typed = state.show(ctx, &Theme::default(), &config, &[]);
+    });
+    assert_eq!(
+        typed,
+        Some(settings::Change::FontSize(20.0)),
+        "typed text commits on Enter"
+    );
+    config.font_size = 20.0;
+    let (_, words) = draw_panel(&ctx, &mut state, &config, Vec::new());
+    assert!(
+        words.iter().any(|(text, _)| text == "20"),
+        "the field shows the typed value: {words:?}"
     );
 }

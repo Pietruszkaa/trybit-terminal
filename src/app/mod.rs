@@ -1111,7 +1111,14 @@ impl App {
         }
         // Escape closes the terminal's menu, or the settings panel. With both shut it goes
         // to the program, as every other key does.
+        // The walkthrough handles its own Escape so that closing it still reports it as
+        // dismissed. While it is out, do not close the panels under it here.
+        let onboarding = self
+            .ui
+            .as_ref()
+            .is_some_and(|shell| shell.onboarding_open());
         if event.logical_key == WinitKey::Named(NamedKey::Escape)
+            && !onboarding
             && self
                 .ui
                 .as_ref()
@@ -1695,6 +1702,14 @@ impl App {
                     self.keep_broken_session = false;
                     self.remove_session_file();
                 }
+            }
+            settings::Change::Onboarding(on) => self.config.onboarding = on,
+            settings::Change::OnboardingAgain => {
+                if let Some(shell) = &mut self.ui {
+                    shell.open_onboarding();
+                }
+                self.redraw();
+                return;
             }
             settings::Change::Status(status) => self.config.status = status,
             settings::Change::StatusStyle(style) => self.config.status_style = style,

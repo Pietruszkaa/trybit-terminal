@@ -12,8 +12,9 @@ settings, link opening with an optional modifier, command-profile migration and 
 profiles in the palette. Phase 11 adds one slim sidebar rail with a sidebar switch, a
 theme-token widget style for lists and buttons, more profile icons, a circular colour
 picker, numeric sliders with arrow buttons and editable fields, a first-run walkthrough
-(`ui.onboarding`), a real Language selector with English, and a font list loaded after
-the first frame. The checks are in `docs/manual-verification.md` under Phase 9, Phase 10
+(`ui.onboarding`, true only in a newly written config and reopenable from Settings), a
+real Language selector with English, and a font list loaded after the first frame. The
+checks are in `docs/manual-verification.md` under Phase 9, Phase 10
 and Phase 11.
 
 ## What is in this release
