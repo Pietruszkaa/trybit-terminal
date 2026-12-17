@@ -1,6 +1,6 @@
 [package]
 name = "trybit-terminal"
-version = "0.6.0-pre"
+version = "1.0.0"
 edition = "2021"
 description = "A desktop terminal built on WezTerm's emulator core"
 license = "MIT"
@@ -72,3 +72,6 @@ winit = { path = "vendor/winit" }
 lto = true
 codegen-units = 1
 strip = "symbols"
+# Abort on panic in release builds: no unwind tables or landing pads, which keeps
+# the binary under the size budget. Tests and debug builds keep unwind.
+panic = "abort"

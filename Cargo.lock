@@ -3537,7 +3537,7 @@ dependencies = [
 
 [[package]]
 name = "trybit-terminal"
-version = "0.6.0-pre"
+version = "1.0.0"
 dependencies = [
  "arboard",
  "bytemuck",

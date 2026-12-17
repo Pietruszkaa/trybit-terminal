@@ -34,8 +34,8 @@ binaries. The V1 build does not publish a release automatically.
 ## Install from the package
 
 ```sh
-tar -xzf dist/trybit-terminal-0.6.0-pre-x86_64.tar.gz
-cd trybit-terminal-0.6.0-pre-x86_64
+tar -xzf dist/trybit-terminal-1.0.0-x86_64.tar.gz
+cd trybit-terminal-1.0.0-x86_64
 ./install.sh                 # /usr/local or /usr with root; PREFIX overrides
 ```
 

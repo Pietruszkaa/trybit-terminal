@@ -1,4 +1,4 @@
-.TH TRYBIT-TERMINAL 1 "2026-12-16" "trybit-terminal 0.6.0-pre" "User Commands"
+.TH TRYBIT-TERMINAL 1 "2026-12-17" "trybit-terminal 1.0.0" "User Commands"
 .SH NAME
 trybit-terminal \- a desktop terminal built on WezTerm's emulator core
 .SH SYNOPSIS
@@ -18,9 +18,12 @@ environment variable, and falls back to
 .BR sh (1).
 .SH FILES
 .TP
-.I ~/.config/trybit/terminal/trybit.toml
+.I ~/.config/trybit/terminal/config.toml
 The configuration file.  It is written with every default on first run and is watched
 for changes.
+.TP
+.I ~/.config/trybit/terminal/session.toml
+Saved tabs, split layout and scrollback, written on exit when session restore is on.
 .TP
 .I ~/.config/trybit/terminal/themes/*.toml
 Custom theme files named by the configuration.
