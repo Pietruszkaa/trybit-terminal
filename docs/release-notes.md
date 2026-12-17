@@ -4,6 +4,11 @@ Summary: release notes for TryBit Terminal 0.6.0-pre, including what the package
 
 Released 2026-12-16. This is a pre-release for Linux on Wayland and X11.
 
+The working tree after this pre-release adds saved tabs and session restore
+(`session.toml`, with `ui.restore_session`), tab drag reorder, and a right-click tab menu
+for rename, pin or unpin and duplicate. The checks are in `docs/manual-verification.md`
+under Phase 9.
+
 ## What is in this release
 
 - A desktop terminal with tabs, split panes, scrollback, mouse selection, clipboard,
@@ -39,10 +44,6 @@ Released 2026-12-16. This is a pre-release for Linux on Wayland and X11.
 
 ## What is missing
 
-- Saved tabs, splits and scrollback history do not persist between sessions yet. The
-  charter promised session restore; this is the first item in Phase 9.
-- Tabs cannot be reordered by dragging and have no right-click rename, pin or
-  duplicate menu yet.
 - Snippet groups launched by one chord in a palette-like list are not built. The
   export directory is still typed in settings instead of chosen in a system dialog.
 - Cursor shape choices (block, bar, underline), cursor blinking and a key for opening

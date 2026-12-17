@@ -29,6 +29,7 @@ use crate::profile::Look;
 use crate::pty::CellSize;
 use crate::render::Renderer;
 use crate::session::Session;
+use crate::session_store::{PaneState, WindowState};
 use crate::stats::{self, Sampler};
 use crate::theme::Theme;
 use crate::ui::context_menu::{self, Item as MenuItem};
@@ -37,6 +38,7 @@ use crate::ui::layout;
 use crate::ui::palette;
 use crate::ui::profile_form;
 use crate::ui::profile_menu;
+use crate::ui::session_notice;
 use crate::ui::settings;
 use crate::ui::shell::{Listen, Shell};
 use crate::ui::sidebar::{self, Sidebar};
@@ -90,6 +92,12 @@ struct App {
     /// The profile each tab was opened with, by name, so a press on a tile shows the tab
     /// that profile already has instead of opening another.
     tab_profiles: HashMap<PaneId, String>,
+    /// True when the last pane or tab was closed on purpose, so the old session file
+    /// must not bring it back on the next start.
+    session_cleared: bool,
+    /// True while a broken session file waits for the user's answer, or was kept: the
+    /// exit save must not overwrite it.
+    keep_broken_session: bool,
     /// The panes whose session is gone. They keep their place, say so on their screen,
     /// and start again on the next input.
     dead: HashSet<PaneId>,
@@ -171,6 +179,8 @@ impl App {
             mux: None,
             sessions: HashMap::new(),
             tab_profiles: HashMap::new(),
+            session_cleared: false,
+            keep_broken_session: false,
             dead: HashSet::new(),
             cell: CellSize {
                 width: 9,
@@ -330,9 +340,14 @@ impl App {
         mux.tabs()
             .iter()
             .enumerate()
-            .map(|(index, tab)| Tab {
-                title: self.profile_of(tab).unwrap_or_else(|| self.name.clone()),
-                active: index == mux.active(),
+            .map(|(index, tab)| {
+                let default = self.profile_of(tab).unwrap_or_else(|| self.name.clone());
+                Tab {
+                    title: tab.name.clone().unwrap_or(default),
+                    active: index == mux.active(),
+                    pinned: tab.pinned,
+                    custom: tab.name.is_some(),
+                }
             })
             .collect()
     }
@@ -362,14 +377,29 @@ impl App {
         args: &[String],
         env: &[(String, String)],
     ) -> Result<(), String> {
+        self.start_session_in(pane, rect, program, args, env, None)
+    }
+
+    /// Starts a session in `cwd` when one is given: a restored plain shell returns to
+    /// the directory it was working in.
+    fn start_session_in(
+        &mut self,
+        pane: PaneId,
+        rect: Rect,
+        program: &str,
+        args: &[String],
+        env: &[(String, String)],
+        cwd: Option<&Path>,
+    ) -> Result<(), String> {
         let proxy = self.proxy.clone();
         let policy = Policy {
             scrollback: self.config.scrollback,
         };
-        let mut session = Session::spawn_with_env(
+        let mut session = Session::spawn_with_env_in(
             program,
             args,
             env,
+            cwd,
             self.geometry(rect),
             self.cell,
             policy,
@@ -746,19 +776,35 @@ impl App {
         self.relayout();
     }
 
-    /// Closes the focused pane, or the window when it was the last one.
+    /// Closes the focused pane, or the window when it was the last one. A pinned tab
+    /// with one pane stays open; a split in a pinned tab can still lose a pane.
     fn close_pane(&mut self, event_loop: &ActiveEventLoop) {
         let Some(mux) = &mut self.mux else {
             return;
         };
-        match mux.close_focused() {
-            Close::Window => event_loop.exit(),
-            Close::Tab(_) => self.relayout(),
+        let target = mux.focused();
+        let Some(outcome) = mux.close_focused_requested() else {
+            return;
+        };
+        match outcome {
+            Close::Window => {
+                self.session_cleared = true;
+                event_loop.exit();
+            }
+            Close::Tab(_) => {
+                if let Some(mut session) = self.sessions.remove(&target) {
+                    session.close();
+                }
+                self.dead.remove(&target);
+                self.tab_profiles.remove(&target);
+                self.relayout();
+            }
             Close::Pane(pane) => {
                 if let Some(mut session) = self.sessions.remove(&pane) {
                     session.close();
                 }
                 self.dead.remove(&pane);
+                self.tab_profiles.remove(&pane);
                 self.relayout();
             }
         }
@@ -775,6 +821,10 @@ impl App {
                 let old = self.config.clone();
                 eprintln!("config: reloaded {}", path.display());
                 self.config = config;
+                if !self.config.restore_session {
+                    self.keep_broken_session = false;
+                    self.remove_session_file();
+                }
                 self.sampler.set_mounts(self.config.disk_mounts.clone());
                 // A font that does not build stays out of the config, so the file and the
                 // window never disagree about the font that is on screen.
@@ -1155,6 +1205,13 @@ impl App {
                 profile_form::Answer::Cancel => {}
             },
             Chosen::Settings(change) => self.apply_setting(change),
+            Chosen::Session(choice) => {
+                if choice == session_notice::Choice::Delete {
+                    self.keep_broken_session = false;
+                    self.remove_session_file();
+                }
+                self.redraw();
+            }
             Chosen::Palette(action) => self.run_palette(event_loop, action),
             Chosen::Switcher(index) => {
                 let changed = self.mux.as_mut().is_some_and(|mux| mux.select_tab(index));
@@ -1527,6 +1584,13 @@ impl App {
             settings::Change::StatusBar(on) => self.config.status_bar = on,
             settings::Change::Logo(on) => self.config.logo = on,
             settings::Change::CloseProfileTabs(on) => self.config.close_profile_tabs = on,
+            settings::Change::RestoreSession(on) => {
+                self.config.restore_session = on;
+                if !on {
+                    self.keep_broken_session = false;
+                    self.remove_session_file();
+                }
+            }
             settings::Change::Status(status) => self.config.status = status,
             settings::Change::StatusStyle(style) => self.config.status_style = style,
             settings::Change::SnippetDropped(index) => {
@@ -1746,6 +1810,34 @@ impl App {
                 }
             }
             BarAction::CloseTab(index) => self.close_tab(event_loop, index),
+            BarAction::ReorderTab { from, to } => {
+                if self
+                    .mux
+                    .as_mut()
+                    .is_some_and(|mux| mux.reorder_tab(from, to))
+                {
+                    self.relayout();
+                }
+            }
+            BarAction::PinTab { index, pinned } => {
+                if self
+                    .mux
+                    .as_mut()
+                    .is_some_and(|mux| mux.set_pinned(index, pinned))
+                {
+                    self.relayout();
+                }
+            }
+            BarAction::DuplicateTab(index) => self.duplicate_tab(index),
+            BarAction::RenameTab { index, name } => {
+                if self
+                    .mux
+                    .as_mut()
+                    .is_some_and(|mux| mux.rename_tab(index, name))
+                {
+                    self.redraw();
+                }
+            }
             BarAction::NewTab => self.new_tab(),
             // The window has no frame, so the bar hands the desktop the move itself, and
             // the desktop does the rest.
@@ -1779,9 +1871,198 @@ impl App {
         }
     }
 
+    /// Copies the tab at `index` with its split layout, profiles and custom name. Each
+    /// new pane gets a fresh session, and the copy becomes the active tab.
+    fn duplicate_tab(&mut self, index: usize) {
+        let Some(old_panes) = self
+            .mux
+            .as_ref()
+            .and_then(|mux| mux.tabs().get(index))
+            .map(|tab| tab.panes())
+        else {
+            return;
+        };
+        let profiles: Vec<Option<String>> = old_panes
+            .iter()
+            .map(|pane| self.tab_profiles.get(pane).cloned())
+            .collect();
+        let Some(new_index) = self.mux.as_mut().and_then(|mux| mux.duplicate_tab(index)) else {
+            return;
+        };
+        let Some((panes, rects)) = self.mux.as_ref().map(|mux| {
+            let tab = &mux.tabs()[new_index];
+            (tab.panes(), tab.rects(self.pane_area()))
+        }) else {
+            return;
+        };
+        for ((pane, (_, rect)), profile) in panes.into_iter().zip(rects).zip(profiles) {
+            self.start_pane_profile(pane, rect, profile.as_deref());
+        }
+        self.relayout();
+    }
+
+    /// Starts a duplicated pane in the profile it came from, or in the plain shell when
+    /// the profile has no start command or no longer exists.
+    fn start_pane_profile(&mut self, pane: PaneId, rect: Rect, profile: Option<&str>) {
+        let mut profile_name = None;
+        let (program, args, env) = if let Some(profile) = profile.and_then(|name| {
+            self.config
+                .profiles
+                .iter()
+                .find(|profile| profile.name == name)
+                .cloned()
+        }) {
+            let env = self.profile_env(&profile);
+            match profile.start(&self.config.profiles) {
+                Some((program, args)) => {
+                    profile_name = Some(profile.name);
+                    (program, args, env)
+                }
+                None => {
+                    eprintln!("profile {}: nothing to start", profile.name);
+                    (self.shell.clone(), Vec::new(), Vec::new())
+                }
+            }
+        } else {
+            (self.shell.clone(), Vec::new(), Vec::new())
+        };
+        if let Some(name) = profile_name {
+            self.tab_profiles.insert(pane, name);
+        }
+        if let Err(message) = self.start_session_with(pane, rect, &program, &args, &env) {
+            eprintln!("pane {pane}: {message}");
+            self.tab_profiles.remove(&pane);
+        }
+    }
+
+    /// Restores one saved pane: its profile or shell, its working directory for a plain
+    /// shell, and its scrollback above the new child's output.
+    fn restore_pane(&mut self, pane: PaneId, rect: Rect, state: PaneState) {
+        let mut profile_name = None;
+        let mut cwd = None;
+        let (program, args, env) = if let Some(name) = state.profile.as_deref() {
+            if let Some(profile) = self
+                .config
+                .profiles
+                .iter()
+                .find(|profile| profile.name == name)
+                .cloned()
+            {
+                let env = self.profile_env(&profile);
+                match profile.start(&self.config.profiles) {
+                    Some((program, args)) => {
+                        profile_name = Some(profile.name);
+                        (program, args, env)
+                    }
+                    None => {
+                        eprintln!("profile {name}: nothing to start");
+                        (self.shell.clone(), Vec::new(), Vec::new())
+                    }
+                }
+            } else {
+                eprintln!("session: profile '{name}' no longer exists; starting a plain shell");
+                (self.shell.clone(), Vec::new(), Vec::new())
+            }
+        } else {
+            cwd = state
+                .cwd
+                .as_deref()
+                .map(Path::new)
+                .filter(|path| path.is_dir() && std::fs::read_dir(path).is_ok())
+                .map(Path::to_path_buf);
+            (self.shell.clone(), Vec::new(), Vec::new())
+        };
+        if let Some(name) = profile_name {
+            self.tab_profiles.insert(pane, name);
+        }
+        if let Err(message) =
+            self.start_session_in(pane, rect, &program, &args, &env, cwd.as_deref())
+        {
+            eprintln!("pane {pane}: {message}");
+            self.tab_profiles.remove(&pane);
+            return;
+        }
+        if let Some(session) = self.sessions.get_mut(&pane) {
+            session.restore_history(&state.scrollback);
+        }
+    }
+
+    /// The session file beside the config file.
+    fn session_path(&self) -> Option<PathBuf> {
+        self.config_path
+            .as_ref()
+            .map(|path| path.with_file_name("session.toml"))
+    }
+
+    fn remove_session_file(&self) {
+        let Some(path) = self.session_path() else {
+            return;
+        };
+        match std::fs::remove_file(&path) {
+            Ok(()) => {}
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+            Err(err) => eprintln!("session: cannot remove {}: {err}", path.display()),
+        }
+    }
+
+    /// Writes the open window to the session file, or removes it when the last pane was
+    /// closed on purpose. Nothing is written when the restore switch is off.
+    fn save_session(&self) {
+        if !self.config.restore_session {
+            return;
+        }
+        if self.session_cleared {
+            self.remove_session_file();
+            return;
+        }
+        if self.keep_broken_session {
+            return;
+        }
+        let Some(path) = self.session_path() else {
+            return;
+        };
+        let Some(mux) = self.mux.as_ref() else {
+            return;
+        };
+        let mut states = HashMap::new();
+        for tab in mux.tabs() {
+            for pane in tab.panes() {
+                let profile = self.tab_profiles.get(&pane).cloned();
+                let session = self.sessions.get(&pane);
+                let cwd = if profile.is_none() {
+                    session
+                        .and_then(Session::cwd)
+                        .and_then(|path| path.to_str().map(str::to_string))
+                } else {
+                    None
+                };
+                let scrollback = session.map(Session::history_lines).unwrap_or_default();
+                states.insert(
+                    pane,
+                    PaneState {
+                        profile,
+                        cwd,
+                        scrollback,
+                    },
+                );
+            }
+        }
+        let state = WindowState::capture(mux, &states);
+        if let Err(message) = state.save(&path) {
+            eprintln!("session: {message}");
+        }
+    }
+
     /// Closes a tab and every pane in it. The window closes with the last pane of the
-    /// last tab, the same as a closed pane does.
+    /// last tab, the same as a closed pane does. A pinned tab stays open.
     fn close_tab(&mut self, event_loop: &ActiveEventLoop, index: usize) {
+        if self
+            .mux
+            .as_ref()
+            .is_some_and(|mux| mux.tab_is_pinned(index))
+        {
+            return;
+        }
         // The bar keeps the tabs' width for a moment, so a hand that is closing several
         // does not lose the cross it aimed at.
         if let Some(shell) = &mut self.ui {
@@ -1800,10 +2081,12 @@ impl App {
                 session.close();
             }
             self.dead.remove(&pane);
+            self.tab_profiles.remove(&pane);
             let Some(outcome) = self.mux.as_mut().and_then(|mux| mux.close_pane(pane)) else {
                 continue;
             };
             if outcome == Close::Window {
+                self.session_cleared = true;
                 event_loop.exit();
                 return;
             }
@@ -1862,7 +2145,7 @@ impl App {
         if self
             .ui
             .as_ref()
-            .is_some_and(|shell| shell.settings_covers(at))
+            .is_some_and(|shell| shell.notice_open() || shell.settings_covers(at))
         {
             return;
         }
@@ -1918,7 +2201,9 @@ impl App {
     /// A wheel over the grid scrolls the focused pane's scrollback. The shell reads the
     /// wheel over its own parts: the tab strip, the sidebar and the settings panel.
     fn on_wheel(&mut self, delta: winit::event::MouseScrollDelta) {
-        if self.cell_at(self.pointer.0, self.pointer.1).is_none() {
+        if self.ui.as_ref().is_some_and(Shell::notice_open)
+            || self.cell_at(self.pointer.0, self.pointer.1).is_none()
+        {
             return;
         }
         let rows = match delta {
@@ -2157,6 +2442,10 @@ impl App {
 
 impl Drop for App {
     fn drop(&mut self) {
+        // Save while the sessions still hold their working directories and history.
+        if self.window.is_some() {
+            self.save_session();
+        }
         // The surface must be dropped before the window it was created from, or the
         // process segfaults on the way out. Sessions close their children here too.
         self.renderer = None;
@@ -2185,17 +2474,63 @@ impl ApplicationHandler<Wake> for App {
             }
         };
         self.scale = window.scale_factor();
-        // Start the first shell before the renderer and font databases are built: the
-        // child gets its pty at once and the window shows its output when the first
-        // frame is ready.
-        let mux = Mux::new(0);
-        let first = mux.focused();
-        self.mux = Some(mux);
-        let rect = self.pane_area();
-        if let Err(message) = self.start_session(first, rect) {
-            eprintln!("{message}");
-            event_loop.exit();
-            return;
+        // Restore the saved window when the switch is on, or start a fresh one. All
+        // sessions start before the renderer and font databases are built, so children
+        // get their ptys and output at once. A broken file starts fresh and leaves a
+        // notice with a choice: delete it, or keep it without saving over it on exit.
+        let mut broken_session = None;
+        let restored = if self.config.restore_session {
+            self.session_path()
+                .and_then(|path| match WindowState::load(&path) {
+                    Ok(Some(state)) => match state.into_restored() {
+                        Some(restored) => Some(restored),
+                        None => {
+                            broken_session =
+                                Some(format!("{} is not a valid layout", path.display()));
+                            None
+                        }
+                    },
+                    Ok(None) => None,
+                    Err(message) => {
+                        broken_session = Some(message);
+                        None
+                    }
+                })
+        } else {
+            self.remove_session_file();
+            None
+        };
+        if let Some(message) = &broken_session {
+            eprintln!("session: {message}; starting fresh");
+            self.keep_broken_session = true;
+        }
+        if let Some(restored) = restored {
+            let mut panes = restored.panes;
+            let tabs = restored.mux.tabs().len();
+            self.mux = Some(restored.mux);
+            let area = self.pane_area();
+            let mut starts = Vec::new();
+            if let Some(mux) = self.mux.as_ref() {
+                for tab in mux.tabs() {
+                    for (pane, rect) in tab.rects(area) {
+                        starts.push((pane, rect, panes.remove(&pane).unwrap_or_default()));
+                    }
+                }
+            }
+            eprintln!("session: restored {tabs} tab(s)");
+            for (pane, rect, state) in starts {
+                self.restore_pane(pane, rect, state);
+            }
+        } else {
+            let mux = Mux::new(0);
+            let first = mux.focused();
+            self.mux = Some(mux);
+            let rect = self.pane_area();
+            if let Err(message) = self.start_session(first, rect) {
+                eprintln!("{message}");
+                event_loop.exit();
+                return;
+            }
         }
         let renderer = match start_renderer(
             &window,
@@ -2256,6 +2591,9 @@ impl ApplicationHandler<Wake> for App {
         // A Wayland desktop shows its own window menu, with its own actions, and it is
         // the one a right press should bring.
         shell.set_system_menu(system_menu_available(&window));
+        if let Some(message) = broken_session {
+            shell.open_session_notice(message);
+        }
         // Two layers, two faces. The names are printed, so a machine that draws a face the
         // config did not name says which.
         let (bar_face, _) = shell.faces();
@@ -2343,9 +2681,11 @@ impl ApplicationHandler<Wake> for App {
             if let Some(mut session) = self.sessions.remove(&pane) {
                 session.close();
             }
+            self.tab_profiles.remove(&pane);
             let outcome = self.mux.as_mut().and_then(|mux| mux.close_pane(pane));
             match outcome {
                 Some(Close::Window) => {
+                    self.session_cleared = true;
                     event_loop.exit();
                     return;
                 }

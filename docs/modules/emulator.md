@@ -16,6 +16,8 @@ Feeds output in, hands cells, titles, the cursor and the encoded input out. See 
 | `feed(bytes)` | Parses program output. A chunk may end mid-sequence. |
 | `visible_cells()` | Rows of `Cell { ch, fg, bg, bold, italic, underline }`, with palette indices, true colour and reverse video already resolved. |
 | `visible_lines()`, `scrollback_rows()` | Text, and the rows above the visible area. |
+| `history_lines()` | Text of every kept line, oldest first, including the visible rows, trimmed of blank ends. |
+| `restore_history(lines)` | Feeds saved lines back into a new emulator, with control characters made spaces. |
 | `default_colours()` | The palette's foreground and background. |
 | `key_down(Key, Mods)` | Encodes one key press into the writer. |
 | `resize(geometry)`, `title()`, `cursor_cell()` | The rest of what a pane needs. |
@@ -38,3 +40,5 @@ Feeds output in, hands cells, titles, the cursor and the encoded input out. See 
   `physical_rows`, `phys_row(0)` and `lines_in_phys_range`.
 - `Screen::scrollback_rows()` returns the total line count, so the adapter subtracts the
   visible rows.
+- Restored history is fed as plain text with CRLF after each line. It is not a saved
+  escape stream, so colours and attributes of old scrollback are not restored.

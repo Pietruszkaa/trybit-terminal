@@ -6,6 +6,38 @@ These checks are for a person at the standard desktop session, with the project
 built from the working tree. Internal tests cover the headless paths; the boxes
 stay open until the owner sees them in the running window.
 
+## Phase 9: tabs and session restore
+
+Use a scratch config so the real session file stays untouched:
+`TRYBIT_TERMINAL_CONFIG=/tmp/trybit-check/config.toml`; remove the directory and
+`session.toml` inside it after the checks.
+
+- [✓] Open several tabs, split one, give a tab a custom name from its right-click menu,
+  pin one, and switch to a tab that is not the first. Close the window and start again:
+  the tabs, split layout, ratios, active tab, custom name, pinned tab, profiles and
+  scrollback text come back.
+- [✓] Run `cd /tmp` in a plain shell, close the window and start again: the new plain
+  shell starts in `/tmp`.
+- [✓] Drag an unpinned tab to another unpinned place; it follows the pointer between
+  the logo and the right window buttons, the other tabs move out of its way as it
+  passes their place, and it moves on release with the focus on its pane. Pin two tabs
+  and drag one pinned tab over the other: they reorder only among the pinned tabs;
+  dragging an unpinned tab into the pinned group stops at the group's edge.
+- [✓] Right-click a tab: Rename tab opens a field with Save and Cancel; an empty value
+  returns to the default title. Pin tab moves it to the front and changes to Unpin tab;
+  a pinned tab shows the pin icon before its title and no close cross. Duplicate tab opens
+  a copy with the same split layout, custom name and pin.
+- [✓] A pinned tab stays open when Close tab in the palette or Close current terminal
+  asks to close it. Closing the last pane or tab on purpose and starting again opens one
+  fresh tab, not the closed window.
+- [✓] Turn Restore tabs and sessions off in Settings > User interface, close and start
+  again: a fresh window opens and no `session.toml` is written. Turn it back on and close
+  the window: `session.toml` appears beside the config.
+- [ ] Put broken TOML in `session.toml` and start: stderr names the file and the reason,
+  the window opens with one plain tab, and a notice shows the error with Keep file and
+  Delete session file. Delete removes the file and the next exit writes a fresh one; Keep
+  leaves the file alone and the next exit does not overwrite it.
+
 ## V1 review pass
 
 - [✓] The tab bar is always shown; no tab-bar switch exists. Turning Show logo off in
@@ -162,6 +194,4 @@ keyring stay untouched, then remove the scratch config and test entries.
   expected; a deleted profile's pin shows `(gone)`.
 - [✓] The terminal context menu offers Copy, Paste and Split in all four directions;
   Escape closes menus and popups, including New profile, Edit profile and the snippet
-  popup; tabs with profile names show the profile as title. - No option to set names
-- [ ] Saved tabs, split layouts and scrollback history do not persist yet; tabs cannot
-  be dragged, renamed, pinned or duplicated yet. These are Phase 9 checks.
+  popup; tabs with profile names show the profile as title.

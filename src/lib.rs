@@ -17,6 +17,7 @@ pub mod pty;
 pub mod render;
 pub mod secrets;
 pub mod session;
+pub mod session_store;
 pub mod ssh;
 pub mod ssh_config;
 pub mod stats;

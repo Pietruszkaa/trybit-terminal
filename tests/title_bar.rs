@@ -23,10 +23,14 @@ fn tabs() -> Vec<Tab> {
         Tab {
             title: "sh".to_string(),
             active: false,
+            pinned: false,
+            custom: false,
         },
         Tab {
             title: "sh".to_string(),
             active: true,
+            pinned: false,
+            custom: false,
         },
     ]
 }
@@ -54,7 +58,7 @@ fn run(
 ) -> Option<Action> {
     let mut action = None;
     let input = RawInput {
-        screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(width, HEIGHT))),
+        screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(width, 600.0))),
         events,
         ..Default::default()
     };
@@ -217,7 +221,7 @@ fn the_bar_carries_the_three_window_buttons_at_its_right_end() {
         .into_iter()
         .enumerate()
     {
-        let at = centre(&first.bar, wanted);
+        let at = centre(&first.bar, wanted.clone());
         assert!(
             at.x > 800.0 - 3.0 * 34.0 && at.x < 800.0,
             "button {index} is at the right end: {at:?}"
@@ -312,7 +316,7 @@ fn the_logo_can_be_hidden_and_the_tabs_move_left() {
     let ctx = context();
     let mut bar = Bar::default();
     let input = RawInput {
-        screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(800.0, HEIGHT))),
+        screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(800.0, 600.0))),
         ..Default::default()
     };
     let _ = ctx.run(input, |ctx| {
@@ -357,6 +361,8 @@ fn a_tab_without_a_title_shows_the_fallback_word() {
     let tabs = vec![Tab {
         title: String::new(),
         active: true,
+        pinned: false,
+        custom: false,
     }];
     let drawn = frame_with(&ctx, &tabs, vec![], 800.0);
     assert_eq!(drawn.bar.tabs[0].label, "1:shell");
@@ -397,6 +403,8 @@ fn many(count: usize, active: usize) -> Vec<Tab> {
         .map(|index| Tab {
             title: "sh".to_string(),
             active: index == active,
+            pinned: false,
+            custom: false,
         })
         .collect()
 }
@@ -668,4 +676,403 @@ fn a_bar_that_did_not_change_asks_for_no_frame() {
         !ctx.has_requested_repaint(),
         "an idle bar must not ask for frame after frame"
     );
+}
+
+fn pinned_tabs() -> Vec<Tab> {
+    vec![
+        Tab {
+            title: "work".to_string(),
+            active: false,
+            pinned: true,
+            custom: true,
+        },
+        Tab {
+            title: "sh".to_string(),
+            active: true,
+            pinned: false,
+            custom: false,
+        },
+    ]
+}
+
+fn right_press(at: Pos2) -> Vec<Event> {
+    let button = |pressed| Event::PointerButton {
+        pos: at,
+        button: PointerButton::Secondary,
+        pressed,
+        modifiers: Modifiers::default(),
+    };
+    vec![Event::PointerMoved(at), button(true), button(false)]
+}
+
+#[test]
+fn a_pinned_tab_carries_a_pin_icon_and_its_own_menu_opens_on_a_right_press() {
+    let ctx = context();
+    let tabs = pinned_tabs();
+    let first = frame_with(&ctx, &tabs, vec![], 800.0);
+    assert_eq!(first.bar.tabs[0].label, "1:work");
+    assert!(
+        !first.bar.tabs[0].label.contains('•'),
+        "the old dot mark is gone: {}",
+        first.bar.tabs[0].label
+    );
+    let pin = first.bar.tabs[0]
+        .pin
+        .expect("the pinned tab draws a pin icon");
+    assert!(
+        first.bar.tabs[0].rect.contains_rect(pin),
+        "the pin icon sits inside the tab: {pin:?} in {:?}",
+        first.bar.tabs[0].rect
+    );
+    assert!(first.bar.tabs[0].pinned);
+    assert!(!first.bar.tabs[0].closable, "a pinned tab shows no cross");
+    assert!(
+        first.bar.tabs[1].pin.is_none(),
+        "a plain tab has no pin icon"
+    );
+    let at = first.bar.tabs[0].rect.center();
+    let mut bar = Bar::default();
+    run(&ctx, &tabs, vec![], 800.0, &mut bar);
+    let opened = run(&ctx, &tabs, right_press(at), 800.0, &mut bar);
+    assert_eq!(opened, None, "a right press opens a menu, not an action");
+    assert!(bar.menu.is_none(), "the bar's own window menu stays shut");
+    assert!(
+        bar.tab_menu.menu_rect().is_some(),
+        "the tab's menu is drawn"
+    );
+    assert!(bar.menu_open());
+}
+
+#[test]
+fn a_pinned_active_tab_shows_its_pin_and_no_close_cross() {
+    let ctx = context();
+    let tabs = vec![Tab {
+        title: "work".to_string(),
+        active: true,
+        pinned: true,
+        custom: true,
+    }];
+    let drawn = frame_with(&ctx, &tabs, vec![], 800.0);
+    assert_eq!(drawn.bar.tabs[0].label, "1:work");
+    assert!(drawn.bar.tabs[0].pin.is_some());
+    assert!(
+        !drawn.bar.tabs[0].closable,
+        "even the active pinned tab has no cross"
+    );
+    assert!(
+        !drawn
+            .bar
+            .hits
+            .iter()
+            .any(|(_, action)| matches!(action, Action::CloseTab(_))),
+        "no close hit is drawn on a pinned tab"
+    );
+    let at = drawn.bar.tabs[0].rect.center();
+    let hovered = frame_with(&ctx, &tabs, vec![Event::PointerMoved(at)], 800.0);
+    assert!(!hovered.bar.tabs[0].closable);
+    assert!(!hovered
+        .bar
+        .hits
+        .iter()
+        .any(|(_, action)| matches!(action, Action::CloseTab(_))));
+}
+
+#[test]
+fn the_tab_menu_pins_duplicates_and_renames() {
+    let ctx = context();
+    let tabs = tabs();
+    let mut bar = Bar::default();
+    let click = |ctx: &Context, tabs: &[Tab], bar: &mut Bar, at: Pos2| -> Option<Action> {
+        run(ctx, tabs, vec![Event::PointerMoved(at)], 800.0, bar);
+        let down = Event::PointerButton {
+            pos: at,
+            button: PointerButton::Primary,
+            pressed: true,
+            modifiers: Modifiers::default(),
+        };
+        run(ctx, tabs, vec![down], 800.0, bar);
+        let up = Event::PointerButton {
+            pos: at,
+            button: PointerButton::Primary,
+            pressed: false,
+            modifiers: Modifiers::default(),
+        };
+        run(ctx, tabs, vec![up], 800.0, bar)
+    };
+    let confirm = |ctx: &Context, tabs: &[Tab], bar: &mut Bar, row: usize, want: Action| {
+        let at = bar.tab_menu.row_rects()[row].center();
+        let got = click(ctx, tabs, bar, at);
+        assert_eq!(got, Some(want));
+    };
+    run(&ctx, &tabs, vec![], 800.0, &mut bar);
+    let at = bar.tabs[0].rect.center();
+    run(&ctx, &tabs, right_press(at), 800.0, &mut bar);
+    assert_eq!(bar.tab_menu.row_rects().len(), 3);
+    // Duplicate is the third row.
+    confirm(&ctx, &tabs, &mut bar, 2, Action::DuplicateTab(0));
+
+    run(&ctx, &tabs, vec![], 800.0, &mut bar);
+    run(&ctx, &tabs, right_press(at), 800.0, &mut bar);
+    confirm(
+        &ctx,
+        &tabs,
+        &mut bar,
+        1,
+        Action::PinTab {
+            index: 0,
+            pinned: true,
+        },
+    );
+
+    run(&ctx, &tabs, vec![], 800.0, &mut bar);
+    run(&ctx, &tabs, right_press(at), 800.0, &mut bar);
+    let rename_row = bar.tab_menu.row_rects()[0].center();
+    let opened = click(&ctx, &tabs, &mut bar, rename_row);
+    assert_eq!(opened, None, "Rename opens the field and waits for a name");
+    assert!(bar.renaming(), "the rename field has the keys");
+    let typed = RawInput {
+        screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(800.0, 600.0))),
+        events: vec![
+            Event::Text("deploy".to_string()),
+            Event::Key {
+                key: egui::Key::Enter,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: Modifiers::NONE,
+            },
+        ],
+        ..Default::default()
+    };
+    let mut action = None;
+    let _ = ctx.run(typed, |ctx| {
+        action = show(ctx, &theme(), &tabs, &mut bar, true);
+    });
+    assert_eq!(
+        action,
+        Some(Action::RenameTab {
+            index: 0,
+            name: Some("deploy".to_string())
+        })
+    );
+    assert!(!bar.renaming());
+}
+
+#[test]
+fn dragging_a_tab_to_another_slot_asks_for_a_reorder() {
+    let ctx = context();
+    let tabs = many(3, 0);
+    let mut bar = Bar::default();
+    run(&ctx, &tabs, vec![], 900.0, &mut bar);
+    let from = bar.tabs[0].rect.center();
+    let to = bar.tabs[2].rect.center();
+    let down = |at: Pos2, pressed: bool| Event::PointerButton {
+        pos: at,
+        button: PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::default(),
+    };
+    run(
+        &ctx,
+        &tabs,
+        vec![Event::PointerMoved(from), down(from, true)],
+        900.0,
+        &mut bar,
+    );
+    run(
+        &ctx,
+        &tabs,
+        vec![Event::PointerMoved(pos2(from.x + 20.0, from.y))],
+        900.0,
+        &mut bar,
+    );
+    assert_eq!(bar.drag, Some(0), "the tab is being dragged");
+    run(&ctx, &tabs, vec![Event::PointerMoved(to)], 900.0, &mut bar);
+    let action = run(
+        &ctx,
+        &tabs,
+        vec![Event::PointerMoved(to), down(to, false)],
+        900.0,
+        &mut bar,
+    );
+    assert_eq!(action, Some(Action::ReorderTab { from: 0, to: 2 }));
+    assert!(bar.drag.is_none(), "the drag ended");
+}
+
+#[test]
+fn a_dragged_tab_follows_the_pointer_and_tabs_move_out_of_its_way() {
+    let ctx = context();
+    let tabs = many(3, 0);
+    let mut bar = Bar::default();
+    run(&ctx, &tabs, vec![], 900.0, &mut bar);
+    let first = bar.tabs[0].rect;
+    let second = bar.tabs[1].rect;
+    let pitch = second.left() - first.left();
+    assert!(pitch > 0.0, "the tabs have a pitch");
+    let from = first.center();
+    let down = |at: Pos2, pressed: bool| Event::PointerButton {
+        pos: at,
+        button: PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::default(),
+    };
+    run(
+        &ctx,
+        &tabs,
+        vec![Event::PointerMoved(from), down(from, true)],
+        900.0,
+        &mut bar,
+    );
+    let start = pos2(from.x + 20.0, from.y);
+    run(
+        &ctx,
+        &tabs,
+        vec![Event::PointerMoved(start)],
+        900.0,
+        &mut bar,
+    );
+    assert_eq!(bar.drag, Some(0), "the first tab is being dragged");
+    // Move past the midpoint into the second slot: the second tab makes room.
+    let over = pos2(start.x + pitch, from.y);
+    run(
+        &ctx,
+        &tabs,
+        vec![Event::PointerMoved(over)],
+        900.0,
+        &mut bar,
+    );
+    assert_eq!(bar.drop_at, Some(1), "the second slot is the target");
+    assert!(
+        bar.tabs[0].rect.left() > first.left() + pitch / 2.0,
+        "the dragged tab follows the pointer: {:?}",
+        bar.tabs[0].rect
+    );
+    assert!(
+        (bar.tabs[1].rect.left() - first.left()).abs() < 0.01,
+        "the second tab moved into the first slot: {:?}",
+        bar.tabs[1].rect
+    );
+    // Carried far to the right, it stops at the window buttons.
+    run(
+        &ctx,
+        &tabs,
+        vec![Event::PointerMoved(pos2(2000.0, from.y))],
+        900.0,
+        &mut bar,
+    );
+    let buttons = 900.0 - 3.0 * 34.0;
+    assert!(
+        (bar.tabs[0].rect.right() - buttons).abs() < 0.01,
+        "the tab stops at the window buttons: {:?}",
+        bar.tabs[0].rect
+    );
+    // Carried far to the left, it stops at the logo.
+    run(
+        &ctx,
+        &tabs,
+        vec![Event::PointerMoved(pos2(-500.0, from.y))],
+        900.0,
+        &mut bar,
+    );
+    assert!(
+        (bar.tabs[0].rect.left() - bar.strip.left()).abs() < 0.01,
+        "the tab stops at the strip's left edge: {:?} against {:?}",
+        bar.tabs[0].rect,
+        bar.strip
+    );
+    let release = pos2(-500.0, from.y);
+    run(
+        &ctx,
+        &tabs,
+        vec![Event::PointerMoved(release), down(release, false)],
+        900.0,
+        &mut bar,
+    );
+    assert!(bar.drag.is_none(), "the drag ended");
+}
+
+#[test]
+fn dragging_a_tab_stops_at_its_own_pinned_group() {
+    let ctx = context();
+    let tabs = vec![
+        Tab {
+            title: "a".to_string(),
+            active: true,
+            pinned: true,
+            custom: true,
+        },
+        Tab {
+            title: "b".to_string(),
+            active: false,
+            pinned: true,
+            custom: true,
+        },
+        Tab {
+            title: "c".to_string(),
+            active: false,
+            pinned: false,
+            custom: false,
+        },
+        Tab {
+            title: "d".to_string(),
+            active: false,
+            pinned: false,
+            custom: false,
+        },
+    ];
+    let mut bar = Bar::default();
+    run(&ctx, &tabs, vec![], 900.0, &mut bar);
+    let first = bar.tabs[0].rect;
+    let last = bar.tabs[3].rect;
+    let down = |at: Pos2, pressed: bool| Event::PointerButton {
+        pos: at,
+        button: PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::default(),
+    };
+    let from = first.center();
+    run(
+        &ctx,
+        &tabs,
+        vec![Event::PointerMoved(from), down(from, true)],
+        900.0,
+        &mut bar,
+    );
+    let start = pos2(from.x + 20.0, from.y);
+    run(
+        &ctx,
+        &tabs,
+        vec![Event::PointerMoved(start)],
+        900.0,
+        &mut bar,
+    );
+    let far_right = pos2(last.center().x, from.y);
+    run(
+        &ctx,
+        &tabs,
+        vec![Event::PointerMoved(far_right)],
+        900.0,
+        &mut bar,
+    );
+    assert_eq!(
+        bar.drop_at,
+        Some(1),
+        "a pinned tab stops at the end of the pinned group"
+    );
+    assert_eq!(bar.drag, Some(0));
+    let unpinned = bar.tabs[2].rect.left();
+    assert!(
+        unpinned > first.left(),
+        "the unpinned tabs did not move: {:?}",
+        bar.tabs[2].rect
+    );
+    let release = far_right;
+    run(
+        &ctx,
+        &tabs,
+        vec![Event::PointerMoved(release), down(release, false)],
+        900.0,
+        &mut bar,
+    );
+    assert!(bar.drag.is_none());
 }

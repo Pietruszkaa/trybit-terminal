@@ -45,6 +45,21 @@ inside `compose`.
 
 This is pure, so `tests/compose.rs` tests it and writes a picture with no window.
 
+## Saved sessions
+
+The window is saved in `session.toml` beside the config file when the app exits and read
+back on the next start when `ui.restore_session` is true. The file holds the tabs in
+order, each split tree and ratio, the active tab, the focused pane, custom tab names,
+pinned tabs, each pane's profile name and plain-shell working directory, and scrollback
+text. Restored plain shell panes start in their saved directory when it can be read;
+profile panes start their profile again, and a missing profile falls back to a plain
+shell. Closing the last pane or tab on purpose sets `session_cleared`, so its session
+file is removed instead of reopening the closed window; closing the window saves it.
+With the switch off no file is read or written, and the old file is removed. A malformed
+file is reported, the app opens one plain tab, and a startup notice (`src/ui/session_notice.rs`)
+lets the user delete the broken file or keep it; keeping it stops the exit save from
+overwriting it. See `docs/modules/session_store.md`.
+
 ## When a shell ends
 
 `user_event` polls every session and reads its exit code. A pane whose child has ended
@@ -111,9 +126,10 @@ the input-latency budget are read against that: see `docs/perf/input-latency-met
   brings the new profile's look into force. A profile's password entry adds only the
   askpass environment to the child; the secret stays in the keyring.
 - `Session::cells()` allocates a grid per pane per frame. The damage model removes it.
-- The tab title is the name of the profile the tab was opened with, else `user@host`.
-  The pane's escape-sequence title is not used. Custom tab names and tab reordering are
-  Phase 9 work.
+- The tab title is the custom name when one is set, else the name of the profile the
+  tab was opened with, else `user@host`. The pane's escape-sequence title is not used.
+  A pinned tab refuses close requests through `Mux::close_focused_requested` and
+  `Mux::tab_is_pinned`.
 - A dead pane is still in `sessions`, so `compose` draws the words `Session::say` wrote
   into it. A key or a press in it calls `reconnect`, which replaces the session, not the
   pane. The pane of a profile that starts a command is never kept.

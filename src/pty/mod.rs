@@ -146,11 +146,29 @@ impl Pty {
         rows: u16,
         cell: CellSize,
     ) -> Result<(Self, WriteQueue), String> {
+        Self::spawn_with_env_in(program, args, env, None, cols, rows, cell)
+    }
+
+    /// Starts `program` in `cwd` when one is given, and on a new pty. The child inherits
+    /// the rest of our environment.
+    #[allow(clippy::too_many_arguments)]
+    pub fn spawn_with_env_in(
+        program: &str,
+        args: &[String],
+        env: &[(String, String)],
+        cwd: Option<&std::path::Path>,
+        cols: u16,
+        rows: u16,
+        cell: CellSize,
+    ) -> Result<(Self, WriteQueue), String> {
         let pair = native_pty_system()
             .openpty(size(cols, rows, cell))
             .map_err(|err| format!("cannot open a pty: {err}"))?;
         let mut command = CommandBuilder::new(program);
         command.args(args);
+        if let Some(dir) = cwd {
+            command.cwd(dir);
+        }
         // The child inherits our environment, so the shell sees the same PATH as the
         // terminal that started it. These two say what kind of terminal it is.
         command.env("TERM", "xterm-256color");

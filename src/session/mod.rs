@@ -56,10 +56,26 @@ impl Session {
         policy: Policy,
         wake: impl Fn() + Send + 'static,
     ) -> Result<Self, String> {
-        let (mut pty, writer) = Pty::spawn_with_env(
+        Self::spawn_with_env_in(program, args, env, None, geometry, cell, policy, wake)
+    }
+
+    /// Starts `program` in `cwd` when one is given, with extra environment values.
+    #[allow(clippy::too_many_arguments)]
+    pub fn spawn_with_env_in(
+        program: &str,
+        args: &[String],
+        env: &[(String, String)],
+        cwd: Option<&std::path::Path>,
+        geometry: Geometry,
+        cell: CellSize,
+        policy: Policy,
+        wake: impl Fn() + Send + 'static,
+    ) -> Result<Self, String> {
+        let (mut pty, writer) = Pty::spawn_with_env_in(
             program,
             args,
             env,
+            cwd,
             geometry.cols as u16,
             geometry.rows as u16,
             cell,
@@ -92,6 +108,16 @@ impl Session {
     /// Lines kept above the visible rows, capped by the emulator policy.
     pub fn scrollback_rows(&self) -> usize {
         self.emulator.scrollback_rows()
+    }
+
+    /// The text of every line kept, oldest first, for the session file.
+    pub fn history_lines(&self) -> Vec<String> {
+        self.emulator.history_lines()
+    }
+
+    /// Puts saved history above the new child's first output.
+    pub fn restore_history(&mut self, lines: &[String]) {
+        self.emulator.restore_history(lines);
     }
 
     /// Feeds everything the child has written since the last call. Returns true when

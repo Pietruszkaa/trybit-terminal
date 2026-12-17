@@ -99,7 +99,7 @@ impl Node {
         }
     }
 
-    fn contains(&self, pane: PaneId) -> bool {
+    pub fn contains(&self, pane: PaneId) -> bool {
         match self {
             Node::Leaf(id) => *id == pane,
             Node::Split { first, second, .. } => first.contains(pane) || second.contains(pane),
@@ -182,11 +182,15 @@ impl Node {
     }
 }
 
-/// One tab: a split tree and the pane that has the focus.
+/// One tab: a split tree, the pane that has the focus, and its own name and pin.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Tab {
     pub root: Node,
     pub focus: PaneId,
+    /// The custom name the owner gave the tab; `None` uses the profile or host name.
+    pub name: Option<String>,
+    /// A pinned tab stays at the front and is not closed by a close request.
+    pub pinned: bool,
 }
 
 impl Tab {
@@ -194,6 +198,8 @@ impl Tab {
         Self {
             root: Node::Leaf(pane),
             focus: pane,
+            name: None,
+            pinned: false,
         }
     }
 
@@ -237,6 +243,30 @@ impl Mux {
             active: 0,
             next: first + 1,
         }
+    }
+
+    /// Builds a window from saved tabs. Pinned tabs are put at the front, and the next
+    /// pane number is past every pane in the tree.
+    pub fn restore(tabs: Vec<Tab>, active: usize) -> Option<Self> {
+        if tabs.is_empty() || active >= tabs.len() {
+            return None;
+        }
+        let mut seen = std::collections::HashSet::new();
+        for tab in &tabs {
+            if !tab.root.contains(tab.focus) || tab.panes().iter().any(|pane| !seen.insert(*pane)) {
+                return None;
+            }
+        }
+        let active_pane = tabs[active].focus;
+        let mut tabs = tabs;
+        tabs.sort_by_key(|tab| !tab.pinned);
+        let active = tabs.iter().position(|tab| tab.root.contains(active_pane))?;
+        let next = tabs
+            .iter()
+            .flat_map(Tab::panes)
+            .max()
+            .map_or(0, |pane| pane + 1);
+        Some(Self { tabs, active, next })
     }
 
     /// Hands out the next pane number.
@@ -311,6 +341,20 @@ impl Mux {
     pub fn close_focused(&mut self) -> Close {
         let target = self.focused();
         self.close_pane(target).unwrap_or(Close::Window)
+    }
+
+    /// A user's request to close the focused terminal. A pinned tab with one pane stays
+    /// open and answers `None`; a split in a pinned tab can still lose a pane.
+    pub fn close_focused_requested(&mut self) -> Option<Close> {
+        if self.active_tab().pinned && self.active_tab().panes().len() == 1 {
+            return None;
+        }
+        Some(self.close_focused())
+    }
+
+    /// True when the tab at `index` is pinned and refuses a close request.
+    pub fn tab_is_pinned(&self, index: usize) -> bool {
+        self.tabs.get(index).is_some_and(|tab| tab.pinned)
     }
 
     /// Closes `pane`, wherever it is, and moves the focus if it had it.
@@ -403,6 +447,103 @@ impl Mux {
         tab.root.resize(focus, delta)
     }
 
+    /// Gives a tab a custom name, or clears it with `None` or a blank name. Answers
+    /// whether the name changed.
+    pub fn rename_tab(&mut self, index: usize, name: Option<String>) -> bool {
+        let Some(tab) = self.tabs.get_mut(index) else {
+            return false;
+        };
+        let name = name
+            .map(|name| name.trim().to_string())
+            .filter(|name| !name.is_empty());
+        if tab.name == name {
+            return false;
+        }
+        tab.name = name;
+        true
+    }
+
+    /// Pins or unpins a tab. Pinned tabs always sit at the front, and an unpinned tab
+    /// goes back to the start of the unpinned group. The focus follows its pane.
+    pub fn set_pinned(&mut self, index: usize, pinned: bool) -> bool {
+        let Some(tab) = self.tabs.get(index) else {
+            return false;
+        };
+        if tab.pinned == pinned {
+            return false;
+        }
+        let focused = self.focused();
+        let tab = self.tabs.remove(index);
+        let at = self.tabs.iter().filter(|tab| tab.pinned).count();
+        let mut tab = tab;
+        tab.pinned = pinned;
+        self.tabs.insert(at, tab);
+        self.active = self
+            .tabs
+            .iter()
+            .position(|tab| tab.root.contains(focused))
+            .unwrap_or(0);
+        true
+    }
+
+    /// Moves a tab to final position `to`. A pinned tab stays among pinned tabs and an
+    /// unpinned tab among unpinned tabs; a target across that line is clamped to it.
+    pub fn reorder_tab(&mut self, from: usize, to: usize) -> bool {
+        if from >= self.tabs.len() {
+            return false;
+        }
+        let pinned = self.tabs.iter().filter(|tab| tab.pinned).count();
+        let (low, high) = if self.tabs[from].pinned {
+            (0, pinned.saturating_sub(1))
+        } else {
+            (pinned, self.tabs.len() - 1)
+        };
+        let to = to.clamp(low, high);
+        if to == from {
+            return false;
+        }
+        let focused = self.focused();
+        let tab = self.tabs.remove(from);
+        self.tabs.insert(to, tab);
+        self.active = self
+            .tabs
+            .iter()
+            .position(|tab| tab.root.contains(focused))
+            .unwrap_or(0);
+        true
+    }
+
+    /// Copies a tab with fresh pane numbers and the same split tree, name and pin. The
+    /// copy sits after the source and takes the focus.
+    pub fn duplicate_tab(&mut self, index: usize) -> Option<usize> {
+        let source = self.tabs.get(index)?.clone();
+        let mut next = self
+            .tabs
+            .iter()
+            .flat_map(Tab::panes)
+            .max()
+            .map_or(self.next, |pane| self.next.max(pane + 1));
+        let mut map = Vec::new();
+        let root = copy_tree(&source.root, &mut next, &mut map);
+        self.next = next;
+        let focus = map
+            .iter()
+            .find(|(old, _)| *old == source.focus)
+            .map(|(_, new)| *new)?;
+        let at = index + 1;
+        self.tabs.insert(
+            at,
+            Tab {
+                root,
+                focus,
+                name: source.name,
+                pinned: source.pinned,
+            },
+        );
+        self.active = at;
+        Some(at)
+    }
+
     pub fn select_tab(&mut self, index: usize) -> bool {
         if index < self.tabs.len() {
             self.active = index;
@@ -418,6 +559,28 @@ impl Mux {
 
     pub fn previous_tab(&mut self) {
         self.active = (self.active + self.tabs.len() - 1) % self.tabs.len();
+    }
+}
+
+fn copy_tree(node: &Node, next: &mut PaneId, map: &mut Vec<(PaneId, PaneId)>) -> Node {
+    match node {
+        Node::Leaf(id) => {
+            let fresh = *next;
+            *next += 1;
+            map.push((*id, fresh));
+            Node::Leaf(fresh)
+        }
+        Node::Split {
+            axis,
+            ratio,
+            first,
+            second,
+        } => Node::Split {
+            axis: *axis,
+            ratio: *ratio,
+            first: Box::new(copy_tree(first, next, map)),
+            second: Box::new(copy_tree(second, next, map)),
+        },
     }
 }
 

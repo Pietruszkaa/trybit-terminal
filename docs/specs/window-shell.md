@@ -19,14 +19,21 @@ A band of 38 points at the top of the window, above the panes. The tab bar is al
   proportions are the drawing's, so the dots and the chevron keep their ratio at any size,
   and the whole logo stands 27 points high in the 38 point bar. With `ui.logo = false`
   the logo is hidden and the tabs start at the bar's left padding.
-- A tab reads `N:title`, the name of the profile the tab was opened with or
-  `user@host`. The active tab is a rounded fill in `ui.accent` with `ui.accent_contrast`
+- A tab reads `N:title`: the custom name, or the name of the profile the tab was opened
+  with, or `user@host`. A pinned tab draws the Lucide `pin` icon between its number and
+  its title. The active tab is a rounded fill in `ui.accent` with `ui.accent_contrast`
   text; the others are `ui.text_muted`, and `ui.text` on `ui.surface_2` while the pointer
   is over them.
+- Tabs can be dragged to a new place in the strip. The dragged tab follows the pointer
+  horizontally, from the logo or the window's left border up to the window buttons.
+  When it moves far enough over another tab's slot, that tab moves out of the way and
+  the dragged tab takes its place on release. A pinned tab reorders only among pinned
+  tabs, and an unpinned tab only among unpinned tabs; a drag across that line stops at
+  the edge of its own group.
 - The cross on the active tab closes that tab and every pane in it, and turns `ui.danger`
   under the pointer. Its hit area is 26 points square and the red fill covers almost the
   whole area. It is left out when the tab has no room for it, so a narrow window never
-  shows half a button.
+  shows half a button. A pinned tab shows no cross at all, even when active or hovered.
 - `+` follows the last tab and opens a tab. It keeps its own slot at the strip's right end,
   is a 33 point square and draws a larger `+` than the tab's cross.
 - Every tab has the same width, as a browser's do: 180 points while they fit, then less as
@@ -53,6 +60,14 @@ and the shader's own area are inset by it, so the cells stay square and whole pi
 
 `src/ui/title_bar.rs` draws the bar with egui and answers one `Action`. A click on a tab
 shows it, on the cross closes it, on `+` opens one, and on the blank part does nothing.
+A right press on a tab opens its own menu (`src/ui/tab_menu.rs`): Rename tab opens a text
+field prefilled with the custom name, or empty for the default name; Enter or Save sets
+the custom name and an empty value returns to the default title; Pin tab or Unpin tab
+moves the tab into or out of the pinned group at the front; Duplicate tab copies the tab
+and its split layout with fresh sessions and selects the copy. A pinned tab shows no
+close cross and stays open when Close tab in the palette or Close current terminal asks
+to close it; a split in a pinned tab can still lose a pane. Escape or Cancel closes the
+rename field or menu.
 The pointer reaches egui through `egui_winit::State`, and what egui uses never reaches the
 terminal, which is what a text field in the settings panel will need. Every press lands on
 a rect the previous frame drew: `Bar` keeps those rects, so `tests/title_bar.rs` aims a
@@ -207,7 +222,8 @@ shown at a time on the right:
 - **Terminal**: the scrollback, and the directory "Export to file" writes to;
 - **User interface**: the sidebar's three modes, the width the unfolded panel opens at,
   the empty border around the grid, the logo switch, a disabled Language row showing
-  English, the status bar switch and whether a profile tab closes at the end;
+  English, the status bar switch, whether a profile tab closes at the end, and the
+  Restore tabs and sessions switch;
 - **Status bar**: the style (percents or bars), the five switches of the band and the
   mounts it measures;
 - **Keys**: one row per action, with the chord that runs it;
@@ -436,9 +452,10 @@ carries what a frame carries:
 - **The tabs**, one width for all, shrinking to 90 points and then scrolling under the
   wheel. A tab stands on the bar's floor and is rounded at its two upper corners only. Its
   cross shows on the tab under the pointer and on the active tab, centered in the tab's
-  right corner; a tab without a cross keeps its whole width for its name. The cross owns
-  its corner: the tab's own press area stops before it, so one press on the cross closes
-  the tab, whatever tab it is on.
+  right corner; a pinned tab instead shows the Lucide `pin` icon before its title and no
+  cross, and a tab without a cross keeps its whole width for its name. The cross owns its
+  corner: the tab's own press area stops before it, so one press on the cross closes the
+  tab, whatever tab it is on.
 - **A close holds the width.** The tabs close ranks at once, so the next tab comes under
   the hand, but every tab keeps its width for 600 ms. A hand closing several therefore
   finds the same cross where it left it, and the width takes the free room when it stops.

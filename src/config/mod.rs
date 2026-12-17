@@ -309,6 +309,8 @@ pub struct Config {
     /// was lost keeps its pane whatever this says: it says so and starts again on the
     /// next key.
     pub close_profile_tabs: bool,
+    /// Whether open tabs, splits and scrollback are saved and restored between runs.
+    pub restore_session: bool,
     /// The chord each action answers: `[keys]` in the file, one line per action. An
     /// action the table does not name keeps its default chord.
     pub keys: Keys,
@@ -362,6 +364,7 @@ impl Default for Config {
             logo: true,
             status_bar: true,
             close_profile_tabs: true,
+            restore_session: true,
             keys: Keys::default(),
             status: Status::default(),
             status_style: StatusStyle::default(),
@@ -709,6 +712,7 @@ impl Config {
                 .ui
                 .close_profile_tabs
                 .unwrap_or(defaults.close_profile_tabs),
+            restore_session: raw.ui.restore_session.unwrap_or(defaults.restore_session),
             keys,
             status: Status {
                 cpu: raw.status.cpu.unwrap_or(defaults.status.cpu),
@@ -844,6 +848,7 @@ impl Config {
             "close_profile_tabs = {}\n",
             self.close_profile_tabs
         ));
+        out.push_str(&format!("restore_session = {}\n", self.restore_session));
         out.push_str(&format!("sidebar = {}\n", text(self.sidebar.name())));
         out.push_str(&format!("sidebar_width = {}\n", self.sidebar_width));
         out.push_str("\n[keys]\n");
@@ -1051,6 +1056,7 @@ struct RawUi {
     logo: Option<bool>,
     status_bar: Option<bool>,
     close_profile_tabs: Option<bool>,
+    restore_session: Option<bool>,
     sidebar: Option<String>,
     sidebar_width: Option<f32>,
 }

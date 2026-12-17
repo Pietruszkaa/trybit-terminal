@@ -18,6 +18,7 @@ use super::context_menu;
 use super::palette;
 use super::profile_form;
 use super::profile_menu;
+use super::session_notice;
 use super::settings;
 use super::sidebar;
 use super::snippet_form;
@@ -66,6 +67,8 @@ pub struct Shell {
     switcher: switcher::State,
     /// The settings panel at the bottom-left of the window.
     settings: settings::State,
+    /// The startup notice for a session file that could not be restored.
+    session_notice: session_notice::State,
     /// A short message in a small popup at the bottom center, and when it goes away.
     toast: Option<Toast>,
     /// The faces the two layers draw with: the bar's, then the grid's. They are printed
@@ -91,7 +94,7 @@ struct FrameKey {
     size: (u32, u32),
     scale: f64,
     theme: Theme,
-    tabs: Vec<(String, bool)>,
+    tabs: Vec<(String, bool, bool)>,
     stats: Stats,
     progress: Progress,
     scroll: Option<usize>,
@@ -108,6 +111,7 @@ struct FrameKey {
 struct FrameConfig {
     logo: bool,
     status_bar: bool,
+    restore_session: bool,
     status: Status,
     status_style: StatusStyle,
     profiles: Vec<Profile>,
@@ -150,6 +154,7 @@ impl Shell {
             palette: palette::State::default(),
             switcher: switcher::State::default(),
             settings: settings::State::default(),
+            session_notice: session_notice::State::default(),
             toast: None,
             families: crate::font::families_in(db),
             faces,
@@ -222,7 +227,7 @@ impl Shell {
             theme: theme.clone(),
             tabs: tabs
                 .iter()
-                .map(|tab| (tab.title.clone(), tab.active))
+                .map(|tab| (tab.title.clone(), tab.active, tab.pinned))
                 .collect(),
             stats: stats.clone(),
             progress,
@@ -239,6 +244,7 @@ impl Shell {
             config: FrameConfig {
                 logo: config.logo,
                 status_bar: config.status_bar,
+                restore_session: config.restore_session,
                 status: config.status,
                 status_style: config.status_style,
                 profiles: config.profiles.clone(),
@@ -344,6 +350,11 @@ impl Shell {
             // The switcher sits over the palette's place while `Ctrl+Tab` walks the tabs.
             if let Some(index) = self.switcher.show(ctx, theme, tabs) {
                 chosen = Some(Chosen::Switcher(index));
+            }
+            // The broken session notice is drawn over every other surface,
+            // including the palette and the switcher.
+            if let Some(choice) = self.session_notice.show(ctx, theme) {
+                chosen = Some(Chosen::Session(choice));
             }
             // The export notice sits above every surface for a few seconds.
             if let Some(text) = &toast {
@@ -484,8 +495,14 @@ impl Shell {
         self.context.request_repaint();
     }
 
-    /// True while a menu is open: the terminal's, a profile's, or the bar's own on a desk
-    /// that draws no window menu.
+    /// Opens the startup notice for a session file that could not be restored.
+    pub fn open_session_notice(&mut self, detail: impl Into<String>) {
+        self.session_notice.open(detail);
+        self.invalidate();
+        self.context.request_repaint();
+    }
+
+    /// True while a menu or popup is open, so Escape is caught by the shell.
     pub fn menu_open(&self) -> bool {
         self.menu.is_open()
             || self.profile_menu.is_open()
@@ -494,11 +511,17 @@ impl Shell {
             || self.snippet_form.is_open()
             || self.palette.is_open()
             || self.bar.menu_open()
+            || self.session_notice.is_open()
     }
 
     /// True while the settings panel is out, or coming out: it takes Escape.
     pub fn settings_open(&self) -> bool {
         self.settings.is_open()
+    }
+
+    /// True while the broken-session notice waits for one of its buttons.
+    pub fn notice_open(&self) -> bool {
+        self.session_notice.is_open()
     }
 
     /// What waits for the next chord, if anything does.
@@ -554,10 +577,13 @@ impl Shell {
         self.form.is_open()
             || self.snippet_form.is_open()
             || self.palette.is_open()
+            || self.session_notice.is_open()
+            || self.bar.renaming()
             || self.context.wants_keyboard_input()
     }
 
-    /// Closes every menu, popup and the settings panel, as Escape does.
+    /// Closes every menu, popup and the settings panel, as Escape does. The broken-session
+    /// notice stays open until one of its buttons is pressed.
     pub fn close_menu(&mut self) {
         self.menu.close();
         self.profile_menu.close();

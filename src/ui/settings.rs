@@ -65,6 +65,8 @@ pub enum Change {
     Logo(bool),
     /// Whether a profile tab closes when its session ends by itself.
     CloseProfileTabs(bool),
+    /// Whether tabs and sessions are saved and restored between runs.
+    RestoreSession(bool),
     /// The five switches of the status bar, as they now stand.
     Status(Status),
     /// Whether the band draws a percentage or a bar for each share.
@@ -720,6 +722,11 @@ fn interface(ui: &mut egui::Ui, theme: &Theme, config: &Config, change: &mut Opt
     row(ui, theme, strings::SETTINGS_CLOSE_PROFILE_TABS, |ui| {
         if let Some(on) = toggle(ui, config.close_profile_tabs) {
             *change = Some(Change::CloseProfileTabs(on));
+        }
+    });
+    row(ui, theme, strings::SETTINGS_RESTORE_SESSION, |ui| {
+        if let Some(on) = toggle(ui, config.restore_session) {
+            *change = Some(Change::RestoreSession(on));
         }
     });
 }

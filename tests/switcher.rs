@@ -11,14 +11,20 @@ fn tabs() -> Vec<Tab> {
         Tab {
             title: "sh".to_string(),
             active: true,
+            pinned: false,
+            custom: false,
         },
         Tab {
             title: "box".to_string(),
             active: false,
+            pinned: false,
+            custom: false,
         },
         Tab {
             title: "vim".to_string(),
             active: false,
+            pinned: false,
+            custom: false,
         },
     ]
 }

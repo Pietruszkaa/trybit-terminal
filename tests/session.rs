@@ -248,3 +248,69 @@ fn the_configured_scrollback_reaches_the_emulator() {
         "600 lines must leave at most the 40 the config asked for, not {kept}"
     );
 }
+
+#[test]
+fn a_plain_shell_can_start_in_a_given_working_directory() {
+    let dir = std::env::temp_dir().join(format!("trybit-session-cwd-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("a temp directory");
+    let mut session = Session::spawn_with_env_in(
+        "/bin/sh",
+        &[],
+        &[],
+        Some(&dir),
+        Geometry::with_cell(24, 80, 9, 20),
+        cell(),
+        Policy::default(),
+        || {},
+    )
+    .expect("the session must start");
+    thread::sleep(Duration::from_millis(300));
+    type_text(&mut session, "pwd");
+    session
+        .key(Key::Enter, Mods::default())
+        .expect("Enter must encode");
+    let expected = dir.canonicalize().unwrap_or(dir.clone());
+    assert!(
+        wait_for(
+            &mut session,
+            &expected.display().to_string(),
+            Duration::from_secs(5)
+        ),
+        "the shell must print the directory it started in: {}",
+        expected.display()
+    );
+    assert_eq!(
+        session.cwd().and_then(|path| path.canonicalize().ok()),
+        Some(expected),
+        "the session reports the directory it is working in"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn scrollback_text_is_saved_and_put_back_above_a_new_session() {
+    let mut first = session("sh", &["-c", "seq 1 30"], 6, 20);
+    assert!(
+        wait_for(&mut first, "30", Duration::from_secs(5)),
+        "the output arrives"
+    );
+    let history = first.history_lines();
+    assert!(history.iter().any(|line| line == "1"), "{history:?}");
+    assert!(history.iter().any(|line| line == "30"), "{history:?}");
+
+    let mut second = session("sh", &["-c", "sleep 5"], 6, 20);
+    second.restore_history(&history);
+    let restored = second.history_lines();
+    assert!(
+        restored.iter().any(|line| line == "1"),
+        "the oldest saved line is above the new screen: {restored:?}"
+    );
+    assert!(
+        restored.iter().any(|line| line == "30"),
+        "the newest saved line is there too: {restored:?}"
+    );
+    assert!(
+        second.scrollback_rows() > 0,
+        "the saved text fills scrollback"
+    );
+}

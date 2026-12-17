@@ -30,6 +30,8 @@ pub enum Icon {
     Maximize,
     /// A cross: the window closes.
     Close,
+    /// A pushpin: a pinned tab.
+    Pin,
     /// A prompt with its cursor: a shell on this machine.
     Terminal,
     /// A machine with two lights: a host.
@@ -122,6 +124,29 @@ impl Icon {
                 Shape::line(vec![at(19.0, 12.0), at(12.0, 19.0), at(5.0, 12.0)], stroke),
             ],
             Icon::Minimize => vec![line((5.0, 12.0), (19.0, 12.0))],
+            // The pushpin: its head, its neck, its flared base and the needle below.
+            Icon::Pin => vec![
+                Shape::Path(egui::epaint::PathShape::closed_line(
+                    vec![
+                        at(9.0, 7.0),
+                        at(8.0, 6.0),
+                        at(8.0, 3.0),
+                        at(9.0, 2.0),
+                        at(15.0, 2.0),
+                        at(16.0, 3.0),
+                        at(16.0, 6.0),
+                        at(15.0, 7.0),
+                        at(15.0, 10.8),
+                        at(19.0, 15.0),
+                        at(19.0, 17.0),
+                        at(5.0, 17.0),
+                        at(5.0, 15.0),
+                        at(9.0, 10.8),
+                    ],
+                    stroke,
+                )),
+                line((12.0, 17.0), (12.0, 22.0)),
+            ],
             Icon::Maximize => vec![boxed((3.0, 3.0), (21.0, 21.0), 2.0)],
             Icon::Close => vec![
                 line((18.0, 6.0), (6.0, 18.0)),
@@ -248,7 +273,7 @@ impl Icon {
         match self {
             Icon::Cpu | Icon::Memory | Icon::Disk => 22.0,
             Icon::Down | Icon::Up => 19.0,
-            Icon::Minimize | Icon::Maximize | Icon::Close => 18.0,
+            Icon::Minimize | Icon::Maximize | Icon::Close | Icon::Pin => 18.0,
             Icon::Plus => 14.0,
             Icon::Scissors => 18.0,
             Icon::Terminal
@@ -297,6 +322,7 @@ impl Icon {
             Icon::Minimize => "minimize",
             Icon::Maximize => "maximize",
             Icon::Close => "close",
+            Icon::Pin => "pin",
             Icon::Terminal => "terminal",
             Icon::Server => "server",
             Icon::Globe => "globe",
@@ -318,6 +344,7 @@ impl Icon {
     pub fn named(name: &str) -> Option<Icon> {
         Some(match name.trim().to_lowercase().as_str() {
             "terminal" | "terminal-square" | "square-terminal" => Icon::Terminal,
+            "pin" | "pushpin" => Icon::Pin,
             "cpu" | "processor" | "chip" => Icon::Cpu,
             "memory" | "ram" => Icon::Memory,
             "disk" | "drive" => Icon::Disk,

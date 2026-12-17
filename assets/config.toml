@@ -74,6 +74,9 @@ status_bar = true
 # lost keeps its tab whatever this says: the pane says so, and starts again on the next
 # key or press in it.
 close_profile_tabs = true
+# Whether open tabs, their splits, names, profiles, working directories and scrollback
+# are saved and restored between runs. false starts a fresh window and saves nothing.
+restore_session = true
 # The right sidebar: "folded" is the slim rail, where the names slide out on hover;
 # "dynamic" slides the whole panel out on hover; "unfolded" keeps it out, and the grid
 # gives it its width. Ctrl+Shift+B walks the three.

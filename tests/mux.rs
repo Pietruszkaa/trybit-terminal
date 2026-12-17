@@ -262,3 +262,159 @@ fn focus_moves_to_a_pressed_pane() {
     assert!(!mux.focus_pane(9), "a pane the tab lacks takes no focus");
     assert_eq!(mux.focused(), 0);
 }
+
+#[test]
+fn a_custom_tab_name_is_trimmed_and_can_be_cleared() {
+    let mut mux = Mux::new(0);
+    assert!(mux.rename_tab(0, Some("  work  ".to_string())));
+    assert_eq!(mux.tabs()[0].name.as_deref(), Some("work"));
+    assert!(
+        !mux.rename_tab(0, Some("work".to_string())),
+        "the same name"
+    );
+    assert!(mux.rename_tab(0, Some("   ".to_string())));
+    assert_eq!(mux.tabs()[0].name, None, "a blank name returns the default");
+    assert!(!mux.rename_tab(9, Some("gone".to_string())));
+}
+
+#[test]
+fn pinned_tabs_sit_at_the_front_and_reorder_only_among_themselves() {
+    let mut mux = Mux::new(0);
+    mux.new_tab(1);
+    mux.new_tab(2);
+    // Pin tab 1 (pane 1): it moves to the front and keeps the focus.
+    assert!(mux.set_pinned(1, true));
+    assert_eq!(mux.tabs()[0].panes(), vec![1]);
+    assert!(mux.tabs()[0].pinned);
+    assert_eq!(mux.focused(), 2, "the active tab is still the active one");
+    // Pin the active tab (pane 2): it joins the pinned group after pane 1.
+    assert!(mux.set_pinned(2, true));
+    let order: Vec<u64> = mux.tabs().iter().map(|tab| tab.panes()[0]).collect();
+    assert_eq!(order, vec![1, 2, 0]);
+    // Pinned tabs reorder among the pinned group.
+    assert!(mux.reorder_tab(0, 1));
+    let order: Vec<u64> = mux.tabs().iter().map(|tab| tab.panes()[0]).collect();
+    assert_eq!(order, vec![2, 1, 0]);
+    // An unpinned tab cannot be dragged into the pinned group.
+    assert!(
+        !mux.reorder_tab(2, 0),
+        "a single unpinned tab clamps in place"
+    );
+    assert_eq!(mux.tabs()[2].panes(), vec![0]);
+    // Unpinning puts the tab after the pinned group, and the focus follows.
+    assert!(mux.set_pinned(1, false));
+    let order: Vec<u64> = mux.tabs().iter().map(|tab| tab.panes()[0]).collect();
+    assert_eq!(order, vec![2, 1, 0]);
+    assert!(mux.tabs()[0].pinned);
+    assert!(!mux.tabs()[1].pinned);
+    assert!(!mux.tabs()[2].pinned);
+}
+
+#[test]
+fn unpinned_tabs_reorder_within_their_own_group() {
+    let mut mux = Mux::new(0);
+    mux.new_tab(1);
+    mux.new_tab(2);
+    mux.new_tab(3);
+    assert!(mux.set_pinned(2, true), "pane 2 moves to the front");
+    let order: Vec<u64> = mux.tabs().iter().map(|tab| tab.panes()[0]).collect();
+    assert_eq!(order, vec![2, 0, 1, 3]);
+    assert!(mux.reorder_tab(1, 3));
+    let order: Vec<u64> = mux.tabs().iter().map(|tab| tab.panes()[0]).collect();
+    assert_eq!(order, vec![2, 1, 3, 0]);
+    assert_eq!(mux.focused(), 3, "the active pane keeps the focus");
+    // Dragging an unpinned tab above the pinned one lands at the group's start.
+    assert!(mux.reorder_tab(3, 0));
+    let order: Vec<u64> = mux.tabs().iter().map(|tab| tab.panes()[0]).collect();
+    assert_eq!(order, vec![2, 0, 1, 3]);
+}
+
+#[test]
+fn duplicating_a_tab_copies_its_layout_name_and_pin() {
+    let mut mux = Mux::new(0);
+    mux.split(1, Axis::Horizontal).expect("split");
+    mux.resize_focused(0.2);
+    mux.rename_tab(0, Some("work".to_string()));
+    mux.set_pinned(0, true);
+    let before = mux.tabs()[0].clone();
+    let new_index = mux.duplicate_tab(0).expect("a copy");
+    assert_eq!(new_index, 1);
+    assert_eq!(mux.active(), 1);
+    let copy = mux.tabs()[1].clone();
+    assert_eq!(copy.name.as_deref(), Some("work"));
+    assert!(copy.pinned);
+    assert_eq!(copy.panes().len(), 2);
+    let old: Vec<u64> = before.panes();
+    let fresh: Vec<u64> = copy.panes();
+    assert!(fresh.iter().all(|pane| !old.contains(pane)), "new pane ids");
+    assert_eq!(copy.focus, fresh[1], "the focused pane is copied too");
+    let geometry = |tab: &trybit_terminal::mux::Tab| -> Vec<Rect> {
+        tab.rects(area())
+            .into_iter()
+            .map(|(_, rect)| rect)
+            .collect()
+    };
+    assert_eq!(geometry(&copy), geometry(&before), "same split and ratio");
+    assert_eq!(mux.next_pane(), 4, "fresh numbers are never reused");
+}
+
+#[test]
+fn restoring_tabs_puts_pinned_tabs_first_and_keeps_the_active_pane() {
+    use trybit_terminal::mux::{Node, Tab};
+    let tabs = vec![
+        Tab {
+            root: Node::Leaf(4),
+            focus: 4,
+            name: None,
+            pinned: false,
+        },
+        Tab {
+            root: Node::Leaf(7),
+            focus: 7,
+            name: Some("pinned".to_string()),
+            pinned: true,
+        },
+        Tab {
+            root: Node::Leaf(9),
+            focus: 9,
+            name: None,
+            pinned: false,
+        },
+    ];
+    let mut mux = Mux::restore(tabs, 0).expect("a restored window");
+    let order: Vec<u64> = mux.tabs().iter().map(|tab| tab.panes()[0]).collect();
+    assert_eq!(order, vec![7, 4, 9]);
+    assert_eq!(mux.focused(), 4, "the active tab's pane stays focused");
+    assert_eq!(mux.active(), 1);
+    assert_eq!(mux.next_pane(), 10);
+    assert!(Mux::restore(Vec::new(), 0).is_none());
+    let bad = vec![Tab {
+        root: Node::Leaf(1),
+        focus: 2,
+        name: None,
+        pinned: false,
+    }];
+    assert!(Mux::restore(bad, 0).is_none(), "focus outside the tab");
+}
+
+#[test]
+fn a_pinned_tab_refuses_close_requests_but_its_split_can_lose_a_pane() {
+    let mut mux = Mux::new(0);
+    assert!(mux.set_pinned(0, true));
+    assert!(mux.tab_is_pinned(0));
+    assert_eq!(
+        mux.close_focused_requested(),
+        None,
+        "a pinned single pane stays open"
+    );
+    assert_eq!(mux.tabs().len(), 1);
+    assert_eq!(mux.panes(), vec![0]);
+    mux.split(1, Axis::Horizontal).expect("split");
+    assert_eq!(
+        mux.close_focused_requested(),
+        Some(Close::Pane(1)),
+        "a split pane closes, and the pinned tab stays open"
+    );
+    assert_eq!(mux.panes(), vec![0]);
+    assert!(mux.tabs()[0].pinned);
+}

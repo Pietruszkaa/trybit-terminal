@@ -65,7 +65,8 @@ The V1 review on 2026-12-16 made two exceptions explicit. The tab bar is always 
 | `src/emulator/` | The only place that touches `wezterm-term`: builds the terminal, implements its configuration trait, exposes screen lines and input encoding. |
 | `src/session/` | One terminal: a pty, an emulator, a write queue and the state a pane needs to live. |
 | `src/pty/` | Spawning, resizing, reading and writing a child on `portable-pty`, including a bounded write queue. |
-| `src/mux/` | Tabs, the split tree, focus, close guards and the saved layout. Pure data. Zoom and persisted layout are not built yet (Phase 9). |
+| `src/session_store/` | The session file: tabs, splits, names, pins, profiles, working directories and scrollback, validated and restored. |
+| `src/mux/` | Tabs, names, pins, the split tree, focus, close guards and restore. Pure data. Zoom is not built yet. |
 | `src/render/` | GPU surface, glyph atlas, cell quads, cursor, selection and window chrome. |
 | `src/ui/` | Sidebar, command palette, tab switcher, settings screen, launcher, toasts and dialogs on `egui`. |
 | `src/config/` | The TOML schema, defaults, validation, first-run file and live reload. |

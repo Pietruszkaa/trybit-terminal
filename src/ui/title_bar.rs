@@ -15,6 +15,7 @@ use crate::theme::Theme;
 
 use super::icons::Icon;
 use super::strings;
+use super::tab_menu;
 
 /// The bar's height in logical points.
 pub const HEIGHT: f32 = 38.0;
@@ -30,6 +31,9 @@ const TAB_MAX: f32 = 180.0;
 const TAB_MIN: f32 = 90.0;
 /// Room for the close button on the active tab.
 const CLOSE: f32 = 26.0;
+/// The side of the pin icon before a pinned tab's title, and the gap around it.
+const PIN_ICON: f32 = 12.0;
+const PIN_GAP: f32 = 4.0;
 /// Between the tab strip and the window buttons.
 const BEFORE_BUTTON: f32 = 6.0;
 /// The new-tab button: a square tab of its own beside the last tab.
@@ -71,12 +75,20 @@ const AFTER_LOGO: f32 = 12.0;
 const FONT_SIZE: f32 = 13.0;
 
 /// What a click on the bar means.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action {
     /// Show this tab.
     FocusTab(usize),
     /// Close this tab and its panes.
     CloseTab(usize),
+    /// Move a tab to its new place after a drag.
+    ReorderTab { from: usize, to: usize },
+    /// Pin or unpin a tab from its menu.
+    PinTab { index: usize, pinned: bool },
+    /// Copy a tab and its split layout from its menu.
+    DuplicateTab(usize),
+    /// Give a tab a custom name, or clear it back to the default name.
+    RenameTab { index: usize, name: Option<String> },
     /// Add a tab.
     NewTab,
     /// A press on the bar itself: the window follows the pointer, because it has no frame
@@ -95,10 +107,15 @@ pub enum Action {
 }
 
 /// One tab as the bar shows it.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Tab {
-    /// The pane's title; an empty one shows `strings::FALLBACK_TITLE`.
+    /// The tab's title; an empty one shows `strings::FALLBACK_TITLE`.
     pub title: String,
     pub active: bool,
+    /// True while the tab is pinned to the front.
+    pub pinned: bool,
+    /// True when `title` is a custom name rather than the profile or host default.
+    pub custom: bool,
 }
 
 /// One tab as the last frame drew it.
@@ -110,7 +127,10 @@ pub struct Drawn {
     pub text: Color32,
     pub hovered: bool,
     pub active: bool,
-    /// False when the label had no room for the close button.
+    pub pinned: bool,
+    /// Where the pin icon was drawn before the title, when the tab is pinned.
+    pub pin: Option<Rect>,
+    /// False when the label had no room for the close button, or the tab is pinned.
     pub closable: bool,
 }
 
@@ -140,6 +160,13 @@ pub struct Bar {
     /// The width the tabs had when one of them closed, and when: the width holds until
     /// `HOLD` is up, the places do not.
     pub width_hold: Option<(f32, std::time::Instant)>,
+    /// The tab being dragged, while a drag is under way, and where it would land.
+    pub drag: Option<usize>,
+    pub drop_at: Option<usize>,
+    /// How far from the dragged tab's left edge the pointer took hold, in points.
+    pub drag_grab: f32,
+    /// The tab's menu and rename popup, both opened from the bar.
+    pub tab_menu: tab_menu::State,
 }
 
 impl Default for Bar {
@@ -158,6 +185,10 @@ impl Default for Bar {
             menu_rect: None,
             system_menu: false,
             width_hold: None,
+            drag: None,
+            drop_at: None,
+            drag_grab: 0.0,
+            tab_menu: tab_menu::State::default(),
         }
     }
 }
@@ -174,12 +205,20 @@ impl Bar {
     pub fn close_menu(&mut self) {
         self.menu = None;
         self.menu_rect = None;
+        self.tab_menu.close();
+        self.drag = None;
+        self.drop_at = None;
+        self.drag_grab = 0.0;
     }
 
-    /// True while the bar's own menu is open. A Wayland desk draws its own menu, so this
-    /// is false there.
+    /// True while the bar's own menu or a tab's menu or rename field is open.
     pub fn menu_open(&self) -> bool {
-        self.menu.is_some()
+        self.menu.is_some() || self.tab_menu.is_open()
+    }
+
+    /// True while a tab name is being typed, so the shell keeps the keyboard.
+    pub fn renaming(&self) -> bool {
+        self.tab_menu.renaming()
     }
 
     /// The action a click at `pos` means, in the layout of the last frame.
@@ -187,7 +226,7 @@ impl Bar {
         self.hits
             .iter()
             .find(|(rect, _)| rect.contains(pos))
-            .map(|(_, action)| *action)
+            .map(|(_, action)| action.clone())
     }
 }
 
@@ -195,14 +234,28 @@ fn colour(colour: Colour) -> Color32 {
     Color32::from_rgb(colour.r, colour.g, colour.b)
 }
 
-/// The label of a tab: its number, a colon, then its title.
-fn label(index: usize, title: &str) -> String {
-    let title = if title.is_empty() {
-        strings::FALLBACK_TITLE
+/// The slot a dragged tab would take from the centre of its floating rect.
+/// A tab stays inside its pinned or unpinned group, whichever it belongs to.
+fn target_slot(
+    center_x: f32,
+    from: usize,
+    tabs: &[Tab],
+    base_left: f32,
+    width: f32,
+    pitch: f32,
+) -> usize {
+    if tabs.is_empty() || pitch <= 0.0 || from >= tabs.len() {
+        return from.min(tabs.len().saturating_sub(1));
+    }
+    let raw = ((center_x - (base_left + width / 2.0)) / pitch).round();
+    let raw = raw.clamp(0.0, (tabs.len() - 1) as f32) as usize;
+    let pinned = tabs.iter().take_while(|tab| tab.pinned).count();
+    let (low, high) = if tabs[from].pinned {
+        (0, pinned.saturating_sub(1))
     } else {
-        title
+        (pinned, tabs.len() - 1)
     };
-    format!("{}{}{}", index + 1, strings::TAB_NUMBER, title)
+    raw.clamp(low, high)
 }
 
 /// Draws the bar for one frame and answers what a click did, if one landed.
@@ -217,6 +270,22 @@ pub fn show(
     bar.tabs.clear();
     let ui_theme = &theme.ui;
     let mut action = None;
+    let pointer = ctx.input(|input| input.pointer.interact_pos());
+    // The press is read from the events, not from the pointer's state: a press and its
+    // release can arrive in the same frame, and then the pointer is no longer down.
+    let right_press = ctx.input(|input| {
+        input.events.iter().any(|event| {
+            matches!(
+                event,
+                egui::Event::PointerButton {
+                    button: egui::PointerButton::Secondary,
+                    pressed: true,
+                    ..
+                }
+            )
+        })
+    });
+    let right_at = right_press.then_some(pointer).flatten();
 
     let frame = egui::Frame::NONE.fill(colour(ui_theme.surface));
     egui::TopBottomPanel::top("title-bar")
@@ -358,23 +427,121 @@ pub fn show(
                 Vec2::new(BUTTON, HEIGHT - INSET),
             );
 
-            let painter = ui.painter().with_clip_rect(tab_area);
+            // A drag carries the tab with the pointer. The strip's edges hold it in: the
+            // logo or the window border on the left, the window buttons on the right.
+            let base_left = tab_area.left() - bar.scroll;
+            let pitch = width + TAB_GAP;
+            let mut dragging = bar.drag;
+            if let Some(from) = dragging {
+                if from >= tabs.len() {
+                    bar.drag = None;
+                    bar.drop_at = None;
+                    dragging = None;
+                }
+            }
+            // The dragged tab floats at the pointer. Once its centre passes into another
+            // slot, that slot becomes the target and the tabs between move one place out
+            // of the way.
+            let target = if let Some(from) = dragging {
+                let (to, left) = if let Some(pos) = pointer {
+                    let min_left = strip.left();
+                    let max_left = (controls.left() - width).max(min_left);
+                    let left = (pos.x - bar.drag_grab).clamp(min_left, max_left);
+                    let to = target_slot(left + width / 2.0, from, tabs, base_left, width, pitch);
+                    (to, left)
+                } else {
+                    let to = bar.drop_at.unwrap_or(from).min(tabs.len() - 1);
+                    let left = base_left + to as f32 * pitch;
+                    (to, left)
+                };
+                bar.drop_at = Some(to);
+                Some((from, to, left))
+            } else {
+                bar.drop_at = None;
+                None
+            };
+            let drag_clip = Rect::from_min_max(
+                egui::pos2(strip.left(), full.top()),
+                egui::pos2(controls.left(), full.bottom()),
+            );
 
-            for (index, tab) in tabs.iter().enumerate() {
-                let name = label(index, &tab.title);
-                let left = tab_area.left() + index as f32 * (width + TAB_GAP) - bar.scroll;
-                let rect = Rect::from_min_size(
-                    egui::pos2(left, full.top() + INSET),
-                    Vec2::new(width, HEIGHT - INSET),
-                );
-                if !rect.intersects(tab_area) {
+            // The new-tab button, drawn before the tabs, so a dragged tab stays in front
+            // of it when the hand carries the tab up to the window buttons.
+            let response = ui
+                .interact(plus, ui.id().with("new-tab"), Sense::click())
+                .on_hover_cursor(egui::CursorIcon::PointingHand);
+            if response.hovered() {
+                ui.painter()
+                    .rect_filled(plus, TAB_CORNERS, colour(ui_theme.surface_2));
+            }
+            ui.painter().text(
+                plus.center(),
+                Align2::CENTER_CENTER,
+                strings::NEW_TAB.to_string(),
+                FontId::proportional(FONT_SIZE + 9.0),
+                if response.hovered() {
+                    colour(ui_theme.text)
+                } else {
+                    colour(ui_theme.text_muted)
+                },
+            );
+            bar.hits.push((plus, Action::NewTab));
+            if response.clicked() {
+                action = Some(Action::NewTab);
+            }
+
+            let mut open_tab_menu = None;
+            let mut drag_stopped = false;
+            let mut drawn: Vec<Option<Drawn>> = (0..tabs.len()).map(|_| None).collect();
+            // The dragged tab is drawn last, over the tabs that moved out of its way.
+            let order = (0..tabs.len())
+                .filter(|&index| Some(index) != dragging)
+                .chain(dragging.filter(|&index| index < tabs.len()));
+            for index in order {
+                let tab = &tabs[index];
+                let title = if tab.title.is_empty() {
+                    strings::FALLBACK_TITLE
+                } else {
+                    &tab.title
+                };
+                let number = format!("{}{}", index + 1, strings::TAB_NUMBER);
+                let name = format!("{number}{title}");
+                let is_dragged = Some(index) == dragging;
+                let rect = if let Some((_, _, left)) = target.filter(|(from, _, _)| *from == index)
+                {
+                    Rect::from_min_size(
+                        egui::pos2(left, full.top() + INSET),
+                        Vec2::new(width, HEIGHT - INSET),
+                    )
+                } else {
+                    let slot = match target {
+                        Some((from, to, _)) if from < to && index > from && index <= to => {
+                            index - 1
+                        }
+                        Some((from, to, _)) if from > to && index >= to && index < from => {
+                            index + 1
+                        }
+                        _ => index,
+                    };
+                    let left = base_left + slot as f32 * pitch;
+                    Rect::from_min_size(
+                        egui::pos2(left, full.top() + INSET),
+                        Vec2::new(width, HEIGHT - INSET),
+                    )
+                };
+                if !is_dragged && !rect.intersects(tab_area) {
                     continue;
                 }
-                let hovered = ui.rect_contains_pointer(rect);
+                let painter =
+                    ui.painter()
+                        .with_clip_rect(if is_dragged { drag_clip } else { tab_area });
+                let hovered = is_dragged || (dragging.is_none() && ui.rect_contains_pointer(rect));
                 // The cross belongs to the tab under the pointer, and to the active one:
-                // a tab the pointer is not on keeps its whole width for its name. The
-                // label makes room for the cross only when there is room for both.
-                let closable = (hovered || tab.active) && width >= TAB_PAD * 2.0 + CLOSE;
+                // a tab the pointer is not on keeps its whole width for its name. A
+                // pinned tab never shows a cross. The label makes room for the cross
+                // only when there is room for both.
+                let closable =
+                    !tab.pinned && (hovered || tab.active) && width >= TAB_PAD * 2.0 + CLOSE;
                 // The cross owns its corner: the tab's own press area stops before it, so
                 // a press on the cross closes the tab at once instead of choosing the tab
                 // and needing a second press.
@@ -387,8 +554,22 @@ pub fn show(
                     rect
                 };
                 let response = ui
-                    .interact(press, ui.id().with(("tab", index)), Sense::click())
+                    .interact(press, ui.id().with(("tab", index)), Sense::click_and_drag())
                     .on_hover_cursor(CursorIcon::PointingHand);
+                if bar.drag.is_none() && (response.drag_started() || response.dragged()) {
+                    bar.drag = Some(index);
+                    bar.drop_at = Some(index);
+                    bar.drag_grab = pointer
+                        .map(|pos| (pos.x - rect.left()).clamp(0.0, width))
+                        .unwrap_or(width / 2.0);
+                    ctx.request_repaint();
+                }
+                if response.drag_stopped() {
+                    drag_stopped = true;
+                }
+                if right_at.is_some_and(|pos| rect.contains(pos)) {
+                    open_tab_menu = right_at.map(|pos| (index, pos));
+                }
                 let (fill, text) = if tab.active {
                     (colour(ui_theme.accent), colour(ui_theme.accent_contrast))
                 } else if hovered {
@@ -398,6 +579,14 @@ pub fn show(
                 };
                 if fill != Color32::TRANSPARENT {
                     painter.rect_filled(rect, TAB_CORNERS, fill);
+                }
+                if is_dragged {
+                    painter.rect_stroke(
+                        rect,
+                        TAB_CORNERS,
+                        Stroke::new(1.0_f32, colour(ui_theme.border)),
+                        egui::StrokeKind::Inside,
+                    );
                 }
                 // The text may be longer than a narrow tab: it is cut at the tab's edge.
                 let text_rect = Rect::from_min_max(
@@ -412,13 +601,49 @@ pub fn show(
                         rect.bottom(),
                     ),
                 );
-                painter.with_clip_rect(text_rect).text(
+                // The number and colon stand at the start; a pinned tab puts its pin
+                // icon after them, then the title.
+                let number_width = ctx.fonts(|fonts| {
+                    fonts
+                        .layout_no_wrap(number.clone(), font.clone(), text)
+                        .size()
+                        .x
+                });
+                let clipped = painter.with_clip_rect(text_rect);
+                clipped.text(
                     egui::pos2(text_rect.left(), rect.center().y),
                     Align2::LEFT_CENTER,
-                    &name,
+                    &number,
                     font.clone(),
                     text,
                 );
+                let mut title_x = text_rect.left() + number_width;
+                let mut pin_rect = None;
+                if tab.pinned {
+                    let pin = Rect::from_center_size(
+                        egui::pos2(title_x + PIN_GAP + PIN_ICON / 2.0, rect.center().y),
+                        Vec2::splat(PIN_ICON),
+                    );
+                    for shape in Icon::Pin.shapes(pin, text) {
+                        clipped.add(shape);
+                    }
+                    pin_rect = Some(pin);
+                    title_x = pin.right() + PIN_GAP;
+                }
+                if title_x < text_rect.right() {
+                    clipped
+                        .with_clip_rect(Rect::from_min_max(
+                            egui::pos2(title_x, text_rect.top()),
+                            text_rect.max,
+                        ))
+                        .text(
+                            egui::pos2(title_x, rect.center().y),
+                            Align2::LEFT_CENTER,
+                            title,
+                            font.clone(),
+                            text,
+                        );
+                }
                 if closable {
                     let cross = Rect::from_center_size(
                         egui::pos2(rect.right() - CROSS_INSET - CLOSE / 2.0, rect.center().y),
@@ -451,13 +676,15 @@ pub fn show(
                         action = Some(Action::CloseTab(index));
                     }
                 }
-                bar.tabs.push(Drawn {
+                drawn[index] = Some(Drawn {
                     rect,
                     label: name,
                     fill,
                     text,
                     hovered,
                     active: tab.active,
+                    pinned: tab.pinned,
+                    pin: pin_rect,
                     closable,
                 });
                 bar.hits.push((press, Action::FocusTab(index)));
@@ -465,29 +692,31 @@ pub fn show(
                     action = Some(Action::FocusTab(index));
                 }
             }
+            bar.tabs.extend(drawn.into_iter().flatten());
 
-            // The new-tab button.
-            let response = ui
-                .interact(plus, ui.id().with("new-tab"), Sense::click())
-                .on_hover_cursor(egui::CursorIcon::PointingHand);
-            if response.hovered() {
-                ui.painter()
-                    .rect_filled(plus, TAB_CORNERS, colour(ui_theme.surface_2));
+            if let Some((index, pos)) = open_tab_menu {
+                bar.tab_menu.open_menu(index, pos);
+                bar.menu = None;
+                bar.menu_rect = None;
+                ctx.request_repaint();
             }
-            ui.painter().text(
-                plus.center(),
-                Align2::CENTER_CENTER,
-                strings::NEW_TAB.to_string(),
-                FontId::proportional(FONT_SIZE + 9.0),
-                if response.hovered() {
-                    colour(ui_theme.text)
-                } else {
-                    colour(ui_theme.text_muted)
-                },
-            );
-            bar.hits.push((plus, Action::NewTab));
-            if response.clicked() {
-                action = Some(Action::NewTab);
+            if let Some(from) = bar.drag {
+                let released = drag_stopped || !ui.input(|input| input.pointer.primary_down());
+                if released {
+                    let to = if let Some(pos) = pointer {
+                        let min_left = strip.left();
+                        let max_left = (controls.left() - width).max(min_left);
+                        let left = (pos.x - bar.drag_grab).clamp(min_left, max_left);
+                        target_slot(left + width / 2.0, from, tabs, base_left, width, pitch)
+                    } else {
+                        bar.drop_at.unwrap_or(from)
+                    };
+                    if to != from && action.is_none() {
+                        action = Some(Action::ReorderTab { from, to });
+                    }
+                    bar.drag = None;
+                    bar.drop_at = None;
+                }
             }
 
             // The window buttons: a line, a square and a cross, at the bar's right end.
@@ -529,7 +758,7 @@ pub fn show(
                 for shape in icon.shapes(boxed, tint) {
                     ui.painter().add(shape);
                 }
-                bar.hits.push((rect, wanted));
+                bar.hits.push((rect, wanted.clone()));
                 if response.clicked() {
                     action = Some(wanted);
                 }
@@ -555,7 +784,6 @@ pub fn show(
 
     // The menu: a right press on the bar itself opens it, as a title bar's does. It is
     // drawn last, in front of everything, and the press that opened it never closes it.
-    let pointer = ctx.input(|input| input.pointer.interact_pos());
     let mut just_opened = false;
     // The menu is as wide as its widest word, so it never looks like an empty frame.
     let menu_words = [
@@ -577,20 +805,6 @@ pub fn show(
         })
         .fold(0.0_f32, f32::max)
         + 2.0 * MENU_PAD;
-    // The press is read from the events, not from the pointer's state: a press and its
-    // release can arrive in the same frame, and then the pointer is no longer down.
-    let right_press = ctx.input(|input| {
-        input.events.iter().any(|event| {
-            matches!(
-                event,
-                egui::Event::PointerButton {
-                    button: egui::PointerButton::Secondary,
-                    pressed: true,
-                    ..
-                }
-            )
-        })
-    });
     if right_press {
         if let Some(pos) = pointer {
             // A right press on a tab or a button belongs to that widget, not to the bar.
@@ -607,6 +821,7 @@ pub fn show(
                     // opens.
                     let room = ctx.screen_rect().right() - menu_width - 4.0;
                     bar.menu = Some(egui::pos2(pos.x.min(room).max(0.0), pos.y));
+                    bar.tab_menu.close();
                     just_opened = true;
                 }
             }
@@ -655,6 +870,14 @@ pub fn show(
             bar.menu = None;
             bar.menu_rect = None;
         }
+    }
+
+    if let Some(choice) = bar.tab_menu.show(ctx, theme, tabs) {
+        action = Some(match choice {
+            tab_menu::Choice::Rename { index, name } => Action::RenameTab { index, name },
+            tab_menu::Choice::Pin { index, pinned } => Action::PinTab { index, pinned },
+            tab_menu::Choice::Duplicate(index) => Action::DuplicateTab(index),
+        });
     }
 
     from_menu.or(action)

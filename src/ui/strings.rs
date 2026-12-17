@@ -147,6 +147,7 @@ pub const SETTINGS_MARGIN: &str = "Margin";
 pub const SETTINGS_STATUS_BAR: &str = "Status bar";
 pub const SETTINGS_CLOSE_PROFILE_TABS: &str = "Close a profile tab at the end";
 pub const SETTINGS_LOGO: &str = "Show logo";
+pub const SETTINGS_RESTORE_SESSION: &str = "Restore tabs and sessions";
 pub const SETTINGS_LANGUAGE: &str = "Language";
 pub const LANGUAGE_ENGLISH: &str = "English";
 
@@ -222,6 +223,25 @@ pub const MENU_NEW_TAB: &str = "New tab";
 pub const MENU_MINIMIZE: &str = "Minimize";
 pub const MENU_MAXIMIZE: &str = "Maximize";
 pub const MENU_CLOSE: &str = "Close";
+
+/// A tab's own menu, which a right press on the tab opens.
+pub const TAB_RENAME: &str = "Rename tab";
+pub const TAB_PIN: &str = "Pin tab";
+pub const TAB_UNPIN: &str = "Unpin tab";
+pub const TAB_DUPLICATE: &str = "Duplicate tab";
+pub const TAB_RENAME_PROMPT: &str = "Tab name";
+pub const TAB_RENAME_HINT: &str = "Leave empty for the default name";
+pub const TAB_SAVE: &str = "Save";
+pub const TAB_CANCEL: &str = "Cancel";
+
+/// The startup notice for a session file that could not be restored.
+pub const SESSION_BROKEN_TITLE: &str = "Session restore failed";
+pub const SESSION_BROKEN_INFO: &str =
+    "The session file could not be restored, so the window opened fresh.";
+pub const SESSION_BROKEN_KEEP_HINT: &str =
+    "Keep leaves the file untouched and stops this run from saving over it.";
+pub const SESSION_BROKEN_DELETE: &str = "Delete session file";
+pub const SESSION_BROKEN_KEEP: &str = "Keep file";
 
 /// A byte count's units, smallest first. The status bar's numbers ride beside an icon
 /// rather than a word, so the words it shows are this list, the mounts and the rates.

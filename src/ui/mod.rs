@@ -11,6 +11,7 @@ pub mod layout;
 pub mod palette;
 pub mod profile_form;
 pub mod profile_menu;
+pub mod session_notice;
 pub mod settings;
 pub mod shell;
 pub mod sidebar;
@@ -19,6 +20,7 @@ pub mod snippet_list;
 pub mod status_bar;
 pub mod strings;
 pub mod switcher;
+pub mod tab_menu;
 pub mod title_bar;
 
 /// What one frame of the shell answered.
@@ -44,4 +46,6 @@ pub enum Chosen {
     Switcher(usize),
     /// One setting the panel changed.
     Settings(settings::Change),
+    /// The answer to the broken session file notice.
+    Session(session_notice::Choice),
 }

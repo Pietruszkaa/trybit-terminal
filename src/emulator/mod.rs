@@ -377,6 +377,37 @@ impl Emulator {
         self.term.advance_bytes(bytes);
     }
 
+    /// The text of every line the emulator keeps, oldest first, including the visible
+    /// rows. Blank rows at both ends are left out so a saved screen stays small.
+    pub fn history_lines(&self) -> Vec<String> {
+        let screen = self.term.screen();
+        let total = screen.scrollback_rows();
+        let mut lines: Vec<String> = screen
+            .lines_in_phys_range(0..total)
+            .iter()
+            .map(|line| line.as_str().trim_end().to_string())
+            .collect();
+        while lines.last().is_some_and(|line| line.is_empty()) {
+            lines.pop();
+        }
+        let first = lines.iter().position(|line| !line.is_empty()).unwrap_or(0);
+        lines.drain(..first);
+        lines
+    }
+
+    /// Puts saved lines back into a new emulator as if the old program had printed them.
+    /// Control characters become spaces, so saved text cannot replay an escape sequence.
+    pub fn restore_history(&mut self, lines: &[String]) {
+        for line in lines {
+            let clean: String = line
+                .chars()
+                .map(|ch| if ch.is_control() { ' ' } else { ch })
+                .collect();
+            self.term.advance_bytes(clean.as_bytes());
+            self.term.advance_bytes(b"\r\n");
+        }
+    }
+
     /// Whether the program asked for a bracketed paste (DECSET 2004). A paste is then
     /// wrapped in the markers, so the program can tell it from typing.
     pub fn bracketed_paste(&self) -> bool {

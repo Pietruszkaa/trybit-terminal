@@ -3,7 +3,7 @@ Summary: the remaining TryBit Terminal work after the V1 pass, ordered into phas
 # Future steps
 
 This file holds work that is not in the V1 build. The phases below are ordered by
-importance. Phase 9 comes next; the custom theme and image work waits until after the
+importance. Phase 10 comes next; the custom theme and image work waits until after the
 V1 release.
 
 ## Missing from the plan
@@ -12,8 +12,8 @@ Some items were promised in `docs/charter.md`, named in the module map or reques
 the owner's notes but had no phase line and no release-note entry:
 
 - Session and layout restore. The charter promises a layout that survives a reboot,
-  and the module map gave `src/mux/` a saved layout. `Mux` keeps tabs and splits only
-  in memory, and the earlier release notes did not list this gap.
+  and the module map gave `src/mux/` a saved layout. V1 kept tabs and splits only in
+  memory and did not list the gap; Phase 9 adds `src/session_store/` and `session.toml`.
 - Link opening. The owner's notices list asks for an optional required key to open
   links. The terminal does not detect hyperlinks or open a URL yet.
 - Images. The emulation parser is upstream's, but the adapter has no image host or
@@ -26,9 +26,11 @@ the owner's notes but had no phase line and no release-note entry:
 - Windows build. The charter says Windows comes later and V1 is Linux only, but there
   was no phase for it. Phase 15 covers the platform work after V1.
 
-## Phase 9: tabs and session restore (next)
+## Phase 9: tabs and session restore (done)
 
-This phase closes the largest V1 gap and the tab workflow requests.
+This phase closes the largest V1 gap and the tab workflow requests. It is on the
+working tree; see `docs/modules/mux.md`, `docs/modules/session_store.md` and
+`docs/specs/window-shell.md`.
 
 - Save open tabs, splits, the active tab and each pane's profile name between app
   sessions, and restore them on the next start. Restore scrollback text where the

@@ -116,6 +116,18 @@ fn a_profile_tab_can_be_kept_open_at_the_end() {
 }
 
 #[test]
+fn session_restore_has_a_switch_on_by_default() {
+    let defaults = parse(DEFAULT_TOML).expect("the default file");
+    assert!(defaults.restore_session, "the switch is on by default");
+    let kept = parse("[ui]\nrestore_session = false\n").expect("the switch parses");
+    assert!(!kept.restore_session, "the file turns it off");
+    assert!(
+        kept.to_toml().contains("restore_session = false"),
+        "the switch is written back"
+    );
+}
+
+#[test]
 fn the_keys_table_names_a_chord_per_action() {
     let config = parse("[keys]\nsidebar_mode = \"ctrl+shift+m\"\n").expect("the table parses");
     assert_eq!(

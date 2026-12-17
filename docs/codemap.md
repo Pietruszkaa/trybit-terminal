@@ -9,7 +9,7 @@ knows nothing about sessions or layout.
 | Module | Responsibility | Depends on | Details |
 |---|---|---|---|
 | `src/main.rs` | Arguments, then the window. Nothing else. | `app` | none |
-| `src/app/mod.rs` | The event loop: window, keys, shortcuts, wiring. | `session`, `mux`, `render` | `docs/modules/app.md` |
+| `src/app/mod.rs` | The event loop: window, keys, shortcuts, wiring, session save and restore. | `session`, `session_store`, `mux`, `render` | `docs/modules/app.md` |
 | `src/app/chrome.rs` | Which edge of the window a pointer is on, and the direction to resize in. | `winit` | `docs/specs/window-shell.md` |
 | `src/app/compose.rs` | The panes of the active tab as one cell grid. | `emulator`, `mux` | `docs/modules/app.md` |
 | `src/app/latency.rs` | The input-latency probe, off unless a variable names a file. | nothing | `docs/modules/app.md` |
@@ -24,7 +24,8 @@ knows nothing about sessions or layout.
 | `src/ui/mod.rs` | The window shell: title bar, sidebar, status bar, settings and popups. | `theme`, `egui` | `docs/specs/window-shell.md` |
 | `src/ui/shell.rs` | The one egui context: events in, one frame of widgets, shapes drawn into the grid's render pass. | `egui`, `egui-winit`, `egui-wgpu`, `winit` | `docs/specs/window-shell.md` |
 | `src/ui/layout.rs` | The bar's band in pixels and the rows the terminal keeps below it. | nothing | `docs/specs/window-shell.md` |
-| `src/ui/title_bar.rs` | The logo dots, the tabs, the close cross and the new-tab button, and the action a click takes. | `egui`, `theme` | `docs/specs/window-shell.md` |
+| `src/ui/title_bar.rs` | The logo dots, the tabs, drag reorder, the close cross and the new-tab button, and the action a click takes. | `egui`, `theme` | `docs/specs/window-shell.md` |
+| `src/ui/tab_menu.rs` | A tab's right-click menu and rename popup. | `egui`, `theme` | `docs/specs/window-shell.md` |
 | `src/font.rs` | The face the binary brings with it, and the database both layers ask. | `fontdb` | `docs/specs/window-shell.md` |
 | `src/ui/icons.rs` | The interface icons, as strokes on Lucide's 24 unit grid. | `egui` | `docs/decisions/0009-lucide-icons.md` |
 | `src/ui/status_bar.rs` | The bottom band: the machine's numbers, and the progress line. | `egui`, `stats`, `config`, `theme` | `docs/specs/window-shell.md` |
@@ -33,8 +34,9 @@ knows nothing about sessions or layout.
 | `src/theme/mod.rs` | The colour tokens, the built-in themes, the ANSI table. | `colour`, `serde`, `toml` | `docs/modules/config-and-theme.md` |
 | `src/emulator/mod.rs` | The only place that names a `wezterm-term` type. | upstream | `docs/modules/emulator.md` |
 | `src/session/mod.rs` | One pane's terminal: pty, emulator and the reader thread. | `emulator`, `pty` | `docs/modules/session.md` |
+| `src/session_store/mod.rs` | The session file: snapshot, validation and restore into a `Mux`. | `mux`, `serde`, `toml` | `docs/modules/session_store.md` |
 | `src/pty/mod.rs` | Spawning, resizing, reading and writing a child on `portable-pty`. | `portable-pty` | `docs/modules/session.md` |
-| `src/mux/mod.rs` | Tabs, the split tree and the rectangles it produces. Saved layouts are Phase 9. | nothing | `docs/modules/mux.md` |
+| `src/mux/mod.rs` | Tabs, names, pins, the split tree and the rectangles it produces. | nothing | `docs/modules/mux.md` |
 | `src/render/mod.rs` | The window surface and one frame: the grid below the bar, then the shell, in one submit. | `wgpu`, `winit`, `ui` | `docs/modules/render.md` |
 | `src/render/painter.rs` | Glyphs, colours, quads: the drawing work. | `wgpu` | `docs/modules/render.md` |
 | `src/render/offscreen.rs` | A frame with no window, as pixels and a PNG. | `wgpu`, `png` | `docs/modules/render.md` |

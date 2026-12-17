@@ -12,6 +12,7 @@ tokens file, and every default is overridable.
 | File | Who writes it | What it holds |
 |---|---|---|
 | `~/.config/trybit/terminal/config.toml` | the app, on first run | every setting, with every default written out |
+| `~/.config/trybit/terminal/session.toml` | the app, on exit | open tabs, splits, names, pins, profiles, working directories and scrollback |
 | `assets/config.toml` | us | the same file, committed; the text the app writes |
 | `assets/themes/trybit-dark.toml`, `assets/themes/trybit-light.toml` | us | the two base looks, embedded in the binary; not selectable names |
 | `assets/themes/logo.toml` | us | the brand's logo colours for each theme, from `logo/trybit-theme.css` |
@@ -36,6 +37,7 @@ scrollback = 3500         # 0 to 1,000,000
 logo = true                # false hides the logo and moves the tabs left
 status_bar = true         # the off switch for the band at the bottom
 close_profile_tabs = true # close a profile tab when its session ends by itself
+restore_session = true    # false saves nothing and starts a fresh window
 sidebar = "folded"         # folded, dynamic or unfolded
 sidebar_width = 176       # the unfolded panel's width; a drag writes it, 112 to 360
 [keys]                    # one chord per action; an action named here takes its chord
@@ -91,6 +93,13 @@ override the global look while its tab has the keyboard (see `docs/specs/profile
 `export_dir` is a path from the root, or a path that starts with `~`, and the app makes
 the directory when it is not there. Empty means the program's own directory, the same
 as before the key existed.
+
+`ui.restore_session` saves the open window in `session.toml` beside the config file when
+the app exits, and restores it on the next start. It puts back tabs, splits, the active
+tab, custom names, pinned tabs, pane profile names, plain-shell working directories and
+scrollback text. With `restore_session = false` nothing is read or written, and the old
+session file is removed. `session.toml` is a separate file from the config, so editing
+config keys does not rewrite it.
 
 Every key is optional in the file; a missing key takes the default, and the default file
 writes all of them, so the file and the running window cannot disagree. `[profiles]` is

@@ -33,6 +33,14 @@ output, and the state the pane needs. `Pty` owns the child and the pseudo termin
 - Dropping a session kills the child and joins the reader thread. The writer thread is
   not joined: it ends when the last write handle drops.
 
+## Session restore hooks
+
+- `Session::spawn_with_env_in` takes an optional working directory and passes it to the
+  pty's command builder; `Pty::spawn_with_env_in` does the same at the pty layer.
+- `Session::cwd()` reads `/proc/<pid>/cwd` for the saved directory of a plain shell.
+- `Session::history_lines()` returns the emulator's kept text for the session file, and
+  `Session::restore_history(lines)` feeds it back before the new child's output is polled.
+
 ## Pitfalls
 
 - `Pty::kill` must not join the writer thread. The emulator still holds a write handle
