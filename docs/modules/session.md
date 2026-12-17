@@ -20,6 +20,7 @@ output, and the state the pane needs. `Pty` owns the child and the pseudo termin
 | `Session::cwd()` | The directory the child works in, read from `/proc/<pid>/cwd`. |
 | `Session::resize(geometry)` | Resizes the emulator and the pty, which sends `SIGWINCH`. |
 | `Session::cells()`, `cursor_cell()`, `title()` | What the pane shows. |
+| `Session::link_at(row, col)` | The OSC 8 or plain HTTP/HTTPS link at a visible cell. |
 | `Session::exit_code()`, `close()` | The child's end. `close` kills it and joins the reader. |
 
 ## Invariants

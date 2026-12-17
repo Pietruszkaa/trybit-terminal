@@ -128,6 +128,106 @@ impl StatusStyle {
     }
 }
 
+/// How the terminal draws its cursor.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum CursorStyle {
+    #[default]
+    Block,
+    Bar,
+    Underline,
+}
+
+impl CursorStyle {
+    /// The style a config value names, or `None` when it names no style.
+    pub fn named(name: &str) -> Option<Self> {
+        Some(match name.trim().to_lowercase().as_str() {
+            "block" => Self::Block,
+            "bar" | "vertical" | "line" => Self::Bar,
+            "underline" | "underscore" => Self::Underline,
+            _ => return None,
+        })
+    }
+
+    /// The word the file writes for this style.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Block => "block",
+            Self::Bar => "bar",
+            Self::Underline => "underline",
+        }
+    }
+
+    /// The next style in the ring the settings row walks.
+    pub fn next(self) -> Self {
+        match self {
+            Self::Block => Self::Bar,
+            Self::Bar => Self::Underline,
+            Self::Underline => Self::Block,
+        }
+    }
+
+    /// The style before this one in the same ring.
+    pub fn previous(self) -> Self {
+        match self {
+            Self::Block => Self::Underline,
+            Self::Bar => Self::Block,
+            Self::Underline => Self::Bar,
+        }
+    }
+}
+
+/// The modifier choices for opening a link with a click. Empty means no key is needed.
+pub const LINK_KEYS: [&str; 8] = [
+    "",
+    "Ctrl",
+    "Shift",
+    "Alt",
+    "Ctrl+Shift",
+    "Ctrl+Alt",
+    "Shift+Alt",
+    "Ctrl+Shift+Alt",
+];
+
+/// Reads a link modifier choice into its three held modifiers. Empty is no key.
+pub fn parse_link_key(text: &str) -> Option<(bool, bool, bool)> {
+    let mut ctrl = false;
+    let mut shift = false;
+    let mut alt = false;
+    for part in text.split('+').map(str::trim) {
+        if part.is_empty() {
+            continue;
+        }
+        match part.to_lowercase().as_str() {
+            "ctrl" | "control" => ctrl = true,
+            "shift" => shift = true,
+            "alt" | "option" => alt = true,
+            _ => return None,
+        }
+    }
+    Some((ctrl, shift, alt))
+}
+
+/// The one spelling of a link modifier choice, or `None` when it names no modifier.
+pub fn link_key_text(text: &str) -> Option<String> {
+    let (ctrl, shift, alt) = parse_link_key(text)?;
+    let mut out = Vec::new();
+    if ctrl {
+        out.push("Ctrl");
+    }
+    if shift {
+        out.push("Shift");
+    }
+    if alt {
+        out.push("Alt");
+    }
+    Some(out.join("+"))
+}
+
+/// Whether the held modifiers satisfy the configured link key.
+pub fn link_key_matches(text: &str, ctrl: bool, shift: bool, alt: bool) -> bool {
+    parse_link_key(text) == Some((ctrl, shift, alt))
+}
+
 /// The look overrides a profile carries. `None` means the global setting is used.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Overrides {
@@ -281,6 +381,10 @@ pub struct Config {
     /// The family bold text is drawn in; empty means the normal family.
     pub font_bold_family: String,
     pub font_bold_weight: u16,
+    /// How the terminal draws its cursor: block, bar or underline.
+    pub cursor_style: CursorStyle,
+    /// Whether the cursor blinks. Off keeps it steady.
+    pub cursor_blink: bool,
     /// The empty border around the grid, in logical pixels.
     pub margin: u32,
     /// The commands a new terminal can be started with, by name: `[profiles]` in the
@@ -311,6 +415,10 @@ pub struct Config {
     pub close_profile_tabs: bool,
     /// Whether open tabs, splits and scrollback are saved and restored between runs.
     pub restore_session: bool,
+    /// The modifier key a click must hold to open a link; empty needs no key.
+    pub link_key: String,
+    /// Profile names opened most recently, newest first, for the command palette.
+    pub recent_profiles: Vec<String>,
     /// The chord each action answers: `[keys]` in the file, one line per action. An
     /// action the table does not name keeps its default chord.
     pub keys: Keys,
@@ -353,6 +461,8 @@ impl Default for Config {
             font_weight: 400,
             font_bold_family: String::new(),
             font_bold_weight: 700,
+            cursor_style: CursorStyle::default(),
+            cursor_blink: true,
             margin: 0,
             profiles: Vec::new(),
             snippets: Vec::new(),
@@ -365,6 +475,8 @@ impl Default for Config {
             status_bar: true,
             close_profile_tabs: true,
             restore_session: true,
+            link_key: String::new(),
+            recent_profiles: Vec::new(),
             keys: Keys::default(),
             status: Status::default(),
             status_style: StatusStyle::default(),
@@ -432,6 +544,12 @@ impl Config {
                 FONT_WEIGHT.end()
             ));
         }
+        let cursor_style = match raw.cursor_style.as_deref() {
+            Some(name) => CursorStyle::named(name)
+                .ok_or_else(|| format!("cursor_style: '{name}' is not block, bar or underline"))?,
+            None => defaults.cursor_style,
+        };
+        let cursor_blink = raw.cursor_blink.unwrap_or(defaults.cursor_blink);
         let margin = raw.margin.unwrap_or(defaults.margin);
         if !MARGIN.contains(&margin) {
             return Err(format!(
@@ -463,6 +581,20 @@ impl Config {
                 ));
             }
         }
+        let link_key = match raw.ui.link_key.as_deref() {
+            Some(text) => link_key_text(text).ok_or_else(|| {
+                format!("ui.link_key: '{text}' is not a modifier such as Ctrl or Ctrl+Shift")
+            })?,
+            None => defaults.link_key,
+        };
+        let mut recent_profiles = Vec::new();
+        for name in raw.ui.recent_profiles.unwrap_or_default() {
+            let name = name.trim().to_string();
+            if !name.is_empty() && !recent_profiles.contains(&name) {
+                recent_profiles.push(name);
+            }
+        }
+        recent_profiles.truncate(12);
         let export_dir = raw
             .export_dir
             .unwrap_or(defaults.export_dir)
@@ -698,6 +830,8 @@ impl Config {
             font_weight,
             font_bold_family: raw.font_bold_family.unwrap_or(defaults.font_bold_family),
             font_bold_weight,
+            cursor_style,
+            cursor_blink,
             margin,
             profiles,
             snippets,
@@ -713,6 +847,8 @@ impl Config {
                 .close_profile_tabs
                 .unwrap_or(defaults.close_profile_tabs),
             restore_session: raw.ui.restore_session.unwrap_or(defaults.restore_session),
+            link_key,
+            recent_profiles,
             keys,
             status: Status {
                 cpu: raw.status.cpu.unwrap_or(defaults.status.cpu),
@@ -786,6 +922,11 @@ impl Config {
             text(&self.font_bold_family)
         ));
         out.push_str(&format!("font_bold_weight = {}\n", self.font_bold_weight));
+        out.push_str(&format!(
+            "cursor_style = {}\n",
+            text(self.cursor_style.name())
+        ));
+        out.push_str(&format!("cursor_blink = {}\n", self.cursor_blink));
         out.push_str(&format!("margin = {}\n", self.margin));
         out.push_str(&format!("export_dir = {}\n", text(&self.export_dir)));
         out.push_str(&format!("scrollback = {}\n", self.scrollback));
@@ -849,6 +990,9 @@ impl Config {
             self.close_profile_tabs
         ));
         out.push_str(&format!("restore_session = {}\n", self.restore_session));
+        out.push_str(&format!("link_key = {}\n", text(&self.link_key)));
+        let recent: Vec<String> = self.recent_profiles.iter().map(|name| text(name)).collect();
+        out.push_str(&format!("recent_profiles = [{}]\n", recent.join(", ")));
         out.push_str(&format!("sidebar = {}\n", text(self.sidebar.name())));
         out.push_str(&format!("sidebar_width = {}\n", self.sidebar_width));
         out.push_str("\n[keys]\n");
@@ -992,6 +1136,8 @@ struct RawConfig {
     font_weight: Option<u16>,
     font_bold_family: Option<String>,
     font_bold_weight: Option<u16>,
+    cursor_style: Option<String>,
+    cursor_blink: Option<bool>,
     margin: Option<u32>,
     export_dir: Option<String>,
     scrollback: Option<usize>,
@@ -1027,11 +1173,12 @@ struct RawKeys {
     sidebar_mode: Option<String>,
     settings: Option<String>,
     palette: Option<String>,
+    snippet_group: Option<String>,
 }
 
 impl RawKeys {
     /// Each action with the chord the table names for it, if it names one.
-    fn pairs(&self) -> [(Action, Option<&str>); 13] {
+    fn pairs(&self) -> [(Action, Option<&str>); 14] {
         [
             (Action::NewTab, self.new_tab.as_deref()),
             (Action::ClosePane, self.close_pane.as_deref()),
@@ -1046,6 +1193,7 @@ impl RawKeys {
             (Action::SidebarMode, self.sidebar_mode.as_deref()),
             (Action::Settings, self.settings.as_deref()),
             (Action::Palette, self.palette.as_deref()),
+            (Action::SnippetGroup, self.snippet_group.as_deref()),
         ]
     }
 }
@@ -1057,6 +1205,8 @@ struct RawUi {
     status_bar: Option<bool>,
     close_profile_tabs: Option<bool>,
     restore_session: Option<bool>,
+    link_key: Option<String>,
+    recent_profiles: Option<Vec<String>>,
     sidebar: Option<String>,
     sidebar_width: Option<f32>,
 }

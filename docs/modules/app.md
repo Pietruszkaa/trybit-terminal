@@ -21,7 +21,10 @@ including the profile and snippet forms. A chord no action holds falls through t
 program.
 `Ctrl+Shift+Left / Right` resizes the split that holds the focused pane and `Ctrl+Tab` /
 `Ctrl+Shift+Tab` walk the tabs with the switcher shown until Ctrl is let go; neither is in
-the table. The four focus actions move the focus to the
+the table. The snippet-group chord opens the snippet palette for the active profile.
+Pointer moves over links set a hand cursor, and a click opens a link when the configured
+modifiers match; `xdg-open` receives the URL as one argument. The cursor blink uses a
+`WaitUntil` control flow and redraws only while a cursor is visible. The four focus actions move the focus to the
 pane next in that direction. A left press on a pane also gives it the focus, before the
 press selects text in it (`layout::pane_at` finds the pane under the pointer). `Shift`
 with `PageUp` and `PageDown` moves the view over the scrollback by a
@@ -33,12 +36,14 @@ focused pane's pty.
 ## Composition
 
 `compose` takes the layout, the grid size, the two colours and one `PaneView` per pane,
-and returns the cells the renderer draws:
+and returns the cells the renderer draws. `compose_with_cursor` takes the cursor shape;
+a bar or underline cursor marks the cell instead of reversing it:
 
 1. every pane of the active tab is copied into its rectangle;
 2. any cell of the pane area that no pane covers is a divider, painted halfway between
    the two colours;
-3. the cursor of the focused pane is drawn as a reversed cell.
+3. the cursor of the focused pane is drawn as a reversed cell (block) or marked with
+   the cursor colour (bar or underline); blinking hides it on the off phase.
 
 The tab bar, sidebar and status bar are drawn by the egui shell around this grid, not
 inside `compose`.

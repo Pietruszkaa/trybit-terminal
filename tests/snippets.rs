@@ -1,10 +1,11 @@
 //! The snippet list and its popup: frames of each in a real egui context, so a press on a
 //! row and the form's buttons run without a window.
 
-use egui::{pos2, vec2, Context, Event, Modifiers, PointerButton, Pos2, RawInput, Rect};
+use egui::{pos2, vec2, Context, Event, Key, Modifiers, PointerButton, Pos2, RawInput, Rect};
 use trybit_terminal::theme::Theme;
 use trybit_terminal::ui::snippet_form;
 use trybit_terminal::ui::snippet_list;
+use trybit_terminal::ui::snippet_palette;
 
 fn context() -> Context {
     trybit_terminal::ui::shell::context("")
@@ -82,5 +83,45 @@ fn the_popup_draws_a_new_snippet_and_an_old_one() {
         assert!(answer.is_none(), "nothing typed, nothing saved");
     }
     state.close();
+    assert!(!state.is_open());
+}
+
+#[test]
+fn the_snippet_group_palette_filters_and_runs_the_selected_snippet() {
+    let ctx = context();
+    let mut state = snippet_palette::State::default();
+    state.open();
+    let rows = [
+        snippet_list::Row {
+            index: 3,
+            name: "status",
+            text: "git status",
+        },
+        snippet_list::Row {
+            index: 7,
+            name: "logs",
+            text: "journalctl -f",
+        },
+    ];
+    for _ in 0..2 {
+        let _ = ctx.run(raw(Vec::new()), |ctx| {
+            assert_eq!(state.show(ctx, &Theme::default(), &rows), None);
+        });
+    }
+    let _ = ctx.run(raw(vec![Event::Text("logs".to_string())]), |ctx| {
+        let _ = state.show(ctx, &Theme::default(), &rows);
+    });
+    let mut chosen = None;
+    let enter = raw(vec![Event::Key {
+        key: Key::Enter,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers::NONE,
+    }]);
+    let _ = ctx.run(enter, |ctx| {
+        chosen = state.show(ctx, &Theme::default(), &rows);
+    });
+    assert_eq!(chosen, Some(7));
     assert!(!state.is_open());
 }

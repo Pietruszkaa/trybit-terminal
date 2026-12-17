@@ -16,6 +16,7 @@ fn cell(ch: char, fg: Colour, bg: Colour) -> Cell {
         bold: false,
         italic: false,
         underline: false,
+        cursor: None,
     }
 }
 

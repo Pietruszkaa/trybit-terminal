@@ -67,6 +67,8 @@ pub const SNIPPET_NO_KEY: &str = "No key";
 pub const SNIPPETS_EDIT: &str = "Edit";
 pub const SNIPPETS_NOTE: &str =
     "A snippet's key types it into the focused pane, as a press on its row does.";
+pub const SNIPPET_GROUP_TITLE: &str = "Run snippet";
+pub const SNIPPET_GROUP_NONE: &str = "No snippets for this profile.";
 
 /// A profile's menu, which a right press on its tile opens.
 pub const PROFILE_EDIT: &str = "Edit profile";
@@ -113,6 +115,10 @@ pub const PROFILE_NAME_TAKEN: &str = "Another profile already has this name.";
 pub const PROFILE_IMPORT_SSH: &str = "Import from ~/.ssh/config";
 pub const PROFILE_IMPORT_HIDE: &str = "Hide the list";
 pub const PROFILE_IMPORT_NONE: &str = "The file names no host.";
+pub const PROFILE_IMPORT_ALL: &str = "Import all";
+pub const PROFILE_LEGACY_COMMAND: &str =
+    "This is an older command profile. Convert it to a snippet to keep its command.";
+pub const PROFILE_MIGRATE: &str = "Convert to snippet";
 pub const PROFILE_CREATE: &str = "Create";
 pub const PROFILE_SAVE: &str = "Save";
 pub const PROFILE_CANCEL: &str = "Cancel";
@@ -141,6 +147,12 @@ pub const SETTINGS_BOLD_WEIGHT: &str = "Bold weight";
 pub const SETTINGS_SCROLLBACK: &str = "Scrollback";
 pub const SETTINGS_EXPORT_DIR: &str = "Export directory";
 pub const SETTINGS_EXPORT_HINT: &str = "Empty: beside the program";
+pub const SETTINGS_EXPORT_CHOOSE: &str = "Choose…";
+pub const SETTINGS_EXPORT_CLEAR: &str = "Clear";
+pub const SETTINGS_CURSOR_SHAPE: &str = "Cursor shape";
+pub const SETTINGS_CURSOR_BLINK: &str = "Cursor blinking";
+pub const SETTINGS_LINK_KEY: &str = "Open links with";
+pub const SETTINGS_LINK_NONE: &str = "No key";
 pub const SETTINGS_SIDEBAR: &str = "Sidebar";
 pub const SETTINGS_SIDEBAR_WIDTH: &str = "Sidebar width";
 pub const SETTINGS_MARGIN: &str = "Margin";
@@ -198,6 +210,7 @@ pub const KEYS_PASTE: &str = "Paste";
 pub const KEYS_SIDEBAR: &str = "Sidebar mode";
 pub const KEYS_SETTINGS: &str = "Settings panel";
 pub const KEYS_PALETTE: &str = "Command palette";
+pub const KEYS_SNIPPET_GROUP: &str = "Snippet group";
 pub const SETTINGS_KEYS_PRESS: &str = "Press a chord…";
 pub const SETTINGS_KEYS_NOTE: &str =
     "Press a chord to listen for the next key. Escape keeps the chord that was there.";

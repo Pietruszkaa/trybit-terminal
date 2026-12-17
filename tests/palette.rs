@@ -356,3 +356,48 @@ fn two_letters_open_a_profile_with_its_own_host_font_and_theme() {
     assert_eq!(chosen, Some(Action::OpenProfile(0)));
     assert!(!state.is_open());
 }
+
+#[test]
+fn a_recent_profile_ranks_ahead_of_the_others() {
+    use trybit_terminal::config::{Profile, Ssh};
+    let mut config = Config::default();
+    for name in ["work", "home"] {
+        config.profiles.push(Profile {
+            name: name.to_string(),
+            command: String::new(),
+            ssh: Some(Ssh {
+                host: format!("{name}.example"),
+                user: String::new(),
+                port: 22,
+                hops: Vec::new(),
+                key: None,
+                password: None,
+            }),
+            icon: String::new(),
+            colour: None,
+            look: Default::default(),
+        });
+    }
+    config.recent_profiles = vec!["home".to_string()];
+    let ctx = context();
+    let mut state = palette::State::default();
+    state.open();
+    let tabs = tabs();
+    for _ in 0..2 {
+        let _ = ctx.run(raw(Vec::new()), |ctx| {
+            let _ = state.show(ctx, &Theme::default(), &config, &tabs);
+        });
+    }
+    let _ = ctx.run(raw(vec![Event::Text("open profile".to_string())]), |ctx| {
+        let _ = state.show(ctx, &Theme::default(), &config, &tabs);
+    });
+    let mut chosen = None;
+    let _ = ctx.run(key(Key::Enter), |ctx| {
+        chosen = state.show(ctx, &Theme::default(), &config, &tabs);
+    });
+    assert_eq!(
+        chosen,
+        Some(Action::OpenProfile(1)),
+        "the recent home profile comes before the older work profile"
+    );
+}

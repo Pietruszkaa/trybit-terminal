@@ -3,7 +3,7 @@ Summary: the remaining TryBit Terminal work after the V1 pass, ordered into phas
 # Future steps
 
 This file holds work that is not in the V1 build. The phases below are ordered by
-importance. Phase 10 comes next; the custom theme and image work waits until after the
+importance. Phase 11 comes next; the custom theme and image work waits until after the
 V1 release.
 
 ## Missing from the plan
@@ -15,12 +15,11 @@ the owner's notes but had no phase line and no release-note entry:
   and the module map gave `src/mux/` a saved layout. V1 kept tabs and splits only in
   memory and did not list the gap; Phase 9 adds `src/session_store/` and `session.toml`.
 - Link opening. The owner's notices list asks for an optional required key to open
-  links. The terminal does not detect hyperlinks or open a URL yet.
+  links.
 - Images. The emulation parser is upstream's, but the adapter has no image host or
   renderer, so an image protocol produces no picture.
-- Zoom, saved profile recents, notifications, single-instance handoff and diagnostic
-  logging. These appear in the charter's module map or feature intent, but the V1
-  build has none of them.
+- Zoom, notifications, single-instance handoff and diagnostic logging. These appear in
+  the charter's module map or feature intent, but the V1 build has none of them.
 - Docker manager. It was named at the start of development and asked for again in the
   owner's notes, but had no phase. Phase 14 covers it after V1.
 - Windows build. The charter says Windows comes later and V1 is Linux only, but there
@@ -43,7 +42,13 @@ working tree; see `docs/modules/mux.md`, `docs/modules/session_store.md` and
   unpin the tab, and duplicate the tab with its split layout.
 - Keep the custom tab name in the saved session when the tab is restored.
 
-## Phase 10: terminal and snippet workflow
+## Phase 10: terminal and snippet workflow (done)
+
+This phase adds the snippet group palette, system export directory chooser, full SSH
+config import, cursor shape and blink settings, link opening with an optional modifier,
+command-profile migration and recent profiles in the palette. See
+`docs/specs/config-and-theme.md`, `docs/specs/snippets-and-keys.md`,
+`docs/specs/profiles-and-ssh.md` and `docs/specs/window-shell.md`.
 
 - Snippet groups: one key chord opens a palette-like list of the snippets in a group
   for the active profile. A press runs the chosen snippet. Keep the existing
@@ -58,9 +63,9 @@ working tree; see `docs/modules/mux.md`, `docs/modules/session_store.md` and
   with a default on setting, both stored in the config.
 - Optional required key for opening links. The default is no required key. The
   terminal detects URLs over the pointer and opens them through the desktop.
-- Finish the command-profile retirement. New profiles already default to SSH and hide
-  Command; edit of an older command profile still shows Command so old configs keep
-  working. Add a migration path, then remove the Command choice from the form.
+- Finish the command-profile retirement. Old command profiles show a migration path to
+  a snippet; the Command choice is gone from the profile form while old configs still
+  load and start.
 - Recent profiles in the command palette, ranked beside the config profiles.
 
 ## Phase 11: shell polish and startup

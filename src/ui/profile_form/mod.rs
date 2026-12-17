@@ -21,7 +21,7 @@ use std::path::PathBuf;
 use egui::{Align2, Stroke, Vec2};
 
 use crate::colour::Colour;
-use crate::config::Profile;
+use crate::config::{Profile, Snippet};
 use crate::profile::Overrides;
 use crate::secrets;
 use crate::ssh_config;
@@ -45,21 +45,17 @@ pub enum Answer {
     },
     /// The popup is gone and nothing changed.
     Cancel,
-}
-
-/// How the profile starts.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Kind {
-    /// A program and its arguments.
-    Custom,
-    /// The system `ssh`, with a host and the hops it goes through.
-    Ssh,
+    /// An older command profile becomes a snippet, and the profile is removed.
+    Migrate { index: usize, snippet: Box<Snippet> },
+    /// Every host from the SSH config import list becomes a profile.
+    Import(Vec<Profile>),
 }
 
 /// One popup: the values as typed, and the profile it changes.
 struct Form {
     editing: Option<usize>,
-    kind: Kind,
+    /// True when the profile being edited is an older command profile.
+    legacy: bool,
     name: String,
     command: String,
     host: String,
@@ -91,6 +87,8 @@ struct Form {
     choose_icon: bool,
     /// The hosts read from `~/.ssh/config`, shown while the import list is open.
     hosts: Option<Vec<ssh_config::Host>>,
+    /// The hosts the Import all button chose, waiting for the popup to answer.
+    import_all: Option<Vec<ssh_config::Host>>,
 }
 
 /// Whether the popup is open, and what it holds.
@@ -104,7 +102,7 @@ impl State {
     pub fn open_new(&mut self) {
         self.form = Some(Form {
             editing: None,
-            kind: Kind::Ssh,
+            legacy: false,
             name: String::new(),
             command: String::new(),
             host: String::new(),
@@ -126,6 +124,7 @@ impl State {
             focused: false,
             choose_icon: false,
             hosts: None,
+            import_all: None,
         });
     }
 
@@ -134,11 +133,7 @@ impl State {
         let ssh = profile.ssh.as_ref();
         self.form = Some(Form {
             editing: Some(index),
-            kind: if ssh.is_some() {
-                Kind::Ssh
-            } else {
-                Kind::Custom
-            },
+            legacy: ssh.is_none(),
             name: profile.name.clone(),
             command: profile.command.clone(),
             host: ssh.map(|ssh| ssh.host.clone()).unwrap_or_default(),
@@ -169,6 +164,7 @@ impl State {
             focused: false,
             choose_icon: false,
             hosts: None,
+            import_all: None,
         });
     }
 

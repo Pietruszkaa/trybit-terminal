@@ -5,7 +5,7 @@
 //! rendered to a picture without a display. The grid is only the terminal: the title
 //! bar is drawn with egui, below which this grid is placed (ADR 0008).
 
-use crate::emulator::Cell;
+use crate::emulator::{Cell, CursorMark, CursorShape};
 use crate::mux::{Mux, PaneId, Rect};
 use crate::theme::Theme;
 
@@ -23,6 +23,27 @@ pub fn compose(
     theme: &Theme,
     view: impl Fn(PaneId) -> Option<PaneView>,
 ) -> Vec<Vec<Cell>> {
+    compose_with_cursor(mux, grid, theme, CursorShape::Block, view)
+}
+
+/// Builds the grid with the cursor drawn in `shape`. A block cursor reverses the cell;
+/// a bar or underline marks it for the painter to draw over it.
+pub fn compose_with_cursor(
+    mux: &Mux,
+    grid: (u16, u16),
+    theme: &Theme,
+    shape: CursorShape,
+    view: impl Fn(PaneId) -> Option<PaneView>,
+) -> Vec<Vec<Cell>> {
+    let mark = |cell: &mut Cell| match shape {
+        CursorShape::Block => std::mem::swap(&mut cell.fg, &mut cell.bg),
+        shape => {
+            cell.cursor = Some(CursorMark {
+                shape,
+                colour: theme.terminal.cursor,
+            });
+        }
+    };
     let (cols, rows) = grid;
     let area = pane_area(grid);
     let rects = mux.active_tab().rects(area);
@@ -45,8 +66,7 @@ pub fn compose(
                         if *pane == mux.focused() {
                             if let Some((x, y)) = view.cursor {
                                 if x < rect.width as usize && y < rect.height as usize {
-                                    let cell = &mut view.cells[y][x];
-                                    std::mem::swap(&mut cell.fg, &mut cell.bg);
+                                    mark(&mut view.cells[y][x]);
                                 }
                             }
                         }
@@ -63,6 +83,7 @@ pub fn compose(
         bold: false,
         italic: false,
         underline: false,
+        cursor: None,
     };
     let mut screen = vec![vec![blank; cols as usize]; rows as usize];
     if cols == 0 || rows == 0 {
@@ -95,7 +116,7 @@ pub fn compose(
         if let Some((_, rect)) = rects.iter().find(|(pane, _)| *pane == mux.focused()) {
             if x < rect.width as usize && y < rect.height as usize {
                 let cell = &mut screen[rect.y as usize + y][rect.x as usize + x];
-                std::mem::swap(&mut cell.fg, &mut cell.bg);
+                mark(cell);
             }
         }
     }
@@ -122,6 +143,7 @@ fn paint_dividers(screen: &mut [Vec<Cell>], covered: &[Vec<bool>], area: Rect, t
                 bold: false,
                 italic: false,
                 underline: false,
+                cursor: None,
             };
         }
     }

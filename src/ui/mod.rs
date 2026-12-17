@@ -17,6 +17,7 @@ pub mod shell;
 pub mod sidebar;
 pub mod snippet_form;
 pub mod snippet_list;
+pub mod snippet_palette;
 pub mod status_bar;
 pub mod strings;
 pub mod switcher;
@@ -40,6 +41,8 @@ pub enum Chosen {
     Snippets(snippet_list::Event),
     /// What the snippet popup answered.
     Snippet(snippet_form::Answer),
+    /// A snippet chosen from the snippet group palette: its config index.
+    SnippetRun(usize),
     /// The action the command palette chose.
     Palette(palette::Action),
     /// A press on a row of the tab switcher: the tab at that index.

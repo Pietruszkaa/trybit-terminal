@@ -178,11 +178,13 @@ one, so any colour a profile names stays readable.
 A profile is an entry in `[profiles]`, and the rail is its list, so the rail can change it.
 
 - The `+` under the profiles opens a popup (`src/ui/profile_form/mod.rs`) in the middle of
-  the window. New profiles start as an **SSH** host; snippets cover new commands, so the
-  Command choice is shown only when editing an older command profile. The SSH form asks
-  for the host, the user, the port and any hops (`user@host`, comma separated); it starts
-  the system `ssh`, so `~/.ssh/config` and the agent keep working. A button reads the hosts
-  out of `~/.ssh/config` and fills the form from one of them. The popup is 540 points wide
+  the window. New profiles are **SSH** hosts; the form has no Command choice. Editing an
+  older command profile shows its command with `Convert to snippet`, which turns it into
+  a global snippet and removes the profile. The SSH form asks for the host, the user, the
+  port and any hops (`user@host`, comma separated); it starts the system `ssh`, so
+  `~/.ssh/config` and the agent keep working. A button reads the hosts out of
+  `~/.ssh/config` through `ssh -G`, fills the form from one of them, and `Import all`
+  creates every host as a profile. The popup is 540 points wide
   and uses the taller scroll area so fewer fields need scrolling. The `×` button at the
   top right and Escape close the popup and discard its edits.
 - The icon is one of a curated list of the Lucide set (`src/ui/icons.rs`), drawn in a
@@ -219,7 +221,7 @@ shown at a time on the right:
 - **Look**: the theme with a swatch of its lead colour, the font family, the bold family
   (or the font's own bold cut), the font size, the weight of normal text and the weight of
   bold text;
-- **Terminal**: the scrollback, and the directory "Export to file" writes to;
+- **Terminal**: the scrollback, the cursor shape, cursor blinking, the modifier needed to open links, and the directory "Export to file" writes to (chosen with `Choose…` in the system directory dialog, or cleared back to beside the program);
 - **User interface**: the sidebar's three modes, the width the unfolded panel opens at,
   the empty border around the grid, the logo switch, a disabled Language row showing
   English, the status bar switch, whether a profile tab closes at the end, and the
@@ -238,12 +240,11 @@ error.
 The tab bar is always shown. Its logo has the `ui.logo` switch in the User interface
 group, and turning it off moves the tabs left into the logo's place.
 
-Most controls are a choice, a switch or the name of an installed font. Two values are
-typed: the export directory and the disk mounts, one line each. A typed value is a draft
-while the field has the keys, and it is put into the config when the field loses them, so
-the file is not rewritten on every letter. A mount that is not a path from the root, or an
-export directory that is not a path from the root or from `~`, is not taken, and the
-field goes back to the config's own value. A change is put into the
+Most controls are a choice, a switch or the name of an installed font. The disk mounts
+are typed as one line; a typed value is a draft while the field has the keys, and it is
+put into the config when the field loses them, so the file is not rewritten on every
+letter. A mount that is not a path from the root is not taken, and the field goes back to
+the config's own value. A change is put into the
 config, applied at once (a theme recolours the grid, a font rebuilds the atlas, a mode or
 the margin moves the grid), and written to the file.
 
@@ -281,6 +282,18 @@ band does not cross under the rail. A press on a profile shows the last tab that
 opened, or opens one when it has none; a Shift press always opens another tab. The rail
 has no tile for this machine: the tab bar's "+" is that. A snippet key is shared only by
 snippets pinned to separate profiles; the focused tab's profile chooses which one runs.
+The `Snippet group` chord (`Ctrl+Shift+Space` by default) opens a palette-like list of
+the snippets that run in the active profile, with a search field and Enter or a press to
+run the chosen one.
+
+## Links and the cursor
+
+The terminal reads OSC 8 hyperlinks from the cell and plain `http://` or `https://` URLs
+from the visible row under the pointer. When the pointer is over a link the cursor
+becomes a hand. A click opens the link with `xdg-open` when the configured link key is
+held; with `ui.link_key = ""` a plain click opens it. `cursor_style` picks block, bar or
+underline, and `cursor_blink` keeps the cursor visible or blinks it; input resets the
+blink to the visible phase.
 
 ## Selecting, copying and pasting
 

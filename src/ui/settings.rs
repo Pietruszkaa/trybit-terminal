@@ -14,8 +14,8 @@
 use egui::{Align, Color32, Layout, Pos2, Rect, RichText, Stroke, Vec2};
 
 use crate::config::{
-    Config, SidebarMode, Status, StatusStyle, FONT_SIZE, FONT_WEIGHT, MARGIN, SCROLLBACK,
-    SIDEBAR_WIDTH,
+    Config, CursorStyle, SidebarMode, Status, StatusStyle, FONT_SIZE, FONT_WEIGHT, LINK_KEYS,
+    MARGIN, SCROLLBACK, SIDEBAR_WIDTH,
 };
 use crate::keys::Action;
 use crate::theme::Theme;
@@ -53,6 +53,16 @@ pub enum Change {
     Scrollback(usize),
     /// The directory "Export to file" writes to; empty means beside the program.
     ExportDir(String),
+    /// Opens the system directory chooser for the export directory.
+    ExportDirChoose,
+    /// Returns the export directory to the program's own directory.
+    ExportDirClear,
+    /// How the terminal draws its cursor.
+    CursorStyle(CursorStyle),
+    /// Whether the cursor blinks.
+    CursorBlink(bool),
+    /// The modifier a click must hold to open a link; empty needs no key.
+    LinkKey(String),
     /// The mounts the status bar measures, as the file names them.
     DiskMounts(Vec<String>),
     Sidebar(SidebarMode),
@@ -123,8 +133,6 @@ pub struct State {
     listening: Option<Action>,
     /// Why the last chord was refused. It stays until the next row press or chord.
     refused: Option<String>,
-    /// The export directory as it is being typed, before it is committed.
-    export_dir: Option<String>,
     /// The disk mounts as they are being typed, before they are committed.
     disk_mounts: Option<String>,
 }
@@ -137,7 +145,6 @@ impl Default for State {
             page: Page::default(),
             listening: None,
             refused: None,
-            export_dir: None,
             disk_mounts: None,
         }
     }
@@ -151,7 +158,6 @@ impl State {
     pub fn open(&mut self) {
         self.open = true;
         // A panel that opens shows the config as it is, not a draft left behind.
-        self.export_dir = None;
         self.disk_mounts = None;
     }
 
@@ -346,13 +352,9 @@ impl State {
                                                     &names,
                                                     &mut change,
                                                 ),
-                                                Page::Terminal => terminal(
-                                                    ui,
-                                                    theme,
-                                                    config,
-                                                    &mut change,
-                                                    &mut self.export_dir,
-                                                ),
+                                                Page::Terminal => {
+                                                    terminal(ui, theme, config, &mut change)
+                                                }
                                                 Page::Interface => {
                                                     interface(ui, theme, config, &mut change)
                                                 }
@@ -634,13 +636,7 @@ fn look(
 }
 
 /// The terminal: how much it keeps above the screen, and where an export goes.
-fn terminal(
-    ui: &mut egui::Ui,
-    theme: &Theme,
-    config: &Config,
-    change: &mut Option<Change>,
-    export_dir: &mut Option<String>,
-) {
+fn terminal(ui: &mut egui::Ui, theme: &Theme, config: &Config, change: &mut Option<Change>) {
     heading(ui, theme, strings::SETTINGS_TERMINAL);
     row(ui, theme, strings::SETTINGS_SCROLLBACK, |ui| {
         let (back, forward) = stepped(ui, theme, &config.scrollback.to_string());
@@ -655,21 +651,64 @@ fn terminal(
             *change = Some(Change::Scrollback(lines));
         }
     });
-    text_row(
-        ui,
-        theme,
-        strings::SETTINGS_EXPORT_DIR,
-        strings::SETTINGS_EXPORT_HINT,
-        export_dir,
-        &config.export_dir,
-        // The file's own check: a path from the root or from ~, or empty for beside the
-        // program. Anything else is not taken, so the file stays loadable.
-        |text| {
-            (text.is_empty() || text.starts_with('/') || text.starts_with('~'))
-                .then(|| Change::ExportDir(text.to_string()))
-        },
-        change,
-    );
+    row(ui, theme, strings::SETTINGS_CURSOR_SHAPE, |ui| {
+        let (back, forward) = stepped(ui, theme, config.cursor_style.name());
+        if back {
+            *change = Some(Change::CursorStyle(config.cursor_style.previous()));
+        }
+        if forward {
+            *change = Some(Change::CursorStyle(config.cursor_style.next()));
+        }
+    });
+    row(ui, theme, strings::SETTINGS_CURSOR_BLINK, |ui| {
+        if let Some(on) = toggle(ui, config.cursor_blink) {
+            *change = Some(Change::CursorBlink(on));
+        }
+    });
+    row(ui, theme, strings::SETTINGS_LINK_KEY, |ui| {
+        let word = if config.link_key.is_empty() {
+            strings::SETTINGS_LINK_NONE
+        } else {
+            config.link_key.as_str()
+        };
+        let (back, forward) = stepped(ui, theme, word);
+        if back || forward {
+            let at = LINK_KEYS
+                .iter()
+                .position(|key| *key == config.link_key.as_str())
+                .unwrap_or(0);
+            let next = if forward {
+                (at + 1) % LINK_KEYS.len()
+            } else {
+                (at + LINK_KEYS.len() - 1) % LINK_KEYS.len()
+            };
+            *change = Some(Change::LinkKey(LINK_KEYS[next].to_string()));
+        }
+    });
+    row(ui, theme, strings::SETTINGS_EXPORT_DIR, |ui| {
+        let shown = if config.export_dir.trim().is_empty() {
+            strings::SETTINGS_EXPORT_HINT
+        } else {
+            config.export_dir.as_str()
+        };
+        ui.add_sized(
+            Vec2::new(160.0, ROW),
+            egui::Label::new(
+                RichText::new(shown)
+                    .size(12.0)
+                    .color(colour(theme.ui.text_muted)),
+            )
+            .truncate(),
+        );
+        if ui.button(strings::SETTINGS_EXPORT_CHOOSE).clicked() {
+            *change = Some(Change::ExportDirChoose);
+        }
+        if !config.export_dir.trim().is_empty()
+            && ui.button(strings::SETTINGS_EXPORT_CLEAR).clicked()
+        {
+            *change = Some(Change::ExportDirClear);
+        }
+    });
 }
 
 /// The user interface: the sidebar, the logo, the language placeholder and the status bar.

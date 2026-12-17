@@ -236,6 +236,10 @@ pub(super) fn import(ui: &mut egui::Ui, theme: &Theme, form: &mut Form) {
     let Some(hosts) = &form.hosts else {
         return;
     };
+    if ui.button(strings::PROFILE_IMPORT_ALL).clicked() {
+        form.import_all = Some(hosts.clone());
+        return;
+    }
     let mut picked = None;
     egui::ScrollArea::vertical()
         .max_height(140.0)
@@ -259,6 +263,7 @@ pub(super) fn import(ui: &mut egui::Ui, theme: &Theme, form: &mut Form) {
         form.user = host.user;
         form.port = host.port.to_string();
         form.hops = host.hops.join(", ");
+        form.key = host.key.unwrap_or_default();
         form.hosts = None;
     }
 }

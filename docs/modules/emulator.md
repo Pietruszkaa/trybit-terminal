@@ -14,13 +14,14 @@ Feeds output in, hands cells, titles, the cursor and the encoded input out. See 
 | `Emulator::new(geometry, policy)` | An emulator with no pty; input goes nowhere. Used by tests and fixtures. |
 | `Emulator::with_writer(geometry, policy, writer)` | The same, with the pty as the writer for encoded input. |
 | `feed(bytes)` | Parses program output. A chunk may end mid-sequence. |
-| `visible_cells()` | Rows of `Cell { ch, fg, bg, bold, italic, underline }`, with palette indices, true colour and reverse video already resolved. |
+| `visible_cells()` | Rows of `Cell { ch, fg, bg, bold, italic, underline, cursor }`, with palette indices, true colour and reverse video already resolved. `cursor` carries a bar or underline cursor mark for the painter. |
+| `hyperlink_at(row, col)` | The OSC 8 hyperlink URI on the visible cell, when one is set. |
 | `visible_lines()`, `scrollback_rows()` | Text, and the rows above the visible area. |
 | `history_lines()` | Text of every kept line, oldest first, including the visible rows, trimmed of blank ends. |
 | `restore_history(lines)` | Feeds saved lines back into a new emulator, with control characters made spaces. |
 | `default_colours()` | The palette's foreground and background. |
 | `key_down(Key, Mods)` | Encodes one key press into the writer. |
-| `resize(geometry)`, `title()`, `cursor_cell()` | The rest of what a pane needs. |
+| `resize(geometry)`, `title()`, `cursor_cell()` | The rest of what a pane needs. `CursorShape` and `CursorMark` are our own cursor types. |
 
 ## Invariants
 

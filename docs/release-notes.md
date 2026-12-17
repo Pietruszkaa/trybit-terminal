@@ -6,8 +6,11 @@ Released 2026-12-16. This is a pre-release for Linux on Wayland and X11.
 
 The working tree after this pre-release adds saved tabs and session restore
 (`session.toml`, with `ui.restore_session`), tab drag reorder, and a right-click tab menu
-for rename, pin or unpin and duplicate. The checks are in `docs/manual-verification.md`
-under Phase 9.
+for rename, pin or unpin and duplicate. Phase 10 adds the snippet group palette, system
+export directory chooser, full SSH config import with import all, cursor shape and blink
+settings, link opening with an optional modifier, command-profile migration and recent
+profiles in the palette. The checks are in `docs/manual-verification.md` under Phase 9 and
+Phase 10.
 
 ## What is in this release
 
@@ -44,10 +47,10 @@ under Phase 9.
 
 ## What is missing
 
-- Snippet groups launched by one chord in a palette-like list are not built. The
-  export directory is still typed in settings instead of chosen in a system dialog.
-- Cursor shape choices (block, bar, underline), cursor blinking and a key for opening
-  links are not built. Links are not opened from the terminal yet.
+- Links are opened from the terminal (OSC 8 and visible HTTP/HTTPS URLs), with an
+  optional link modifier key; cursor shape and blink are configurable in settings.
+  Snippet groups open in a palette-like list from one chord, and the export directory is
+  chosen through the system directory dialog.
 - Custom theme editing (colours, rounding, borders, terminal grid background, logo
   colours) and a theme-based app icon are planned after v1. The built-in themes still
   change the whole window now.
@@ -62,10 +65,10 @@ under Phase 9.
 - There is no Docker manager yet.
 - The terminal does not manage SSH keys itself and has no encrypted key export.
   It uses the system `ssh`, `~/.ssh/config`, the agent and `known_hosts`.
-- SSH port forwarding, a jump-host picker and importing all hosts from
-  `~/.ssh/config` at once are not built. One host can be imported at a time, and the
-  import copies only host, user, port and hops; it does not yet use full system SSH
-  config behavior such as jump chains, keys and Include or Match rules.
+- SSH port forwarding and a jump-host picker are not built. Importing from
+  `~/.ssh/config` now follows Include and resolves each literal Host alias with
+  `ssh -G`, keeping host aliases, jump chains, explicit IdentityFile and agent settings;
+  Import all creates every host at once.
 - Font downloading is not built; the font picker uses installed fonts, and the
   bundled font is Liberation Mono Nerd Font Mono.
 - Rendering limits: bold is synthetic (the normal glyph drawn twice), italic is a

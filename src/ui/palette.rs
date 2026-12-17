@@ -72,6 +72,8 @@ pub struct Entry {
     pub label: String,
     /// The chord that also runs it, when one does.
     pub chord: Option<String>,
+    /// How recently this profile was opened, 0 being the newest.
+    pub recent: Option<usize>,
 }
 
 fn entry(action: Action, label: &str, chord: Option<&str>) -> Entry {
@@ -79,6 +81,7 @@ fn entry(action: Action, label: &str, chord: Option<&str>) -> Entry {
         action,
         label: label.to_string(),
         chord: chord.map(str::to_string),
+        recent: None,
     }
 }
 
@@ -102,6 +105,7 @@ pub fn entries(config: &Config, tabs: &[Tab]) -> Vec<Entry> {
             action: Action::Key(action),
             label: action.label().to_string(),
             chord: chord(action),
+            recent: None,
         });
     }
     // Right and down carry the two split keys; left and up have no chord.
@@ -138,6 +142,7 @@ pub fn entries(config: &Config, tabs: &[Tab]) -> Vec<Entry> {
             action: Action::SelectTab(index),
             label: format!("{} {}: {}", strings::PALETTE_TAB, index + 1, tab.title),
             chord: None,
+            recent: None,
         });
     }
     out.push(entry(Action::CloseTab, strings::PALETTE_CLOSE_TAB, None));
@@ -168,20 +173,27 @@ pub fn entries(config: &Config, tabs: &[Tab]) -> Vec<Entry> {
     ));
     out.push(entry(Action::NewProfile, strings::PROFILE_NEW, None));
     for (index, profile) in config.profiles.iter().enumerate() {
+        let recent = config
+            .recent_profiles
+            .iter()
+            .position(|name| name == &profile.name);
         out.push(Entry {
             action: Action::OpenProfile(index),
             label: format!("{}: {}", strings::PALETTE_OPEN_PROFILE, profile.name),
             chord: None,
+            recent,
         });
         out.push(Entry {
             action: Action::EditProfile(index),
             label: format!("{}: {}", strings::PALETTE_EDIT_PROFILE, profile.name),
             chord: None,
+            recent: None,
         });
         out.push(Entry {
             action: Action::DeleteProfile(index),
             label: format!("{}: {}", strings::PALETTE_DELETE_PROFILE, profile.name),
             chord: None,
+            recent: None,
         });
     }
     out.push(entry(Action::NewSnippet, strings::SNIPPET_NEW, None));
@@ -190,6 +202,7 @@ pub fn entries(config: &Config, tabs: &[Tab]) -> Vec<Entry> {
             action: Action::RunSnippet(index),
             label: format!("{}: {}", strings::PALETTE_RUN_SNIPPET, snippet.name),
             chord: snippet.key.clone(),
+            recent: None,
         });
     }
     for name in Theme::names() {
@@ -197,6 +210,7 @@ pub fn entries(config: &Config, tabs: &[Tab]) -> Vec<Entry> {
             action: Action::Theme(name.to_string()),
             label: format!("{}: {name}", strings::PALETTE_THEME),
             chord: None,
+            recent: None,
         });
     }
     out
@@ -210,10 +224,18 @@ fn matches(entry: &Entry, query: &str) -> Option<i32> {
         .chord
         .as_deref()
         .and_then(|chord| crate::profile::score(chord, query));
-    match (label, chord) {
+    let score = match (label, chord) {
         (Some(a), Some(b)) => Some(a.max(b)),
         (a, b) => a.or(b),
+    }?;
+    if query.trim().is_empty() {
+        return Some(score);
     }
+    let bonus = entry
+        .recent
+        .map(|rank| 12usize.saturating_sub(rank) as i32)
+        .unwrap_or(0);
+    Some(score + bonus)
 }
 
 /// The rows that match `query`, best first. The sort is stable, so rows with the same

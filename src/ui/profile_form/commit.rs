@@ -1,11 +1,11 @@
 //! Applying the profile popup: keyring changes and the profile value built from the
 //! form's fields.
 
-use crate::config::{Profile, Ssh};
+use crate::config::{Profile, Snippet, Ssh};
 use crate::profile::Overrides;
 use crate::secrets::{self, Secret};
 
-use super::{Form, Kind};
+use super::Form;
 
 /// Applies the keyring changes and builds the profile from the form's fields. A keyring
 /// failure leaves the form open with an error that names the entry, never the password.
@@ -15,43 +15,38 @@ pub(super) fn commit(
     port: Option<u16>,
     font_size: Option<f32>,
 ) -> Result<Profile, String> {
-    if form.kind == Kind::Ssh {
-        let forgotten = form.forgotten.clone();
-        if !form.password.is_empty() {
-            let entry = form.credential.clone().unwrap_or_else(|| named.to_string());
-            secrets::store(&entry, &Secret::new(form.password.clone()))?;
-            if let Some(old) = forgotten.as_deref().filter(|old| *old != entry) {
-                secrets::remove(old)?;
-            }
-            form.password.clear();
-            form.credential = Some(entry);
-            form.forgotten = None;
-        } else if let Some(old) = forgotten {
-            secrets::remove(&old)?;
-            form.credential = None;
-            form.forgotten = None;
+    let forgotten = form.forgotten.clone();
+    if !form.password.is_empty() {
+        let entry = form.credential.clone().unwrap_or_else(|| named.to_string());
+        secrets::store(&entry, &Secret::new(form.password.clone()))?;
+        if let Some(old) = forgotten.as_deref().filter(|old| *old != entry) {
+            secrets::remove(old)?;
         }
+        form.password.clear();
+        form.credential = Some(entry);
+        form.forgotten = None;
+    } else if let Some(old) = forgotten {
+        secrets::remove(&old)?;
+        form.credential = None;
+        form.forgotten = None;
     }
-    let ssh = match form.kind {
-        Kind::Ssh => Some(Ssh {
-            host: form.host.trim().to_string(),
-            user: form.user.trim().to_string(),
-            port: port.unwrap_or(22),
-            hops: form
-                .hops
-                .split(',')
-                .map(str::trim)
-                .filter(|hop| !hop.is_empty())
-                .map(str::to_string)
-                .collect(),
-            key: match form.key.trim() {
-                "" => None,
-                key => Some(key.to_string()),
-            },
-            password: form.credential.clone(),
-        }),
-        Kind::Custom => None,
-    };
+    let ssh = Some(Ssh {
+        host: form.host.trim().to_string(),
+        user: form.user.trim().to_string(),
+        port: port.unwrap_or(22),
+        hops: form
+            .hops
+            .split(',')
+            .map(str::trim)
+            .filter(|hop| !hop.is_empty())
+            .map(str::to_string)
+            .collect(),
+        key: match form.key.trim() {
+            "" => None,
+            key => Some(key.to_string()),
+        },
+        password: form.credential.clone(),
+    });
     let look = Overrides {
         theme: clean(form.theme.clone()),
         font_family: clean(form.font_family.clone()),
@@ -62,16 +57,64 @@ pub(super) fn commit(
     };
     Ok(Profile {
         name: named.to_string(),
-        command: if ssh.is_some() {
-            String::new()
-        } else {
-            form.command.trim().to_string()
-        },
+        command: String::new(),
         ssh,
         icon: form.icon.trim().to_string(),
         colour: form.colour,
         look,
     })
+}
+
+/// The snippet an older command profile becomes: its name and command text, global.
+pub(super) fn migrate(form: &Form) -> Snippet {
+    let name = form.name.trim();
+    Snippet {
+        name: if name.is_empty() {
+            "command".to_string()
+        } else {
+            name.to_string()
+        },
+        text: form.command.trim().to_string(),
+        pins: Vec::new(),
+        key: None,
+    }
+}
+
+/// Builds one SSH profile per imported host, giving each a unique name.
+pub(super) fn profiles_from_hosts(
+    hosts: &[crate::ssh_config::Host],
+    existing: &[Profile],
+) -> Vec<Profile> {
+    let mut names: Vec<String> = existing
+        .iter()
+        .map(|profile| profile.name.clone())
+        .collect();
+    let mut out = Vec::new();
+    for host in hosts {
+        let mut name = host.name.clone();
+        let mut suffix = 2;
+        while names.contains(&name) {
+            name = format!("{}-{suffix}", host.name);
+            suffix += 1;
+        }
+        names.push(name.clone());
+        out.push(Profile {
+            name,
+            command: String::new(),
+            ssh: Some(Ssh {
+                host: host.host.clone(),
+                user: host.user.clone(),
+                port: host.port,
+                hops: host.hops.clone(),
+                key: host.key.clone(),
+                password: None,
+            }),
+            icon: String::new(),
+            colour: None,
+            look: Overrides::default(),
+        });
+    }
+    out
 }
 
 /// A trimmed non-empty string, or `None` so the global setting is inherited.
@@ -166,5 +209,51 @@ mod tests {
 
         std::env::remove_var(secrets::TOOL_ENV);
         let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn an_old_command_profile_migrates_to_a_snippet() {
+        let profile = Profile {
+            name: "build".to_string(),
+            command: "cargo watch".to_string(),
+            ssh: None,
+            icon: String::new(),
+            colour: None,
+            look: Overrides::default(),
+        };
+        let mut state = State::default();
+        state.open_edit(0, &profile);
+        let form = state.form.as_ref().expect("form");
+        assert!(
+            form.legacy,
+            "an older command profile shows the migration path"
+        );
+        let snippet = migrate(form);
+        assert_eq!(snippet.name, "build");
+        assert_eq!(snippet.text, "cargo watch");
+        assert!(snippet.pins.is_empty());
+        assert_eq!(snippet.key, None);
+    }
+
+    #[test]
+    fn importing_all_hosts_gives_each_profile_a_unique_name() {
+        let hosts = vec![crate::ssh_config::Host {
+            name: "box".to_string(),
+            host: "box".to_string(),
+            user: "me".to_string(),
+            port: 2222,
+            hops: vec!["gate".to_string()],
+            key: Some("~/.ssh/id_box".to_string()),
+        }];
+        let existing = vec![ssh_profile(None)];
+        let profiles = profiles_from_hosts(&hosts, &existing);
+        assert_eq!(profiles.len(), 1);
+        assert_eq!(profiles[0].name, "box-2");
+        let ssh = profiles[0].ssh.as_ref().expect("ssh");
+        assert_eq!(ssh.host, "box");
+        assert_eq!(ssh.user, "me");
+        assert_eq!(ssh.port, 2222);
+        assert_eq!(ssh.hops, ["gate"]);
+        assert_eq!(ssh.key.as_deref(), Some("~/.ssh/id_box"));
     }
 }

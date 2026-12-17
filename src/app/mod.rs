@@ -12,6 +12,7 @@ pub mod present;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use winit::application::ApplicationHandler;
 use winit::event::{ElementState, KeyEvent, MouseButton, WindowEvent};
@@ -19,9 +20,9 @@ use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy}
 use winit::keyboard::{Key as WinitKey, ModifiersState, NamedKey};
 use winit::window::{Window, WindowId};
 
-use crate::config::{self, Config};
+use crate::config::{self, Config, CursorStyle};
 use crate::emulator::Progress;
-use crate::emulator::{Cell, Geometry, Key, Mods, Policy};
+use crate::emulator::{Cell, CursorShape, Geometry, Key, Mods, Policy};
 use crate::font::Fonts;
 use crate::keys::{self, Action, Chord};
 use crate::mux::{Close, Direction, Mux, PaneId, Rect, Side};
@@ -47,7 +48,7 @@ use crate::ui::snippet_list;
 use crate::ui::strings;
 use crate::ui::title_bar::{Action as BarAction, Tab};
 use crate::ui::Chosen;
-use compose::{compose, pane_area, PaneView};
+use compose::{compose_with_cursor, pane_area, PaneView};
 use latency::{monotonic_ns, Latency};
 use present::Present;
 
@@ -55,6 +56,7 @@ use present::Present;
 enum Wake {
     Output,
     Config,
+    ExportDir(Option<String>),
 }
 
 /// Starts the window and runs until it closes.
@@ -129,6 +131,11 @@ struct App {
     /// no frame, so the program answers for the edges itself.
     pointer: (f64, f64),
     edge: Option<chrome::Edge>,
+    /// True while the pointer is over a link in the grid.
+    over_link: bool,
+    /// The cursor blink phase: on or off, and when it next changes.
+    blink_on: bool,
+    blink_at: Instant,
     /// `TRYBIT_FRAME_TIMING`: print what one frame costs. Off by default.
     frame_timing: bool,
     /// `TRYBIT_RESIZE_LOG`: print every resize the window hears, and the frame it drew,
@@ -203,6 +210,9 @@ impl App {
             mods: ModifiersState::empty(),
             pointer: (0.0, 0.0),
             edge: None,
+            over_link: false,
+            blink_on: true,
+            blink_at: Instant::now() + Duration::from_millis(530),
             frame_timing: std::env::var_os("TRYBIT_FRAME_TIMING").is_some(),
             resize_log: std::env::var_os("TRYBIT_RESIZE_LOG").is_some(),
             resized_at: None,
@@ -493,6 +503,7 @@ impl App {
             });
             if let Some(found) = found {
                 let changed = self.mux.as_mut().is_some_and(|mux| mux.select_tab(found));
+                self.record_recent_profile(&profile.name);
                 if changed {
                     self.relayout();
                 } else {
@@ -506,7 +517,18 @@ impl App {
             return;
         };
         let env = self.profile_env(&profile);
-        let _ = self.new_tab_with_env(&program, &args, &env, Some(&profile.name));
+        let pane = self.new_tab_with_env(&program, &args, &env, Some(&profile.name));
+        if pane.is_some_and(|pane| self.sessions.contains_key(&pane)) {
+            self.record_recent_profile(&profile.name);
+        }
+    }
+
+    /// Remembers a profile as the most recently opened one, newest first.
+    fn record_recent_profile(&mut self, name: &str) {
+        self.config.recent_profiles.retain(|recent| recent != name);
+        self.config.recent_profiles.insert(0, name.to_string());
+        self.config.recent_profiles.truncate(12);
+        self.save_config();
     }
 
     /// The cell under a point in physical pixels, or `None` when the point is not on
@@ -1003,17 +1025,46 @@ impl App {
         true
     }
 
-    /// Builds the cell grid the window draws.
+    /// Builds the cell grid the window draws, with the default block cursor.
     fn compose(&self) -> Vec<Vec<Cell>> {
+        self.compose_with(CursorStyle::Block, true)
+    }
+
+    /// Builds the cell grid with the configured cursor shape, and without the cursor
+    /// while it blinks off.
+    fn compose_with(&self, style: CursorStyle, show_cursor: bool) -> Vec<Vec<Cell>> {
         let Some(mux) = &self.mux else {
             return Vec::new();
         };
-        compose(mux, self.grid, &self.view_theme, |pane| {
+        let shape = match style {
+            CursorStyle::Block => CursorShape::Block,
+            CursorStyle::Bar => CursorShape::Bar,
+            CursorStyle::Underline => CursorShape::Underline,
+        };
+        compose_with_cursor(mux, self.grid, &self.view_theme, shape, |pane| {
             self.sessions.get(&pane).map(|session| PaneView {
                 cells: session.cells(),
-                cursor: session.cursor_cell(),
+                cursor: if show_cursor {
+                    session.cursor_cell()
+                } else {
+                    None
+                },
             })
         })
+    }
+
+    /// True while the focused pane shows a cursor, so the blink timer only runs then.
+    fn cursor_visible(&self) -> bool {
+        self.mux
+            .as_ref()
+            .and_then(|mux| self.sessions.get(&mux.focused()))
+            .is_some_and(|session| session.cursor_cell().is_some())
+    }
+
+    /// Starts the cursor's visible phase again, as input does.
+    fn reset_blink(&mut self) {
+        self.blink_on = true;
+        self.blink_at = Instant::now() + Duration::from_millis(530);
     }
 
     /// Sends a key to the focused pane, or runs a shortcut.
@@ -1021,6 +1072,7 @@ impl App {
         if event.state != ElementState::Pressed {
             return;
         }
+        self.reset_blink();
         // A chord the shell waits for is caught before anything else: the settings panel
         // or the snippet popup has the keys while it listens, so the key runs nothing but
         // the chord it becomes.
@@ -1203,6 +1255,25 @@ impl App {
                     self.save_profile(editing, *profile)
                 }
                 profile_form::Answer::Cancel => {}
+                profile_form::Answer::Migrate { index, snippet } => {
+                    self.migrate_profile(index, *snippet)
+                }
+                profile_form::Answer::Import(profiles) => {
+                    for profile in profiles {
+                        if !self
+                            .config
+                            .profiles
+                            .iter()
+                            .any(|existing| existing.name == profile.name)
+                        {
+                            self.config.profiles.push(profile);
+                        }
+                    }
+                    self.save_config();
+                    self.refresh_look(false);
+                    self.relayout();
+                    self.redraw();
+                }
             },
             Chosen::Settings(change) => self.apply_setting(change),
             Chosen::Session(choice) => {
@@ -1220,6 +1291,7 @@ impl App {
                 }
             }
             Chosen::Snippets(event) => self.handle_snippets(event),
+            Chosen::SnippetRun(index) => self.run_snippet(index, false),
             Chosen::Snippet(answer) => match answer {
                 snippet_form::Answer::Save { editing, snippet } => {
                     self.save_snippet(editing, snippet)
@@ -1285,6 +1357,30 @@ impl App {
                 eprintln!("pane {pane}: {message}");
             }
         }
+        self.redraw();
+    }
+
+    /// Turns an older command profile into a snippet and removes the profile.
+    fn migrate_profile(&mut self, index: usize, mut snippet: config::Snippet) {
+        if index >= self.config.profiles.len() || self.config.profiles[index].ssh.is_some() {
+            return;
+        }
+        let base = snippet.name.clone();
+        let mut suffix = 2;
+        while self
+            .config
+            .snippets
+            .iter()
+            .any(|existing| existing.name == snippet.name)
+        {
+            snippet.name = format!("{base}-{suffix}");
+            suffix += 1;
+        }
+        self.config.profiles.remove(index);
+        self.config.snippets.push(snippet);
+        self.save_config();
+        self.refresh_look(false);
+        self.relayout();
         self.redraw();
     }
 
@@ -1561,6 +1657,17 @@ impl App {
             }
             settings::Change::Scrollback(lines) => self.config.scrollback = lines,
             settings::Change::ExportDir(dir) => self.config.export_dir = dir,
+            settings::Change::ExportDirChoose => {
+                self.choose_export_dir();
+                return;
+            }
+            settings::Change::ExportDirClear => self.config.export_dir.clear(),
+            settings::Change::CursorStyle(style) => self.config.cursor_style = style,
+            settings::Change::CursorBlink(on) => {
+                self.config.cursor_blink = on;
+                self.reset_blink();
+            }
+            settings::Change::LinkKey(key) => self.config.link_key = key,
             settings::Change::DiskMounts(mounts) => {
                 self.config.disk_mounts = mounts.clone();
                 self.sampler.set_mounts(mounts);
@@ -1616,6 +1723,36 @@ impl App {
         self.fit_grid();
         self.relayout();
         self.redraw();
+    }
+
+    /// Opens the system directory chooser for the export directory, off the event loop.
+    fn choose_export_dir(&mut self) {
+        let proxy = self.proxy.clone();
+        let spawned = std::thread::Builder::new()
+            .name("export-dir".to_string())
+            .spawn(move || {
+                let output = std::process::Command::new("zenity")
+                    .args(["--file-selection", "--directory"])
+                    .output()
+                    .or_else(|_| {
+                        std::process::Command::new("kdialog")
+                            .args(["--getexistingdirectory", "."])
+                            .output()
+                    });
+                match output {
+                    Ok(output) if output.status.success() => {
+                        let path = String::from_utf8_lossy(&output.stdout).trim().to_string();
+                        if !path.is_empty() {
+                            let _ = proxy.send_event(Wake::ExportDir(Some(path)));
+                        }
+                    }
+                    Ok(_) => {}
+                    Err(err) => eprintln!("export: no directory chooser: {err}"),
+                }
+            });
+        if let Err(err) = spawned {
+            eprintln!("export: cannot start the directory chooser: {err}");
+        }
     }
 
     /// Writes the config over its file. A file that cannot be written says so and the
@@ -1721,6 +1858,12 @@ impl App {
             keys::Action::Palette => {
                 if let Some(shell) = &mut self.ui {
                     shell.toggle_palette();
+                }
+                self.redraw();
+            }
+            keys::Action::SnippetGroup => {
+                if let Some(shell) = &mut self.ui {
+                    shell.toggle_snippet_palette();
                 }
                 self.redraw();
             }
@@ -2111,8 +2254,24 @@ impl App {
         self.relayout();
     }
 
-    /// Remembers where the pointer is and puts the resize cursor on an edge. Called for
-    /// every move, so the cursor follows the strips exactly.
+    /// The link under the pointer, when the pointer is on a cell that holds one.
+    fn link_at_pointer(&self) -> Option<String> {
+        let point = self.cell_at(self.pointer.0, self.pointer.1)?;
+        let pane = self.pane_at(self.pointer.0, self.pointer.1)?;
+        let mux = self.mux.as_ref()?;
+        let rect = mux
+            .active_tab()
+            .rects(self.pane_area())
+            .into_iter()
+            .find(|(candidate, _)| *candidate == pane)?
+            .1;
+        let row = point.row.checked_sub(rect.y as usize)?;
+        let col = point.col.checked_sub(rect.x as usize)?;
+        self.sessions.get(&pane)?.link_at(row, col)
+    }
+
+    /// Remembers where the pointer is and puts the resize cursor on an edge, or the hand
+    /// over a link. Called for every move, so the cursor follows the strips exactly.
     fn on_pointer(&mut self, x: f64, y: f64) {
         self.pointer = (x, y);
         let Some(window) = &self.window else {
@@ -2124,11 +2283,17 @@ impl App {
             chrome::edge_at(self.pointer, (size.width, size.height), self.scale).filter(|_| {
                 !chrome::over_controls(self.pointer, (size.width, size.height), self.scale)
             });
-        if edge == self.edge {
+        let over_link = edge.is_none() && self.link_at_pointer().is_some();
+        if edge == self.edge && over_link == self.over_link {
             return;
         }
         self.edge = edge;
-        let cursor = edge.map_or(winit::window::CursorIcon::Default, chrome::Edge::cursor);
+        self.over_link = over_link;
+        let cursor = match edge {
+            Some(edge) => chrome::Edge::cursor(edge),
+            None if over_link => winit::window::CursorIcon::Pointer,
+            None => winit::window::CursorIcon::Default,
+        };
         window.set_cursor(cursor);
     }
 
@@ -2161,6 +2326,18 @@ impl App {
         }
         match (state, button) {
             (ElementState::Pressed, MouseButton::Left) => {
+                self.reset_blink();
+                if let Some(url) = self.link_at_pointer() {
+                    let ctrl = self.mods.control_key();
+                    let shift = self.mods.shift_key();
+                    let alt = self.mods.alt_key();
+                    if config::link_key_matches(&self.config.link_key, ctrl, shift, alt) {
+                        if let Err(message) = crate::links::open(&url) {
+                            eprintln!("{message}");
+                        }
+                        return;
+                    }
+                }
                 self.pointer_down = true;
                 // A press on a pane gives it the focus, before the press selects in it.
                 self.focus_pane_at(self.pointer.0, self.pointer.1);
@@ -2352,7 +2529,8 @@ impl App {
             }
         }
         self.fit_grid();
-        let mut screen = self.compose();
+        let show_cursor = !self.config.cursor_blink || self.blink_on;
+        let mut screen = self.compose_with(self.config.cursor_style, show_cursor);
         self.paint_selection(&mut screen);
         let bar = self.bar_px();
         let status = self.status_px();
@@ -2631,9 +2809,19 @@ impl ApplicationHandler<Wake> for App {
     }
 
     fn user_event(&mut self, event_loop: &ActiveEventLoop, event: Wake) {
-        if let Wake::Config = event {
-            self.reload();
-            return;
+        match event {
+            Wake::Config => {
+                self.reload();
+                return;
+            }
+            Wake::ExportDir(Some(dir)) => {
+                self.config.export_dir = dir;
+                self.save_config();
+                self.redraw();
+                return;
+            }
+            Wake::ExportDir(None) => return,
+            Wake::Output => {}
         }
         let mut changed = false;
         for session in self.sessions.values_mut() {
@@ -2696,7 +2884,23 @@ impl ApplicationHandler<Wake> for App {
         }
         if changed {
             self.latency.on_echo();
+            self.reset_blink();
             self.redraw();
+        }
+    }
+
+    fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        if self.config.cursor_blink && self.cursor_visible() {
+            let now = Instant::now();
+            if now >= self.blink_at {
+                self.blink_on = !self.blink_on;
+                self.blink_at = now + Duration::from_millis(530);
+                self.redraw();
+            }
+            event_loop.set_control_flow(ControlFlow::WaitUntil(self.blink_at));
+        } else {
+            self.blink_on = true;
+            event_loop.set_control_flow(ControlFlow::Wait);
         }
     }
 

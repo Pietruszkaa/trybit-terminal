@@ -26,11 +26,12 @@ password itself. The profile form's masked password field writes the value to th
 keyring and stores only that entry name in the config.
 
 A profile is either a `command` or an `ssh` table; a profile that names neither or
-both is refused when the file is read. New profiles start as SSH; the Command choice
-stays only for editing an older command profile, because snippets cover new commands.
-A font size must be 6 to 48 and a weight 100 to 900, the same limits as the global
-font settings. In the profile popup, theme, font family and font size are dropdown
-lists with `Use global` as the inheriting first entry.
+both is refused when the file is read. New profiles are SSH; the profile form has no
+Command choice. An older command profile still loads and starts, and editing it shows
+its command with a `Convert to snippet` button that turns the command into a global
+snippet and removes the profile. A font size must be 6 to 48 and a weight 100 to 900,
+the same limits as the global font settings. In the profile popup, theme, font family
+and font size are dropdown lists with `Use global` as the inheriting first entry.
 
 ## The look
 
@@ -60,7 +61,9 @@ Limits:
 whole query; a word start scores higher and adjacent letters score higher still.
 The matching rows are sorted by score, stably, so `Open profile` stays above
 `Edit profile` and `Delete profile` for the same profile. Typing two letters of a
-profile's name puts its open row on top; Enter opens it as a tab.
+profile's name puts its open row on top; Enter opens it as a tab. Opened profiles are
+remembered in `ui.recent_profiles`, newest first, and those rows receive a small rank
+bonus while a query is typed so recent profiles sit ahead of other matching profiles.
 
 ## SSH
 
@@ -75,6 +78,13 @@ environment:
 - `-J <hops>` when hops are set; a hop that names another profile is replaced by
   that profile's `user@host`.
 - `user@host` as the target.
+
+The profile form's `Import from ~/.ssh/config` reads literal `Host` aliases through
+`Include` files and asks `ssh -G -F <config> <alias>` for each alias, so `Match` rules,
+`HostName`, `User`, `Port`, `ProxyJump`, explicit `IdentityFile` and agent settings
+resolve as the system `ssh` resolves them. The alias is stored as the profile's host,
+so `ssh` still reads the config file; `Import all` creates one profile per host with a
+unique name.
 
 The user's `~/.ssh/config`, agent and `known_hosts` are otherwise in charge. When
 the child exits with an error, the pane's visible text is checked with

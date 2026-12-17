@@ -15,6 +15,7 @@ knows nothing about sessions or layout.
 | `src/app/latency.rs` | The input-latency probe, off unless a variable names a file. | nothing | `docs/modules/app.md` |
 | `src/app/present.rs` | `wp_presentation` feedback for our own surface, only while the probe is on. | `wayland-client`, `wayland-protocols` | `docs/modules/app.md` |
 | `src/colour.rs` | The program's only colour type: hex, blends. | nothing | `docs/modules/config-and-theme.md` |
+| `src/links.rs` | Finds HTTP/HTTPS URLs in a row and opens them with `xdg-open`. | nothing | `docs/specs/window-shell.md` |
 | `src/config/mod.rs` | The TOML config: defaults, validation, first-run file, SSH argument list. | `theme`, `serde`, `toml` | `docs/modules/config-and-theme.md` |
 | `src/profile/mod.rs` | Profile look overrides, their resolution over the config, and the launcher's search score. | `config` | `docs/specs/profiles-and-ssh.md` |
 | `src/ssh/mod.rs` | Host key refusal recognition and the askpass environment for the SSH child. | `config`, `secrets` | `docs/specs/profiles-and-ssh.md` |

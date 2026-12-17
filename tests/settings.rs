@@ -117,12 +117,12 @@ fn popup_width(state: &mut profile_form::State, profiles: &[Profile]) -> (f32, f
 }
 
 /// The SSH form used to draw its User field at full width beside Port, making the popup
-/// wider than the command form. Every form has the same frame width.
+/// wider than the new profile form. Every form has the same frame width.
 #[test]
 fn the_profile_popup_width_does_not_change_with_the_ssh_form() {
-    let mut command = profile_form::State::default();
-    command.open_new();
-    let (command_left, command_right) = popup_width(&mut command, &[]);
+    let mut fresh = profile_form::State::default();
+    fresh.open_new();
+    let (fresh_left, fresh_right) = popup_width(&mut fresh, &[]);
 
     let profile = Profile {
         name: "box".to_string(),
@@ -144,11 +144,11 @@ fn the_profile_popup_width_does_not_change_with_the_ssh_form() {
     let (ssh_left, ssh_right) = popup_width(&mut ssh, &[profile]);
 
     assert!(
-        (ssh_right - ssh_left - (command_right - command_left)).abs() < 1.0,
-        "command form spans {command_left}..{command_right}, SSH form spans {ssh_left}..{ssh_right}"
+        (ssh_right - ssh_left - (fresh_right - fresh_left)).abs() < 1.0,
+        "new form spans {fresh_left}..{fresh_right}, SSH form spans {ssh_left}..{ssh_right}"
     );
     assert!(
-        (ssh_left - command_left).abs() < 1.0 && (ssh_right - command_right).abs() < 1.0,
+        (ssh_left - fresh_left).abs() < 1.0 && (ssh_right - fresh_right).abs() < 1.0,
         "both forms are centred on the same edges"
     );
 }

@@ -10,7 +10,7 @@ use crate::ui::strings;
 use super::commit;
 use super::credentials;
 use super::widgets::{channels, colour, field, field_width, label};
-use super::{Answer, Form, Kind, FIELD, GAP, WIDTH};
+use super::{Answer, Form, FIELD, GAP, WIDTH};
 
 pub(super) fn body(
     ui: &mut egui::Ui,
@@ -20,89 +20,103 @@ pub(super) fn body(
     families: &[String],
     answer: &mut Option<Answer>,
 ) {
-    // The type decides which fields are drawn. New profiles start as SSH; a command
-    // profile from an older file can still be edited, but new commands belong in snippets.
-    ui.horizontal(|ui| {
-        ui.label(label(theme, strings::PROFILE_FORM_TYPE));
-        let mut kind = form.kind;
-        ui.selectable_value(&mut kind, Kind::Ssh, strings::PROFILE_TYPE_SSH);
-        if form.editing.is_some() || kind == Kind::Custom {
-            ui.selectable_value(&mut kind, Kind::Custom, strings::PROFILE_TYPE_CUSTOM);
-        }
-        form.kind = kind;
-    });
-    ui.add_space(2.0);
+    // Older command profiles are not edited as commands any more: they are offered as a
+    // snippet, which is where a command belongs now.
+    if form.legacy {
+        ui.label(
+            egui::RichText::new(strings::PROFILE_LEGACY_COMMAND)
+                .size(13.0)
+                .color(colour(theme.ui.text_muted)),
+        );
+        ui.add_space(6.0);
+        ui.label(
+            egui::RichText::new(&form.command)
+                .size(13.0)
+                .color(colour(theme.ui.text)),
+        );
+        ui.add_space(12.0);
+        ui.horizontal(|ui| {
+            if ui.button(strings::PROFILE_CANCEL).clicked() {
+                *answer = Some(Answer::Cancel);
+            }
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if ui.button(strings::PROFILE_MIGRATE).clicked() {
+                    *answer = Some(Answer::Migrate {
+                        index: form.editing.unwrap_or(0),
+                        snippet: Box::new(commit::migrate(form)),
+                    });
+                }
+            });
+        });
+        return;
+    }
+
     let focus = !form.focused;
     field(ui, theme, strings::PROFILE_FORM_NAME, &mut form.name, focus);
     form.focused = true;
 
-    match form.kind {
-        Kind::Custom => field(
-            ui,
-            theme,
-            strings::PROFILE_FORM_COMMAND,
-            &mut form.command,
-            false,
-        ),
-        Kind::Ssh => {
-            field(ui, theme, strings::PROFILE_FORM_HOST, &mut form.host, false);
-            ui.horizontal(|ui| {
-                // The user and the port share one row: they are short, and the popup is a
-                // form, not a list.
-                let port = 90.0;
-                let user = WIDTH - port - GAP;
-                ui.vertical(|ui| {
-                    ui.set_width(user);
-                    field_width(
-                        ui,
-                        theme,
-                        strings::PROFILE_FORM_USER,
-                        &mut form.user,
-                        false,
-                        user,
-                    );
-                });
-                ui.vertical(|ui| {
-                    ui.set_width(port);
-                    ui.label(label(theme, strings::PROFILE_FORM_PORT));
-                    ui.add_sized(
-                        Vec2::new(port, FIELD),
-                        egui::TextEdit::singleline(&mut form.port).hint_text("22"),
-                    );
-                    ui.add_space(GAP);
-                });
-            });
-            field(ui, theme, strings::PROFILE_FORM_HOPS, &mut form.hops, false);
-            let names: Vec<&str> = profiles
-                .iter()
-                .filter(|profile| profile.ssh.is_some())
-                .map(|profile| profile.name.as_str())
-                .collect();
-            let hint = if names.is_empty() {
-                strings::PROFILE_FORM_HOPS_HINT.to_string()
-            } else {
-                format!("{} {}", strings::PROFILE_FORM_HOPS_HINT, names.join(", "))
-            };
-            ui.label(
-                egui::RichText::new(hint)
-                    .size(12.0)
-                    .color(colour(theme.ui.text_muted)),
+    field(ui, theme, strings::PROFILE_FORM_HOST, &mut form.host, false);
+    ui.horizontal(|ui| {
+        // The user and the port share one row: they are short, and the popup is a form,
+        // not a list.
+        let port = 90.0;
+        let user = WIDTH - port - GAP;
+        ui.vertical(|ui| {
+            ui.set_width(user);
+            field_width(
+                ui,
+                theme,
+                strings::PROFILE_FORM_USER,
+                &mut form.user,
+                false,
+                user,
             );
-            ui.add_space(6.0);
-            credentials::import(ui, theme, form);
-
-            ui.add_space(6.0);
-            ui.label(
-                egui::RichText::new(strings::PROFILE_FORM_CREDENTIALS)
-                    .size(15.0)
-                    .strong(),
+        });
+        ui.vertical(|ui| {
+            ui.set_width(port);
+            ui.label(label(theme, strings::PROFILE_FORM_PORT));
+            ui.add_sized(
+                Vec2::new(port, FIELD),
+                egui::TextEdit::singleline(&mut form.port).hint_text("22"),
             );
-            // A path is chosen, never typed: a typed one is a path with a typo that only
-            // shows at connect time.
-            credentials::key(ui, theme, form);
-            credentials::password(ui, theme, form);
-        }
+            ui.add_space(GAP);
+        });
+    });
+    field(ui, theme, strings::PROFILE_FORM_HOPS, &mut form.hops, false);
+    let names: Vec<&str> = profiles
+        .iter()
+        .filter(|profile| profile.ssh.is_some())
+        .map(|profile| profile.name.as_str())
+        .collect();
+    let hint = if names.is_empty() {
+        strings::PROFILE_FORM_HOPS_HINT.to_string()
+    } else {
+        format!("{} {}", strings::PROFILE_FORM_HOPS_HINT, names.join(", "))
+    };
+    ui.label(
+        egui::RichText::new(hint)
+            .size(12.0)
+            .color(colour(theme.ui.text_muted)),
+    );
+    ui.add_space(6.0);
+    credentials::import(ui, theme, form);
+    if let Some(hosts) = form.import_all.take() {
+        *answer = Some(Answer::Import(commit::profiles_from_hosts(
+            &hosts, profiles,
+        )));
+        return;
     }
+
+    ui.add_space(6.0);
+    ui.label(
+        egui::RichText::new(strings::PROFILE_FORM_CREDENTIALS)
+            .size(15.0)
+            .strong(),
+    );
+    // A path is chosen, never typed: a typed one is a path with a typo that only shows at
+    // connect time.
+    credentials::key(ui, theme, form);
+    credentials::password(ui, theme, form);
 
     ui.add_space(10.0);
     ui.label(
@@ -141,25 +155,18 @@ pub(super) fn body(
             .filter(|size| FONT_SIZE.contains(size))
             .map(Some)
     };
-    let ready = match form.kind {
-        Kind::Custom => {
-            !named.is_empty() && !taken && !form.command.trim().is_empty() && size.is_some()
-        }
-        Kind::Ssh => {
-            !named.is_empty()
-                && !taken
-                && !form.host.trim().is_empty()
-                && port.is_some()
-                && port != Some(0)
-                && size.is_some()
-        }
-    };
+    let ready = !named.is_empty()
+        && !taken
+        && !form.host.trim().is_empty()
+        && port.is_some()
+        && port != Some(0)
+        && size.is_some();
     if !ready {
         let word = if taken {
             strings::PROFILE_NAME_TAKEN
-        } else if form.kind == Kind::Ssh && form.host.trim().is_empty() {
+        } else if form.host.trim().is_empty() {
             strings::PROFILE_NO_HOST
-        } else if form.kind == Kind::Ssh && (port == Some(0) || port.is_none()) {
+        } else if port == Some(0) || port.is_none() {
             strings::PROFILE_BAD_PORT
         } else if size.is_none() {
             strings::PROFILE_BAD_FONT_SIZE

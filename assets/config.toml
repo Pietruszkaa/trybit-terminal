@@ -19,6 +19,10 @@ font_weight = 400
 font_bold_family = ""
 font_bold_weight = 700
 
+# How the cursor looks: "block", "bar" or "underline". It blinks by default.
+cursor_style = "block"
+cursor_blink = true
+
 # The empty border around the grid, in pixels.
 margin = 0
 
@@ -77,6 +81,10 @@ close_profile_tabs = true
 # Whether open tabs, their splits, names, profiles, working directories and scrollback
 # are saved and restored between runs. false starts a fresh window and saves nothing.
 restore_session = true
+# The modifier a click must hold to open a link; empty opens on a plain click.
+link_key = ""
+# Profile names opened most recently, newest first, for the command palette.
+recent_profiles = []
 # The right sidebar: "folded" is the slim rail, where the names slide out on hover;
 # "dynamic" slides the whole panel out on hover; "unfolded" keeps it out, and the grid
 # gives it its width. Ctrl+Shift+B walks the three.
@@ -103,6 +111,7 @@ paste = "Ctrl+Shift+V"
 sidebar_mode = "Ctrl+Shift+B"
 settings = "Ctrl+Shift+S"
 palette = "Ctrl+Shift+P"
+snippet_group = "Ctrl+Shift+Space"
 
 # What the status bar shows: the machine's processor, memory, disks and network, and the
 # progress a program reports with `OSC 9;4`. Each one is a switch of its own.

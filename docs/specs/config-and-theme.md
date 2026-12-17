@@ -30,6 +30,8 @@ font_size = 14.0          # 6 to 48
 font_weight = 400         # 100 to 900, as Tabby's font weight
 font_bold_family = ""     # empty: the normal family
 font_bold_weight = 700    # 100 to 900
+cursor_style = "block"    # block, bar or underline
+cursor_blink = true       # false keeps the cursor steady
 margin = 0                # 0 to 64 px of empty border around the grid
 export_dir = ""           # where Export to file writes; empty: beside the program
 scrollback = 3500         # 0 to 1,000,000
@@ -38,6 +40,8 @@ logo = true                # false hides the logo and moves the tabs left
 status_bar = true         # the off switch for the band at the bottom
 close_profile_tabs = true # close a profile tab when its session ends by itself
 restore_session = true    # false saves nothing and starts a fresh window
+link_key = ""             # empty opens on a plain click; else Ctrl, Shift, Alt or a combo
+recent_profiles = []      # names opened most recently, newest first
 sidebar = "folded"         # folded, dynamic or unfolded
 sidebar_width = 176       # the unfolded panel's width; a drag writes it, 112 to 360
 [keys]                    # one chord per action; an action named here takes its chord
@@ -45,6 +49,7 @@ new_tab = "Ctrl+Shift+T"
 sidebar_mode = "Ctrl+Shift+B" # a missing action keeps its default chord
 focus_left = "Ctrl+Shift+Alt+Left"
 palette = "Ctrl+Shift+P"
+snippet_group = "Ctrl+Shift+Space"
 [status]
 style = "percent"         # or "bars": a small bar instead of a percentage
 [profiles]                # optional: a name and the command it starts
@@ -92,7 +97,16 @@ override the global look while its tab has the keyboard (see `docs/specs/profile
 
 `export_dir` is a path from the root, or a path that starts with `~`, and the app makes
 the directory when it is not there. Empty means the program's own directory, the same
-as before the key existed.
+as before the key existed. The settings panel chooses the directory with the desktop's
+directory dialog (`zenity`, or `kdialog` when zenity is absent).
+
+`cursor_style` picks the cursor shape, and `cursor_blink` switches blinking off when
+false. `ui.link_key` is the modifier a click must hold to open a link; empty opens on a
+plain click, and the other values are `Ctrl`, `Shift`, `Alt`, `Ctrl+Shift`, `Ctrl+Alt`,
+`Shift+Alt` and `Ctrl+Shift+Alt`. `ui.recent_profiles` is written by the app when a
+profile opens and ranks those profiles first in the command palette. Old command
+profiles in `[profiles]` still load and start; the profile form offers to turn one into a
+snippet and no longer offers a Command type.
 
 `ui.restore_session` saves the open window in `session.toml` beside the config file when
 the app exits, and restores it on the next start. It puts back tabs, splits, the active

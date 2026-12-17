@@ -2,8 +2,8 @@
 //! window; one of them also writes a picture to look at. The title bar is not here: it is
 //! drawn with egui above the grid, and `tests/title_bar/` covers it.
 
-use trybit_terminal::app::compose::{compose, pane_area, PaneView};
-use trybit_terminal::emulator::{Cell, Emulator, Geometry, Policy};
+use trybit_terminal::app::compose::{compose, compose_with_cursor, pane_area, PaneView};
+use trybit_terminal::emulator::{Cell, CursorShape, Emulator, Geometry, Policy};
 use trybit_terminal::mux::{Axis, Mux};
 use trybit_terminal::render::offscreen::{write_png, Offscreen};
 use trybit_terminal::theme::Theme;
@@ -101,6 +101,24 @@ fn the_cursor_of_the_focused_pane_is_reversed() {
         "the cursor paints the text colour as its background"
     );
     assert_eq!(cursor.fg, plain.bg);
+}
+
+#[test]
+fn a_bar_cursor_marks_the_cell_without_swapping_its_colours() {
+    let mux = Mux::new(0);
+    let theme = theme();
+    let screen = compose_with_cursor(&mux, (40, 10), &theme, CursorShape::Bar, |_pane| {
+        Some(view("abc", Some((1, 0))))
+    });
+    let cursor = &screen[0][1];
+    assert_eq!(cursor.ch, 'b');
+    assert_eq!(cursor.cursor.map(|mark| mark.shape), Some(CursorShape::Bar));
+    assert_eq!(
+        cursor.cursor.map(|mark| mark.colour),
+        Some(theme.terminal.cursor)
+    );
+    assert_eq!(cursor.fg, screen[0][0].fg, "the text keeps its colour");
+    assert_eq!(cursor.bg, screen[0][0].bg, "the background is not swapped");
 }
 
 #[test]

@@ -9,7 +9,7 @@ use winit::window::Window;
 
 use super::icons::Icon;
 use crate::colour::Colour;
-use crate::config::{Config, Profile, Snippet, Status, StatusStyle};
+use crate::config::{Config, CursorStyle, Profile, Snippet, Status, StatusStyle};
 use crate::emulator::Progress;
 use crate::stats::Stats;
 use crate::theme::Theme;
@@ -23,6 +23,7 @@ use super::settings;
 use super::sidebar;
 use super::snippet_form;
 use super::snippet_list;
+use super::snippet_palette;
 use super::status_bar;
 use super::switcher;
 use super::title_bar::{self, Bar, Tab};
@@ -63,6 +64,8 @@ pub struct Shell {
     snippet_form: snippet_form::State,
     /// The search list over every window action.
     palette: palette::State,
+    /// The search list over the snippets that run in the active profile.
+    snippet_palette: snippet_palette::State,
     /// The list of tabs shown while `Ctrl+Tab` walks them.
     switcher: switcher::State,
     /// The settings panel at the bottom-left of the window.
@@ -112,6 +115,10 @@ struct FrameConfig {
     logo: bool,
     status_bar: bool,
     restore_session: bool,
+    export_dir: String,
+    cursor_style: CursorStyle,
+    cursor_blink: bool,
+    link_key: String,
     status: Status,
     status_style: StatusStyle,
     profiles: Vec<Profile>,
@@ -152,6 +159,7 @@ impl Shell {
             snippets: snippet_list::State::default(),
             snippet_form: snippet_form::State::default(),
             palette: palette::State::default(),
+            snippet_palette: snippet_palette::State::default(),
             switcher: switcher::State::default(),
             settings: settings::State::default(),
             session_notice: session_notice::State::default(),
@@ -245,6 +253,10 @@ impl Shell {
                 logo: config.logo,
                 status_bar: config.status_bar,
                 restore_session: config.restore_session,
+                export_dir: config.export_dir.clone(),
+                cursor_style: config.cursor_style,
+                cursor_blink: config.cursor_blink,
+                link_key: config.link_key.clone(),
                 status: config.status,
                 status_style: config.status_style,
                 profiles: config.profiles.clone(),
@@ -342,6 +354,27 @@ impl Shell {
                     .show(ctx, theme, &config.profiles, &config.snippets)
             {
                 chosen = Some(Chosen::Snippet(answer));
+            }
+            // The snippet group palette lists the snippets that run in the active profile.
+            if self.snippet_palette.is_open() {
+                let rows: Vec<snippet_list::Row<'_>> = config
+                    .snippets
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, snippet)| {
+                        snippet.pins.is_empty()
+                            || profile
+                                .is_some_and(|name| snippet.pins.iter().any(|pin| pin == name))
+                    })
+                    .map(|(index, snippet)| snippet_list::Row {
+                        index,
+                        name: &snippet.name,
+                        text: &snippet.text,
+                    })
+                    .collect();
+                if let Some(index) = self.snippet_palette.show(ctx, theme, &rows) {
+                    chosen = Some(Chosen::SnippetRun(index));
+                }
             }
             // The palette is drawn last: it sits over every other surface while it is out.
             if let Some(action) = self.palette.show(ctx, theme, config, tabs) {
@@ -489,6 +522,16 @@ impl Shell {
         self.context.request_repaint();
     }
 
+    /// Opens the snippet group palette, or closes it when it is already out.
+    pub fn toggle_snippet_palette(&mut self) {
+        if self.snippet_palette.is_open() {
+            self.snippet_palette.close();
+        } else {
+            self.snippet_palette.open();
+        }
+        self.context.request_repaint();
+    }
+
     /// Opens or closes the settings panel.
     pub fn toggle_settings(&mut self) {
         self.settings.toggle();
@@ -510,6 +553,7 @@ impl Shell {
             || self.snippets.is_open()
             || self.snippet_form.is_open()
             || self.palette.is_open()
+            || self.snippet_palette.is_open()
             || self.bar.menu_open()
             || self.session_notice.is_open()
     }
@@ -577,6 +621,7 @@ impl Shell {
         self.form.is_open()
             || self.snippet_form.is_open()
             || self.palette.is_open()
+            || self.snippet_palette.is_open()
             || self.session_notice.is_open()
             || self.bar.renaming()
             || self.context.wants_keyboard_input()
@@ -591,6 +636,7 @@ impl Shell {
         self.snippets.close();
         self.snippet_form.close();
         self.palette.close();
+        self.snippet_palette.close();
         self.switcher.close();
         self.settings.close();
         self.bar.close_menu();

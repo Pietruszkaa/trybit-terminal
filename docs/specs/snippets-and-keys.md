@@ -64,6 +64,12 @@ in use is refused with the name of the action that has it. The file keeps a `[ke
 table: `sidebar_mode = "Ctrl+Shift+B"`. The palette's own `Ctrl+Shift+P` opens the search
 list over every window action (`docs/specs/window-shell.md`).
 
+The `Snippet group` action (`Ctrl+Shift+Space` by default) opens a palette-like list of
+the snippets that run in the active profile: its pinned snippets and the global ones.
+The list has a search field, arrow and Enter selection and a press on a row; a chosen
+snippet types into the focused pane as a press on the snippet list's row does. Existing
+per-snippet chords and profile pins still apply.
+
 A snippet's own `key` is caught the same way, in the snippet popup: a press on its `Key`
 button starts listening, the next chord becomes the key, and `Escape` keeps the old one.
 A chord a window action already answers is refused, and the popup says which action has

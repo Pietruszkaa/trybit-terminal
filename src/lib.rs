@@ -11,6 +11,7 @@ pub mod config;
 pub mod emulator;
 pub mod font;
 pub mod keys;
+pub mod links;
 pub mod mux;
 pub mod profile;
 pub mod pty;

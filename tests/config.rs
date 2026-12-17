@@ -647,3 +647,60 @@ fn an_ssh_profile_keeps_only_the_keyring_entry_name() {
     let back = parse(&written).expect("the written file");
     assert_eq!(back.profiles, config.profiles);
 }
+
+#[test]
+fn the_cursor_shape_and_blink_are_the_ones_the_file_names() {
+    use trybit_terminal::config::CursorStyle;
+    let defaults = parse(DEFAULT_TOML).expect("the default file");
+    assert_eq!(defaults.cursor_style, CursorStyle::Block);
+    assert!(defaults.cursor_blink);
+    for (name, style) in [
+        ("block", CursorStyle::Block),
+        ("bar", CursorStyle::Bar),
+        ("underline", CursorStyle::Underline),
+    ] {
+        let config = parse(&format!(
+            "cursor_style = \"{name}\"\ncursor_blink = false\n"
+        ))
+        .expect(name);
+        assert_eq!(config.cursor_style, style);
+        assert!(!config.cursor_blink);
+        assert!(config
+            .to_toml()
+            .contains(&format!("cursor_style = \"{name}\"")));
+    }
+    let err = parse("cursor_style = \"beam\"\n").expect_err("unknown style");
+    assert!(err.contains("cursor_style"), "{err}");
+}
+
+#[test]
+fn link_key_and_recent_profiles_round_trip() {
+    use trybit_terminal::config::{link_key_matches, link_key_text, parse_link_key};
+    let config = parse(
+        "[ui]\nlink_key = \"shift+ctrl\"\n\
+         recent_profiles = [\"work\", \" home \", \"work\", \"\"]\n",
+    )
+    .expect("link key and recents");
+    assert_eq!(config.link_key, "Ctrl+Shift");
+    assert_eq!(config.recent_profiles, ["work", "home"]);
+    assert_eq!(link_key_text("ctrl+shift"), Some("Ctrl+Shift".to_string()));
+    assert_eq!(parse_link_key(""), Some((false, false, false)));
+    assert!(link_key_matches("Ctrl+Shift", true, true, false));
+    assert!(!link_key_matches("Ctrl+Shift", true, false, false));
+    let back = parse(&config.to_toml()).expect("the written file");
+    assert_eq!(back.link_key, config.link_key);
+    assert_eq!(back.recent_profiles, config.recent_profiles);
+    let err = parse("[ui]\nlink_key = \"Meta\"\n").expect_err("unknown modifier");
+    assert!(err.contains("ui.link_key"), "{err}");
+}
+
+#[test]
+fn the_snippet_group_action_has_its_own_chord() {
+    let config = parse(DEFAULT_TOML).expect("the default file");
+    assert_eq!(config.keys.chord(Action::SnippetGroup), "Ctrl+Shift+Space");
+    let custom = parse("[keys]\nsnippet_group = \"Ctrl+Shift+G\"\n").expect("a chord");
+    assert_eq!(custom.keys.chord(Action::SnippetGroup), "Ctrl+Shift+G");
+    assert!(custom
+        .to_toml()
+        .contains("snippet_group = \"Ctrl+Shift+G\""));
+}

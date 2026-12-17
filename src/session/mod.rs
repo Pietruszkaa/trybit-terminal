@@ -241,6 +241,16 @@ impl Session {
         self.emulator.cursor_cell()
     }
 
+    /// The link on the visible cell at `row` and `col`: an OSC 8 hyperlink when the
+    /// program set one, else an HTTP or HTTPS URL in the row's text.
+    pub fn link_at(&self, row: usize, col: usize) -> Option<String> {
+        if let Some(url) = self.emulator.hyperlink_at(row, col) {
+            return Some(url);
+        }
+        let text = self.emulator.visible_row_text(row)?;
+        crate::links::at(&text, col)
+    }
+
     /// The child's exit code, once it has ended.
     pub fn exit_code(&mut self) -> Option<u32> {
         if self.exit_code.is_none() {

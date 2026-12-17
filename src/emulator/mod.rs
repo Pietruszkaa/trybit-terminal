@@ -98,6 +98,22 @@ fn from_srgba(colour: (f32, f32, f32, f32)) -> Colour {
     }
 }
 
+/// The shape of the terminal cursor.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum CursorShape {
+    #[default]
+    Block,
+    Bar,
+    Underline,
+}
+
+/// A cursor drawn over a cell instead of reversing its colours.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CursorMark {
+    pub shape: CursorShape,
+    pub colour: Colour,
+}
+
 /// One cell: the character in it, the colours to draw it with, and its weight and
 /// decorations.
 ///
@@ -110,6 +126,8 @@ pub struct Cell {
     pub bold: bool,
     pub italic: bool,
     pub underline: bool,
+    /// A bar or underline cursor drawn over this cell, when one sits here.
+    pub cursor: Option<CursorMark>,
 }
 
 /// How far along the program says it is, in our own words.
@@ -309,6 +327,21 @@ impl Emulator {
         Some((cursor.x, cursor.y.max(0) as usize))
     }
 
+    /// The OSC 8 hyperlink on the visible cell at `row` and `col`, when one is there.
+    pub fn hyperlink_at(&self, row: usize, col: usize) -> Option<String> {
+        let screen = self.term.screen();
+        let start = screen.phys_row(0).saturating_sub(self.scroll);
+        let end = start + screen.physical_rows;
+        let lines = screen.lines_in_phys_range(start..end);
+        let line = lines.get(row)?;
+        for cell in line.visible_cells() {
+            if cell.cell_index() == col {
+                return cell.attrs().hyperlink().map(|link| link.uri().to_string());
+            }
+        }
+        None
+    }
+
     /// Takes the colours from `theme`: the ANSI 16, the default pair, the cursor and
     /// the selection. The emulator keeps its own copy, so a theme change is one call.
     pub fn set_theme(&mut self, theme: &Theme) {
@@ -336,6 +369,7 @@ impl Emulator {
             bold: false,
             italic: false,
             underline: false,
+            cursor: None,
         };
         let screen = self.term.screen();
         // The view may sit above the newest line: the rows come from the scrollback then.
@@ -365,11 +399,22 @@ impl Emulator {
                         bold: attrs.intensity() == Intensity::Bold,
                         italic: attrs.italic(),
                         underline: attrs.underline() != Underline::None,
+                        cursor: None,
                     };
                 }
                 row
             })
             .collect()
+    }
+
+    /// The text of one visible row, without allocating the whole screen for it.
+    pub fn visible_row_text(&self, row: usize) -> Option<String> {
+        let screen = self.term.screen();
+        let start = screen.phys_row(0).saturating_sub(self.scroll);
+        let end = start + screen.physical_rows;
+        let lines = screen.lines_in_phys_range(start..end);
+        let line = lines.get(row)?;
+        Some(line.as_str().chars().collect())
     }
 
     /// Feed program output. A chunk may end in the middle of an escape sequence.

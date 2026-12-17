@@ -25,11 +25,12 @@ pub enum Action {
     SidebarMode,
     Settings,
     Palette,
+    SnippetGroup,
 }
 
 impl Action {
     /// Every action, in the order the panel lists them.
-    pub const ALL: [Action; 13] = [
+    pub const ALL: [Action; 14] = [
         Action::NewTab,
         Action::ClosePane,
         Action::SplitHorizontal,
@@ -43,6 +44,7 @@ impl Action {
         Action::SidebarMode,
         Action::Settings,
         Action::Palette,
+        Action::SnippetGroup,
     ];
 
     /// The name the file uses, as `[keys] new_tab = "Ctrl+Shift+T"`.
@@ -61,6 +63,7 @@ impl Action {
             Action::SidebarMode => "sidebar_mode",
             Action::Settings => "settings",
             Action::Palette => "palette",
+            Action::SnippetGroup => "snippet_group",
         }
     }
 
@@ -80,6 +83,7 @@ impl Action {
             Action::SidebarMode => strings::KEYS_SIDEBAR,
             Action::Settings => strings::KEYS_SETTINGS,
             Action::Palette => strings::KEYS_PALETTE,
+            Action::SnippetGroup => strings::KEYS_SNIPPET_GROUP,
         }
     }
 
@@ -101,6 +105,7 @@ impl Action {
             Action::SidebarMode => "Ctrl+Shift+B",
             Action::Settings => "Ctrl+Shift+S",
             Action::Palette => "Ctrl+Shift+P",
+            Action::SnippetGroup => "Ctrl+Shift+Space",
         }
     }
 }

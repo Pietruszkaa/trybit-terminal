@@ -6,6 +6,35 @@ These checks are for a person at the standard desktop session, with the project
 built from the working tree. Internal tests cover the headless paths; the boxes
 stay open until the owner sees them in the running window.
 
+## Phase 10: terminal and snippet workflow
+
+Use a scratch config so the real config stays untouched:
+`TRYBIT_TERMINAL_CONFIG=/tmp/trybit-check/config.toml`.
+
+- [ ] Press `Ctrl+Shift+Space` on a profile tab: the snippet group palette lists that
+  profile's pinned snippets and the global snippets. Typing filters, arrows move, Enter
+  or a press runs the chosen snippet in the focused pane. Escape and outside clicks close
+  it; per-snippet chords still work.
+- [ ] Settings > Terminal: choose an export directory with `Choose…`; the desktop
+  directory dialog opens and the chosen path is saved. `Clear` returns to beside the
+  program. Export to file writes into the chosen directory.
+- [ ] Mirror a `~/.ssh/config` with a Host alias, Include, Match, ProxyJump and an
+  explicit IdentityFile. The profile form's import list shows the aliases; picking one
+  fills host/user/port/hops/key, and `Import all` adds one profile per host. Opening an
+  imported host runs system `ssh` with the alias as the target so the config applies.
+- [ ] Settings > Terminal cursor shape walks block, bar and underline; each draws that
+  shape. Turning cursor blinking off keeps the cursor steady; input brings a blinked-off
+  cursor back.
+- [ ] Move the pointer over an `https://` link or an OSC 8 link: the cursor becomes a
+  hand. With `ui.link_key = ""` a plain click opens it in the desktop browser. With
+  `Ctrl` set, a plain click selects text and Ctrl+click opens the link.
+- [ ] Edit an older command profile: the form shows its command and `Convert to snippet`
+  instead of a Command type. Converting creates a global snippet and removes the profile;
+  old command profiles still start from the config.
+- [ ] Open profiles, then open the command palette and type part of a name: recently
+  opened profiles rank ahead of other matching profiles, and `ui.recent_profiles` is
+  written newest first in the config.
+
 ## Phase 9: tabs and session restore
 
 Use a scratch config so the real session file stays untouched:

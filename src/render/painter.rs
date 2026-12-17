@@ -1,7 +1,7 @@
 //! The drawing work shared by the window and the offscreen renderer: one atlas,
 //! one pipeline, one instance buffer.
 
-use crate::emulator::{Cell, Colour};
+use crate::emulator::{Cell, Colour, CursorShape};
 use crate::font::Fonts;
 use crate::render::atlas::{Atlas, GlyphKey};
 
@@ -363,7 +363,7 @@ impl Painter {
             let y = row as f32 * cell_h;
             for (col, cell) in line.iter().enumerate() {
                 let custom_bg = cell.bg != background;
-                if !custom_bg && cell.ch == ' ' && !cell.underline {
+                if !custom_bg && cell.ch == ' ' && !cell.underline && cell.cursor.is_none() {
                     continue;
                 }
                 let x = col as f32 * cell_w;
@@ -405,6 +405,34 @@ impl Painter {
                         solid_rect,
                         cell.fg.rgba(),
                     );
+                }
+                if let Some(mark) = cell.cursor {
+                    match mark.shape {
+                        CursorShape::Block => push_quad(
+                            &mut foreground,
+                            [x, y, cell_w, cell_h],
+                            solid_rect,
+                            mark.colour.rgba(),
+                        ),
+                        CursorShape::Bar => {
+                            let width = 2.0f32.max((cell_w * 0.14).round());
+                            push_quad(
+                                &mut foreground,
+                                [x, y, width, cell_h],
+                                solid_rect,
+                                mark.colour.rgba(),
+                            );
+                        }
+                        CursorShape::Underline => {
+                            let thickness = 2.0f32.max((cell_h * 0.1).round());
+                            push_quad(
+                                &mut foreground,
+                                [x, y + cell_h - thickness, cell_w, thickness],
+                                solid_rect,
+                                mark.colour.rgba(),
+                            );
+                        }
+                    }
                 }
             }
         }
