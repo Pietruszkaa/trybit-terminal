@@ -835,8 +835,9 @@ fn face(db: &fontdb::Database, family: &str) -> Option<(String, Vec<u8>)> {
 }
 
 /// The desktop's own UI face, so the bar's words look like the rest of the desktop rather
-/// than like the terminal. The generic sans family is asked first; a database that answers
-/// nothing for it is asked for the families a desktop most often has by name.
+/// than like the terminal. The families a desktop most often has are asked by name first,
+/// in a fixed order, so a new fontconfig alias cannot change the bar's face under us; the
+/// generic sans family is the fallback for a machine with none of them.
 fn ui_face(db: &fontdb::Database) -> Option<(String, Vec<u8>)> {
     const NAMED: [&str; 4] = ["Noto Sans", "DejaVu Sans", "Liberation Sans", "Cantarell"];
     let generic = [fontdb::Family::SansSerif];
@@ -844,7 +845,7 @@ fn ui_face(db: &fontdb::Database) -> Option<(String, Vec<u8>)> {
         .iter()
         .map(|name| fontdb::Family::Name(name))
         .collect();
-    for families in [&generic[..], &named[..]] {
+    for families in [&named[..], &generic[..]] {
         let query = fontdb::Query {
             families,
             weight: fontdb::Weight::NORMAL,

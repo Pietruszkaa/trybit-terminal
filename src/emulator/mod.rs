@@ -356,6 +356,13 @@ impl Emulator {
         )
     }
 
+    /// The physical line number of the top visible row. A selection is kept in these
+    /// numbers, so it stays on its text when the view scrolls.
+    pub fn visible_first_line(&self) -> usize {
+        let screen = self.term.screen();
+        screen.phys_row(0).saturating_sub(self.scroll)
+    }
+
     /// The visible rows, one entry per cell, with the character and its two colours.
     ///
     /// The adapter resolves palette indices and true colour here, and swaps the
