@@ -590,6 +590,11 @@ impl App {
         let Some(point) = self.cell_at(self.pointer.0, self.pointer.1) else {
             return;
         };
+        let first_line = self.visible_first_line();
+        let point = CellPoint {
+            row: point.row + first_line,
+            col: point.col,
+        };
         let Some(selection) = &mut self.selection else {
             return;
         };
@@ -598,6 +603,15 @@ impl App {
         }
         selection.head = point;
         self.redraw();
+    }
+
+    /// The physical line number of the focused pane's top visible row.
+    fn visible_first_line(&self) -> usize {
+        self.mux
+            .as_ref()
+            .and_then(|mux| self.sessions.get(&mux.focused()))
+            .map(Session::visible_first_line)
+            .unwrap_or(0)
     }
 
     /// The last column of `line` that holds a character other than a space.
@@ -609,7 +623,9 @@ impl App {
     /// not part of it, and neither is the empty space right of the last character. So a
     /// drag that ends in the empty screen selects only the text it passed over.
     fn selection_bounds(&self, screen: &[Vec<Cell>]) -> Option<(CellPoint, CellPoint)> {
-        let (start, end) = self.selection?.bounds(screen.len())?;
+        let (start, end) = self
+            .selection?
+            .bounds(screen.len(), self.visible_first_line())?;
         let has_text = |row: usize| Self::text_end(&screen[row]).is_some();
         let start_row = (start.row..=end.row).find(|&row| has_text(row))?;
         let end_row = (start_row..=end.row).rev().find(|&row| has_text(row))?;
@@ -2456,6 +2472,7 @@ impl App {
                 // Only a line with text starts a selection: the empty part of the screen
                 // below the last line holds nothing to select.
                 let screen = self.compose();
+                let first_line = self.visible_first_line();
                 self.selection = self
                     .cell_at(self.pointer.0, self.pointer.1)
                     .filter(|point| {
@@ -2463,9 +2480,15 @@ impl App {
                             .get(point.row)
                             .is_some_and(|line| Self::text_end(line).is_some())
                     })
-                    .map(|point| Selection {
-                        anchor: point,
-                        head: point,
+                    .map(|point| {
+                        let point = CellPoint {
+                            row: point.row + first_line,
+                            col: point.col,
+                        };
+                        Selection {
+                            anchor: point,
+                            head: point,
+                        }
                     });
                 self.redraw();
             }
@@ -3211,7 +3234,9 @@ struct CellPoint {
 }
 
 /// What the pointer selected: the cell the press landed on, and the cell under the
-/// pointer now. The two may come in either order, so `bounds` puts them right.
+/// pointer now. The two may come in either order, so `bounds` puts them right. Rows are
+/// physical line numbers, not screen rows, so the selection stays on its text when the
+/// view scrolls over the scrollback.
 #[derive(Debug, Clone, Copy)]
 struct Selection {
     anchor: CellPoint,
@@ -3219,9 +3244,11 @@ struct Selection {
 }
 
 impl Selection {
-    /// The first and the last cell of the selection, or `None` when both ends are the
-    /// same cell or the grid is empty. Every point is kept inside `rows`.
-    fn bounds(&self, rows: usize) -> Option<(CellPoint, CellPoint)> {
+    /// The first and the last cell of the selection in the visible rows, for a view whose
+    /// top row is physical line `first_line`. The part of the selection above or below the
+    /// view is cut off; `None` when both ends are the same cell, the grid is empty, or
+    /// nothing of the selection is on screen.
+    fn bounds(&self, rows: usize, first_line: usize) -> Option<(CellPoint, CellPoint)> {
         if self.anchor == self.head || rows == 0 {
             return None;
         }
@@ -3230,14 +3257,33 @@ impl Selection {
         } else {
             (self.head, self.anchor)
         };
-        if start.row >= rows {
+        let first = first_line as i128;
+        let start_row = start.row as i128 - first;
+        let end_row = end.row as i128 - first;
+        if end_row < 0 || start_row >= rows as i128 {
+            return None;
+        }
+        let (start_row, start_col) = if start_row < 0 {
+            (0, 0)
+        } else {
+            (start_row as usize, start.col)
+        };
+        let (end_row, end_col) = if end_row >= rows as i128 {
+            (rows - 1, usize::MAX)
+        } else {
+            (end_row as usize, end.col)
+        };
+        if start_row > end_row {
             return None;
         }
         Some((
-            start,
             CellPoint {
-                row: end.row.min(rows - 1),
-                col: end.col,
+                row: start_row,
+                col: start_col,
+            },
+            CellPoint {
+                row: end_row,
+                col: end_col,
             },
         ))
     }

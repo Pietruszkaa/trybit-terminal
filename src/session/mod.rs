@@ -151,6 +151,11 @@ impl Session {
             .feed(format!("\u{1b}[0m\r\n{text}\r\n").as_bytes());
     }
 
+    /// The physical line number of the top visible row.
+    pub fn visible_first_line(&self) -> usize {
+        self.emulator.visible_first_line()
+    }
+
     /// How far above the newest line the view sits, in rows: 0 is the newest line.
     pub fn scroll_rows(&self) -> usize {
         self.emulator.scroll_rows()
