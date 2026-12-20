@@ -16,7 +16,11 @@ pub(super) fn commit(
     font_size: Option<f32>,
 ) -> Result<Profile, String> {
     let forgotten = form.forgotten.clone();
-    if !form.password.is_empty() {
+    if !form.allow_keyring {
+        // The walkthrough's demo profile never touches the user's keyring.
+        form.password.clear();
+        form.forgotten = None;
+    } else if !form.password.is_empty() {
         let entry = form.credential.clone().unwrap_or_else(|| named.to_string());
         secrets::store(&entry, &Secret::new(form.password.clone()))?;
         if let Some(old) = forgotten.as_deref().filter(|old| *old != entry) {

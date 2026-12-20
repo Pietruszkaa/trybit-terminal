@@ -1,22 +1,23 @@
 //! The tab strip: its width, scrolling, held width and the new-tab button.
 
-use egui::{Align2, CornerRadius, CursorIcon, FontId, Pos2, Rect, Sense, Vec2};
+use egui::{Align2, CornerRadius, Pos2, Rect, Vec2};
 
 use crate::theme::Theme;
+use crate::ui::controls::{button, paint, Look};
+use crate::ui::material::{shape, type_scale};
 use crate::ui::strings;
 
-use super::{colour, Action, Bar, Tab, FONT_SIZE, HEIGHT, HOLD};
+use super::{Action, Bar, Tab, HEIGHT, HOLD};
 
 /// Between two tabs.
 pub(super) const TAB_GAP: f32 = 4.0;
-/// How far the tab's fill is inset from the top of the bar. A tab stands on the bar's
-/// floor, so its two lower corners are square.
+/// How far the tab's fill is inset from the top of the bar.
 pub(super) const INSET: f32 = 5.0;
-pub(super) const RADIUS: u8 = 6;
-/// A tab is rounded at its two upper corners and square where it meets the bar's floor.
+/// A tab has a small round corner on its top two corners and square corners at the
+/// bottom, where it stands on the bar's floor.
 pub(super) const TAB_CORNERS: CornerRadius = CornerRadius {
-    nw: RADIUS,
-    ne: RADIUS,
+    nw: shape::SMALL,
+    ne: shape::SMALL,
     sw: 0,
     se: 0,
 };
@@ -60,7 +61,6 @@ pub(super) fn show(
     bar: &mut Bar,
     at: Placement,
 ) -> (Strip, Option<Action>) {
-    let ui_theme = &theme.ui;
     let full = at.full;
     let controls = at.controls;
     let x = at.left;
@@ -148,24 +148,25 @@ pub(super) fn show(
 
     // The new-tab button is drawn before the tabs, so a dragged tab stays in front
     // of it when the hand carries the tab up to the window buttons.
-    let response = ui
-        .interact(plus, ui.id().with("new-tab"), Sense::click())
-        .on_hover_cursor(CursorIcon::PointingHand);
-    if response.hovered() {
-        ui.painter()
-            .rect_filled(plus, TAB_CORNERS, colour(ui_theme.surface_2));
-    }
-    ui.painter().text(
+    let response = paint::hand(
+        ui.interact(plus, ui.id().with("new-tab"), paint::sense(true)),
+        true,
+    );
+    let look = Look::of(&response, true);
+    let (fill, content) = button::icon_colours(theme, false, false, look);
+    let radius = TAB_CORNERS;
+    let painter = ui.painter();
+    paint::surface(painter, plus, radius, fill, content, look);
+    painter.text(
         plus.center(),
         Align2::CENTER_CENTER,
         strings::NEW_TAB.to_string(),
-        FontId::proportional(FONT_SIZE + 9.0),
-        if response.hovered() {
-            colour(ui_theme.text)
-        } else {
-            colour(ui_theme.text_muted)
-        },
+        type_scale::Style::TitleLarge.font(),
+        paint::colour(content),
     );
+    if response.has_focus() {
+        paint::focus_ring(painter, plus, radius, theme);
+    }
     bar.hits.push((plus, Action::NewTab));
     if response.clicked() {
         action = Some(Action::NewTab);

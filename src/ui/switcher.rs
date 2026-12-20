@@ -5,10 +5,13 @@
 //! draws the list and answers a press on a row. It goes away when the Ctrl key is let
 //! go, so the terminal keeps its keyboard while it is out.
 
-use egui::{Align2, Color32, Rect, Sense, Stroke, Vec2};
+use egui::{Align2, Rect, Sense, Vec2};
 
 use crate::theme::Theme;
 
+use super::controls::row::{ink, paint_row};
+use super::controls::{frame, paint};
+use super::material::type_scale;
 use super::strings;
 use super::title_bar::Tab;
 
@@ -77,11 +80,8 @@ impl State {
             return None;
         }
         self.selected = self.selected.min(tabs.len() - 1);
-        let font = egui::FontId::proportional(14.0);
-        let frame = egui::Frame::popup(&ctx.style())
-            .inner_margin(egui::Margin::same(MARGIN as i8))
-            .fill(colour(theme.ui.surface))
-            .stroke(Stroke::new(1.0_f32, colour(theme.ui.border)));
+        let font = type_scale::Style::BodyMedium.font();
+        let frame = frame::menu(theme).inner_margin(egui::Margin::same(MARGIN as i8));
         let mut picked = None;
         let output = egui::Area::new(egui::Id::new("tab-switcher"))
             .order(egui::Order::Foreground)
@@ -99,37 +99,24 @@ impl State {
                         let rect =
                             Rect::from_min_size(egui::pos2(outer.left(), y), Vec2::new(WIDTH, ROW));
                         self.rows.push(rect);
-                        let response = ui.interact(
-                            rect,
-                            egui::Id::new(("switcher-row", index)),
-                            Sense::click(),
+                        let response = paint::hand(
+                            ui.interact(
+                                rect,
+                                egui::Id::new(("switcher-row", index)),
+                                Sense::click(),
+                            ),
+                            true,
                         );
                         let lit = index == self.selected;
-                        if lit {
-                            ui.painter().rect_filled(
-                                rect,
-                                egui::CornerRadius::same(5),
-                                colour(theme.ui.accent),
-                            );
-                        } else if response.hovered() {
-                            ui.painter().rect_filled(
-                                rect,
-                                egui::CornerRadius::same(5),
-                                colour(theme.ui.surface_2),
-                            );
-                        }
-                        let ink = if lit {
-                            theme.ui.accent_contrast
-                        } else {
-                            theme.ui.text
-                        };
+                        paint_row(ui.painter(), theme, rect, lit, response.hovered());
+                        let ink = ink(theme, lit);
                         let label = format!("{}{} {}", index + 1, strings::TAB_NUMBER, tab.title);
                         ui.painter().text(
                             egui::pos2(rect.left() + PAD, rect.center().y),
                             Align2::LEFT_CENTER,
                             label,
                             font.clone(),
-                            colour(ink),
+                            paint::colour(ink),
                         );
                         if response.clicked() {
                             picked = Some(index);
@@ -146,8 +133,4 @@ impl State {
         }
         None
     }
-}
-
-fn colour(colour: crate::colour::Colour) -> Color32 {
-    Color32::from_rgb(colour.r, colour.g, colour.b)
 }

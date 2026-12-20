@@ -1,14 +1,20 @@
 //! The bar's own window menu and the tab menu it opens on a right press.
 
-use egui::{Color32, FontId, Stroke};
+use egui::{Align2, Sense, Vec2};
 
 use crate::theme::Theme;
+use crate::ui::controls::row::paint_row;
+use crate::ui::controls::{frame, paint};
+use crate::ui::material::roles::Roles;
+use crate::ui::material::type_scale;
 use crate::ui::tab_menu;
 
-use super::{colour, Action, Bar, Tab, FONT_SIZE, HEIGHT};
+use super::{Action, Bar, Tab, HEIGHT};
 
 /// Room beside a word in the menu a right press on the bar opens.
 const MENU_PAD: f32 = 10.0;
+/// The height of one menu row.
+const MENU_ROW: f32 = 22.0;
 
 /// Opens and draws the bar's right-press menu, then the tab menu, and answers what a
 /// press in either did.
@@ -33,13 +39,15 @@ pub(super) fn show(
         crate::ui::strings::MENU_MAXIMIZE,
         crate::ui::strings::MENU_CLOSE,
     ];
-    let menu_font = FontId::proportional(FONT_SIZE);
+    let menu_font = type_scale::Style::BodyMedium.font();
+    let roles = Roles::of(theme);
+    let ink = paint::colour(roles.on_surface);
     let menu_width = menu_words
         .iter()
         .map(|word| {
             ctx.fonts(|fonts| {
                 fonts
-                    .layout_no_wrap((*word).to_string(), menu_font.clone(), Color32::WHITE)
+                    .layout_no_wrap((*word).to_string(), menu_font.clone(), ink)
                     .size()
                     .x
             })
@@ -74,18 +82,30 @@ pub(super) fn show(
             .order(egui::Order::Foreground)
             .fixed_pos(at);
         let inner = area.show(ctx, |ui| {
-            let frame = egui::Frame::popup(&ctx.style())
-                .fill(colour(theme.ui.surface_2))
-                .stroke(Stroke::new(1.0_f32, colour(theme.ui.border)));
+            let frame = frame::menu(theme).inner_margin(egui::Margin::same(4));
             frame.show(ui, |ui| {
                 ui.set_width(menu_width);
+                ui.spacing_mut().item_spacing.y = 2.0;
                 for (word, wanted) in [
                     (crate::ui::strings::MENU_NEW_TAB, Action::NewTab),
                     (crate::ui::strings::MENU_MINIMIZE, Action::Minimize),
                     (crate::ui::strings::MENU_MAXIMIZE, Action::Maximize),
                     (crate::ui::strings::MENU_CLOSE, Action::CloseWindow),
                 ] {
-                    if ui.button(word).clicked() {
+                    let (rect, response) =
+                        ui.allocate_exact_size(Vec2::new(menu_width, MENU_ROW), Sense::click());
+                    let response = paint::hand(response, true);
+                    if response.hovered() {
+                        paint_row(ui.painter(), theme, rect, false, true);
+                    }
+                    ui.painter().text(
+                        egui::pos2(rect.left() + MENU_PAD, rect.center().y),
+                        Align2::LEFT_CENTER,
+                        word,
+                        menu_font.clone(),
+                        ink,
+                    );
+                    if response.clicked() {
                         from_menu = Some(wanted);
                     }
                 }

@@ -3,9 +3,13 @@
 //! The menu and the small rename popup are drawn with egui in the title bar's frame.
 //! They answer one [`Choice`] when a menu row or Save is pressed.
 
-use egui::{Align2, Color32, Pos2, Rect, Stroke, Vec2};
+use egui::{Align2, Pos2, Rect, Sense, Vec2};
 
 use crate::theme::Theme;
+use crate::ui::controls::row::paint_row;
+use crate::ui::controls::{button, field, frame, paint};
+use crate::ui::material::roles::Roles;
+use crate::ui::material::type_scale;
 
 use super::strings;
 use super::title_bar::{Tab, HEIGHT};
@@ -14,7 +18,6 @@ const MIN_WIDTH: f32 = 112.0;
 const ROW: f32 = 22.0;
 const ROW_PAD: f32 = 10.0;
 const MARGIN: f32 = 4.0;
-const MENU_FONT: f32 = 13.0;
 const RENAME_WIDTH: f32 = 280.0;
 const RENAME_FIELD: f32 = 256.0;
 
@@ -40,6 +43,7 @@ struct Rename {
     index: usize,
     text: String,
     focus: bool,
+    rect: Option<Rect>,
 }
 
 /// What is open over the tab bar, and where it was drawn.
@@ -76,6 +80,14 @@ impl State {
     /// Where the tab menu was drawn on the last frame, while it is open.
     pub fn menu_rect(&self) -> Option<Rect> {
         self.menu.as_ref().and_then(|menu| menu.rect)
+    }
+
+    /// Where the tab menu or rename popup was drawn on the last frame, while open.
+    pub fn popup_rect(&self) -> Option<Rect> {
+        self.menu
+            .as_ref()
+            .and_then(|menu| menu.rect)
+            .or_else(|| self.rename.as_ref().and_then(|rename| rename.rect))
     }
 
     /// True while the rename popup is open; used by tests.
@@ -116,13 +128,15 @@ impl State {
         } else {
             strings::TAB_PIN
         };
-        let font = egui::FontId::proportional(MENU_FONT);
+        let font = type_scale::Style::BodyMedium.font();
+        let roles = Roles::of(theme);
+        let tint = paint::colour(roles.on_surface);
         let widest = [strings::TAB_RENAME, pin_word, strings::TAB_DUPLICATE]
             .iter()
             .map(|label| {
                 ctx.fonts(|fonts| {
                     fonts
-                        .layout_no_wrap((*label).to_string(), font.clone(), Color32::WHITE)
+                        .layout_no_wrap((*label).to_string(), font.clone(), tint)
                         .size()
                         .x
                 })
@@ -142,34 +156,27 @@ impl State {
         let mut start_rename = false;
         let mut rows = Vec::new();
         let inner = area.show(ctx, |ui| {
-            let frame = egui::Frame::popup(&ctx.style())
-                .inner_margin(egui::Margin::same(MARGIN as i8))
-                .fill(colour(theme.ui.surface_2))
-                .stroke(Stroke::new(1.0_f32, colour(theme.ui.border)));
+            let frame = frame::menu(theme).inner_margin(egui::Margin::same(MARGIN as i8));
             frame.show(ui, |ui| {
                 ui.set_width(width);
                 let mut row = |ui: &mut egui::Ui, word: &str| -> bool {
                     let (rect, response) =
-                        ui.allocate_exact_size(Vec2::new(width, ROW), egui::Sense::click());
+                        ui.allocate_exact_size(Vec2::new(width, ROW), Sense::click());
+                    let response = paint::hand(response, true);
                     if response.hovered() {
-                        ui.painter().rect_filled(
-                            rect,
-                            egui::CornerRadius::same(4),
-                            colour(theme.ui.surface),
-                        );
-                        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                        paint_row(ui.painter(), theme, rect, false, true);
                     }
                     let tint = if response.hovered() {
-                        colour(theme.ui.text)
+                        roles.on_surface
                     } else {
-                        colour(theme.ui.text_muted)
+                        roles.on_surface_variant
                     };
                     ui.painter().text(
                         egui::pos2(rect.left() + ROW_PAD, rect.center().y),
                         Align2::LEFT_CENTER,
                         word,
                         font.clone(),
-                        tint,
+                        paint::colour(tint),
                     );
                     rows.push(rect);
                     response.clicked()
@@ -220,6 +227,7 @@ impl State {
                 index,
                 text,
                 focus: true,
+                rect: None,
             });
             ctx.request_repaint();
             return None;
@@ -251,22 +259,24 @@ impl State {
             .fixed_pos(at);
         let mut save = false;
         let mut cancel = false;
+        let roles = Roles::of(theme);
         let inner = area.show(ctx, |ui| {
-            let frame = egui::Frame::popup(&ctx.style())
-                .inner_margin(egui::Margin::same(10))
-                .fill(colour(theme.ui.surface_2))
-                .stroke(Stroke::new(1.0_f32, colour(theme.ui.border)));
+            let frame = frame::popup(theme).inner_margin(egui::Margin::same(10));
             frame.show(ui, |ui| {
                 ui.set_width(RENAME_WIDTH - 20.0);
                 ui.label(
                     egui::RichText::new(strings::TAB_RENAME_PROMPT)
-                        .size(MENU_FONT)
-                        .color(colour(theme.ui.text)),
+                        .font(type_scale::Style::BodyMedium.font())
+                        .color(paint::colour(roles.on_surface)),
                 );
-                let edit = ui.add(
-                    egui::TextEdit::singleline(&mut rename.text)
-                        .desired_width(RENAME_FIELD - 20.0)
-                        .hint_text(strings::TAB_RENAME_HINT),
+                let edit = field::text_field(
+                    ui,
+                    theme,
+                    RENAME_FIELD - 20.0,
+                    28.0,
+                    &mut rename.text,
+                    strings::TAB_RENAME_HINT,
+                    true,
                 );
                 if rename.focus {
                     edit.request_focus();
@@ -276,16 +286,23 @@ impl State {
                     save = true;
                 }
                 ui.horizontal(|ui| {
-                    if ui.button(strings::TAB_SAVE).clicked() {
+                    if button::Button::new(strings::TAB_SAVE)
+                        .show(ui, theme)
+                        .clicked()
+                    {
                         save = true;
                     }
-                    if ui.button(strings::TAB_CANCEL).clicked() {
+                    if button::Button::new(strings::TAB_CANCEL)
+                        .kind(button::Kind::Text)
+                        .show(ui, theme)
+                        .clicked()
+                    {
                         cancel = true;
                     }
                 });
             });
         });
-        let _ = inner;
+        rename.rect = Some(inner.response.rect);
         if ctx.input(|input| input.key_pressed(egui::Key::Escape)) {
             cancel = true;
         }
@@ -302,8 +319,4 @@ impl State {
         }
         None
     }
-}
-
-fn colour(colour: crate::colour::Colour) -> Color32 {
-    Color32::from_rgb(colour.r, colour.g, colour.b)
 }

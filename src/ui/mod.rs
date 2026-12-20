@@ -6,9 +6,11 @@
 //! word from `strings`.
 
 pub mod context_menu;
+pub mod controls;
+pub mod corners;
 pub mod icons;
 pub mod layout;
-pub mod onboarding;
+pub mod material;
 pub mod palette;
 pub mod profile_form;
 pub mod profile_menu;
@@ -25,6 +27,7 @@ pub mod style;
 pub mod switcher;
 pub mod tab_menu;
 pub mod title_bar;
+pub mod walkthrough;
 
 /// What one frame of the shell answered.
 #[derive(Debug, Clone, PartialEq)]

@@ -8,6 +8,7 @@ pub mod chrome;
 pub mod compose;
 pub mod latency;
 pub mod present;
+mod walkthrough;
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -34,6 +35,7 @@ use crate::session_store::{PaneState, WindowState};
 use crate::stats::{self, Sampler};
 use crate::theme::Theme;
 use crate::ui::context_menu::{self, Item as MenuItem};
+use crate::ui::controls::snackbar;
 use crate::ui::icons;
 use crate::ui::layout;
 use crate::ui::palette;
@@ -47,10 +49,12 @@ use crate::ui::snippet_form;
 use crate::ui::snippet_list;
 use crate::ui::strings;
 use crate::ui::title_bar::{Action as BarAction, Tab};
+use crate::ui::walkthrough::model::Tag as WalkTag;
 use crate::ui::Chosen;
 use compose::{compose_with_cursor, pane_area, PaneView};
 use latency::{monotonic_ns, Latency};
 use present::Present;
+use walkthrough::save_session_file;
 
 /// Why the event loop was woken: a pane has output, or the config file changed.
 enum Wake {
@@ -151,6 +155,12 @@ struct App {
     /// True once the shell has the installed font families for the settings panel. The
     /// list is loaded after the first frame, so startup does not wait for it.
     families_loaded: bool,
+    /// The real state while the walkthrough runs in front of it.
+    walkthrough: Option<walkthrough::Active>,
+    /// A config reload that arrived while the walkthrough was open, held for close.
+    walkthrough_pending_reload: bool,
+    /// True on startup while the first frame of the real window is still to be drawn.
+    walkthrough_at_start: bool,
 }
 
 impl App {
@@ -223,6 +233,9 @@ impl App {
             latency: Latency::from_env(),
             present: None,
             families_loaded: false,
+            walkthrough: None,
+            walkthrough_pending_reload: false,
+            walkthrough_at_start: false,
         }
     }
 
@@ -251,10 +264,18 @@ impl App {
         (f64::from(self.config.margin) * self.scale).round() as u32
     }
 
+    /// How far the grid moves right when the rail is shown on the left, in pixels.
+    fn grid_left_px(&self) -> u32 {
+        layout::sidebar_offset(self.scale, self.sidebar.width(), self.config.sidebar_side)
+    }
+
     /// The grid's top left corner and one cell's size, in physical pixels.
     fn grid_geometry(&self) -> ((u32, u32), (u32, u32)) {
         (
-            (self.margin_px(), self.bar_px() + self.margin_px()),
+            (
+                self.margin_px() + self.grid_left_px(),
+                self.bar_px() + self.margin_px(),
+            ),
             (u32::from(self.cell.width), u32::from(self.cell.height)),
         )
     }
@@ -547,11 +568,12 @@ impl App {
         }
         let bar = f64::from(self.bar_px());
         let status = f64::from(self.status_px());
+        let left = f64::from(self.grid_left_px());
         let margin = f64::from(self.margin_px());
-        if x < margin || y < bar + margin || y >= f64::from(size.height) - status - margin {
+        if x < left + margin || y < bar + margin || y >= f64::from(size.height) - status - margin {
             return None;
         }
-        let col = ((x - margin) / width).floor();
+        let col = ((x - left - margin) / width).floor();
         let row = ((y - bar - margin) / height).floor();
         let (cols, rows) = self.grid;
         if col < 0.0 || row < 0.0 || col >= f64::from(cols) || row >= f64::from(rows) {
@@ -679,6 +701,16 @@ impl App {
         if let Err(message) = crate::clipboard::copy(&text) {
             eprintln!("{message}");
         }
+        self.walkthrough_note(WalkTag::TerminalCopied);
+    }
+
+    /// Records a try action for the open walkthrough.
+    fn walkthrough_note(&mut self, tag: WalkTag) {
+        if let Some(shell) = &mut self.ui {
+            if shell.walkthrough_open() {
+                shell.walkthrough_note(tag);
+            }
+        }
     }
 
     /// Sends the clipboard's text to the focused program.
@@ -703,6 +735,7 @@ impl App {
                 }
             }
         }
+        self.walkthrough_note(WalkTag::TerminalPasted);
         self.redraw();
     }
 
@@ -722,12 +755,20 @@ impl App {
         }
     }
 
-    /// Shows a short note at the bottom center of the window.
-    fn notify(&mut self, text: String) {
+    /// Shows a short message in the shared snackbar at the bottom center of the window.
+    fn notify(&mut self, message: snackbar::Message) {
         if let Some(shell) = &mut self.ui {
-            shell.toast(text);
+            shell.notify(message);
         }
         self.redraw();
+    }
+
+    fn notify_info(&mut self, text: impl Into<String>) {
+        self.notify(snackbar::Message::info(text));
+    }
+
+    fn notify_error(&mut self, text: impl Into<String>) {
+        self.notify(snackbar::Message::error(text));
     }
 
     /// Where an export goes: the directory the config names, with a leading `~` read as
@@ -763,7 +804,7 @@ impl App {
         if !self.config.export_dir.trim().is_empty() {
             if let Err(message) = std::fs::create_dir_all(&dir) {
                 eprintln!("export: cannot create {}: {message}", dir.display());
-                self.notify(format!("{} {message}", strings::EXPORT_FAILED));
+                self.notify_error(format!("{} {message}", strings::EXPORT_FAILED));
                 return;
             }
         }
@@ -775,11 +816,11 @@ impl App {
         match std::fs::write(&path, text) {
             Ok(()) => {
                 eprintln!("export: wrote {}", path.display());
-                self.notify(format!("{} {}", strings::EXPORT_WROTE, path.display()));
+                self.notify_info(format!("{} {}", strings::EXPORT_WROTE, path.display()));
             }
             Err(message) => {
                 eprintln!("export: cannot write {}: {message}", path.display());
-                self.notify(format!("{} {message}", strings::EXPORT_FAILED));
+                self.notify_error(format!("{} {message}", strings::EXPORT_FAILED));
             }
         }
     }
@@ -799,6 +840,22 @@ impl App {
         if let Err(message) = self.start_session(pane, rect) {
             eprintln!("{message}");
         }
+        self.walkthrough_note(WalkTag::SplitPanes);
+        self.relayout();
+    }
+
+    /// Starts a fresh plain shell in `pane` during the walkthrough, so a closed or ended
+    /// last demo tab leaves one live tab and does not close the window.
+    fn restart_demo_pane(&mut self, pane: PaneId) {
+        if let Some(mut session) = self.sessions.remove(&pane) {
+            session.close();
+        }
+        self.dead.remove(&pane);
+        self.tab_profiles.remove(&pane);
+        let rect = self.pane_area();
+        if let Err(message) = self.start_session(pane, rect) {
+            eprintln!("walkthrough: {message}");
+        }
         self.relayout();
     }
 
@@ -813,10 +870,15 @@ impl App {
             return;
         };
         match outcome {
-            Close::Window => {
-                self.session_cleared = true;
-                event_loop.exit();
-            }
+            Close::Window => match close_plan(outcome, target, self.walkthrough.is_some()) {
+                // A demo pane that ends does not close the window during the walkthrough.
+                ClosePlan::Restart(pane) => self.restart_demo_pane(pane),
+                ClosePlan::ExitWindow => {
+                    self.session_cleared = true;
+                    event_loop.exit();
+                }
+                ClosePlan::Removed => {}
+            },
             Close::Tab(_) => {
                 if let Some(mut session) = self.sessions.remove(&target) {
                     session.close();
@@ -839,6 +901,12 @@ impl App {
     /// Reads the config and the theme again. A file that does not parse leaves the
     /// last good settings in force; the window never stops for a typo.
     fn reload(&mut self) {
+        // A reload during the walkthrough is held: the demo keeps the config it started
+        // with, and the latest real config applies when the walkthrough closes.
+        if self.walkthrough.is_some() {
+            self.walkthrough_pending_reload = true;
+            return;
+        }
         let Some(path) = self.config_path.clone() else {
             return;
         };
@@ -1000,10 +1068,12 @@ impl App {
             self.grid = self.grid_for(size);
         }
         // The cut on the screen, and the one bold text gets: a weight setting that found
-        // no bold face is the difference between a real bold and a doubled shape.
+        // no bold face is the difference between a real bold and a thickened shape.
         match &bold_face {
             Some(bold) => eprintln!("config: bold text draws '{bold}'"),
-            None => eprintln!("config: '{face}' has no bold cut, so bold text is drawn twice"),
+            None => {
+                eprintln!("config: '{face}' has no bold cut, so bold text thickens the normal face")
+            }
         }
         eprintln!(
             "config: font {} at {} gave a {}x{} cell, grid {}x{}",
@@ -1110,22 +1180,16 @@ impl App {
             return;
         }
         // Escape closes the terminal's menu, or the settings panel. With both shut it goes
-        // to the program, as every other key does.
-        // The walkthrough handles its own Escape so that closing it still reports it as
-        // dismissed. While it is out, do not close the panels under it here.
-        let onboarding = self
-            .ui
-            .as_ref()
-            .is_some_and(|shell| shell.onboarding_open());
+        // to the program, as every other key does. During the walkthrough it closes a
+        // live popup or the settings panel, and never the walkthrough itself.
         if event.logical_key == WinitKey::Named(NamedKey::Escape)
-            && !onboarding
             && self
                 .ui
                 .as_ref()
                 .is_some_and(|shell| shell.menu_open() || shell.settings_open())
         {
             if let Some(shell) = &mut self.ui {
-                shell.close_menu();
+                shell.escape();
             }
             self.redraw();
             return;
@@ -1201,6 +1265,15 @@ impl App {
         }
         // Any other key lets the switcher go: the walk is over, the tab it left stands.
         self.close_switcher();
+        // During the walkthrough only the terminal live region takes terminal keys; on
+        // other steps the keys of the card and scrim do nothing to the demo shell.
+        let terminal_live = self
+            .ui
+            .as_ref()
+            .is_none_or(|shell| !shell.walkthrough_open() || shell.walkthrough_terminal_live());
+        if !terminal_live {
+            return;
+        }
         // Shift with PageUp, PageDown or End moves the view over the scrollback, so the
         // wheel is not the only way to read it. A page keeps one line of the old view.
         if shift && !ctrl && !alt {
@@ -1270,6 +1343,7 @@ impl App {
                     self.migrate_profile(index, *snippet)
                 }
                 profile_form::Answer::Import(profiles) => {
+                    let before = self.config.profiles.len();
                     for profile in profiles {
                         if !self
                             .config
@@ -1280,13 +1354,34 @@ impl App {
                             self.config.profiles.push(profile);
                         }
                     }
-                    self.save_config();
+                    let added = self.config.profiles.len() - before;
+                    let saved = self.save_config();
                     self.refresh_look(false);
                     self.relayout();
+                    if saved {
+                        let word = if added == 1 {
+                            strings::PROFILE_IMPORTED_ONE
+                        } else {
+                            strings::PROFILES_IMPORTED
+                        };
+                        self.notify_info(format!("{added} {word}"));
+                    }
                     self.redraw();
                 }
+                profile_form::Answer::Error(message) => self.notify_error(message),
             },
-            Chosen::Settings(change) => self.apply_setting(change),
+            Chosen::Settings(change) => {
+                if !matches!(
+                    change,
+                    settings::Change::OnboardingAgain
+                        | settings::Change::SnippetNew
+                        | settings::Change::SnippetEdit(_)
+                        | settings::Change::ExportDirChoose
+                ) {
+                    self.walkthrough_note(WalkTag::SettingsChanged);
+                }
+                self.apply_setting(change)
+            }
             Chosen::Session(choice) => {
                 if choice == session_notice::Choice::Delete {
                     self.keep_broken_session = false;
@@ -1294,14 +1389,7 @@ impl App {
                 }
                 self.redraw();
             }
-            Chosen::OnboardingDone => {
-                // A walkthrough opened again from Settings does not change the key.
-                if self.config.onboarding {
-                    self.config.onboarding = false;
-                    self.save_config();
-                }
-                self.redraw();
-            }
+            Chosen::OnboardingDone => self.close_walkthrough(),
             Chosen::Palette(action) => self.run_palette(event_loop, action),
             Chosen::Switcher(index) => {
                 let changed = self.mux.as_mut().is_some_and(|mux| mux.select_tab(index));
@@ -1318,7 +1406,9 @@ impl App {
                 snippet_form::Answer::Delete(index) => {
                     if index < self.config.snippets.len() {
                         self.config.snippets.remove(index);
-                        self.save_config();
+                        if self.save_config() {
+                            self.notify_info(strings::SNIPPET_DELETED);
+                        }
                     }
                     self.redraw();
                 }
@@ -1376,6 +1466,7 @@ impl App {
                 eprintln!("pane {pane}: {message}");
             }
         }
+        self.walkthrough_note(WalkTag::SnippetRun);
         self.redraw();
     }
 
@@ -1397,9 +1488,12 @@ impl App {
         }
         self.config.profiles.remove(index);
         self.config.snippets.push(snippet);
-        self.save_config();
+        let saved = self.save_config();
         self.refresh_look(false);
         self.relayout();
+        if saved {
+            self.notify_info(strings::SNIPPET_SAVED);
+        }
         self.redraw();
     }
 
@@ -1416,26 +1510,20 @@ impl App {
             eprintln!("snippets: {} already names a snippet", snippet.name);
             return;
         }
-        let chord_taken = snippet.key.as_deref().is_some_and(|key| {
-            self.config
-                .snippets
-                .iter()
-                .enumerate()
-                .any(|(index, existing)| {
-                    Some(index) != editing
-                        && existing
-                            .key
-                            .as_deref()
-                            .is_some_and(|held| Chord::same(held, key))
-                        && crate::config::share_pins(&snippet.pins, &existing.pins)
-                })
-        });
-        if chord_taken {
-            eprintln!(
-                "snippets: {} asks for a chord another snippet uses",
-                snippet.name
-            );
-            return;
+        if let Some(key) = snippet.key.as_deref() {
+            if let Some(why) = config::snippet_key_conflict(
+                &self.config.keys,
+                &self.config.snippets,
+                editing,
+                &snippet.pins,
+                key,
+            ) {
+                eprintln!(
+                    "snippets: {} asks for a chord that conflicts: {why}",
+                    snippet.name
+                );
+                return;
+            }
         }
         match editing {
             Some(index) if index < self.config.snippets.len() => {
@@ -1444,7 +1532,10 @@ impl App {
             Some(_) => return,
             None => self.config.snippets.push(snippet),
         }
-        self.save_config();
+        if self.save_config() {
+            self.notify_info(strings::SNIPPET_SAVED);
+        }
+        self.walkthrough_note(WalkTag::SnippetSaved);
         self.redraw();
     }
 
@@ -1510,8 +1601,12 @@ impl App {
     /// Does what a press on the sidebar answered.
     fn handle_sidebar(&mut self, event: sidebar::Event) {
         match event {
-            sidebar::Event::Profile { index, new_tab } => self.new_tab_with_profile(index, new_tab),
+            sidebar::Event::Profile { index, new_tab } => {
+                self.walkthrough_note(WalkTag::ProfileOpened);
+                self.new_tab_with_profile(index, new_tab)
+            }
             sidebar::Event::NewProfile => {
+                self.walkthrough_note(WalkTag::NewProfile);
                 if let Some(shell) = &mut self.ui {
                     shell.open_new_profile();
                 }
@@ -1524,6 +1619,7 @@ impl App {
                 self.redraw();
             }
             sidebar::Event::ProfileMenu { index, at } => {
+                self.walkthrough_note(WalkTag::ProfileMenu);
                 if let Some(shell) = &mut self.ui {
                     shell.open_profile_menu(index, at);
                 }
@@ -1556,9 +1652,12 @@ impl App {
                     // The snippets that name it are not touched. Their pin is now a name no
                     // profile has, so they show `(gone)` until it is made again.
                     eprintln!("profiles: removed {name}");
-                    self.save_config();
+                    let saved = self.save_config();
                     self.refresh_look(false);
                     self.relayout();
+                    if saved {
+                        self.notify_info(strings::PROFILE_DELETED);
+                    }
                 }
                 self.redraw();
             }
@@ -1600,15 +1699,19 @@ impl App {
             Some(_) => return,
             None => self.config.profiles.push(profile),
         }
-        self.save_config();
+        let saved = self.save_config();
         self.refresh_look(false);
         self.relayout();
+        if saved {
+            self.notify_info(strings::PROFILE_SAVED);
+        }
         self.redraw();
     }
 
     /// Puts one setting from the panel into the config, does what it touches, and writes
     /// the file.
     fn apply_setting(&mut self, change: settings::Change) {
+        let mut snippet_dropped = false;
         match change {
             settings::Change::Theme(name) => {
                 let dir = self.config_dir();
@@ -1631,15 +1734,6 @@ impl App {
                 // one, exactly as a size that does not build does.
                 if !self.refresh_look(false) {
                     self.config.font_family = old;
-                }
-            }
-            settings::Change::BoldFamily(family) => {
-                let old = self.config.font_bold_family.clone();
-                self.config.font_bold_family = family;
-                // A family that does not build leaves the file and the window on the old
-                // one, as the font's own family does.
-                if !self.refresh_look(false) {
-                    self.config.font_bold_family = old;
                 }
             }
             settings::Change::FontSize(size) => {
@@ -1694,6 +1788,7 @@ impl App {
             }
             settings::Change::StatusBar(on) => self.config.status_bar = on,
             settings::Change::Logo(on) => self.config.logo = on,
+            settings::Change::TabNumbers(on) => self.config.tab_numbers = on,
             settings::Change::CloseProfileTabs(on) => self.config.close_profile_tabs = on,
             settings::Change::RestoreSession(on) => {
                 self.config.restore_session = on;
@@ -1703,10 +1798,10 @@ impl App {
                 }
             }
             settings::Change::OnboardingAgain => {
-                if let Some(shell) = &mut self.ui {
-                    shell.open_onboarding();
+                if self.walkthrough.is_some() {
+                    self.close_walkthrough();
                 }
-                self.redraw();
+                self.start_walkthrough(false);
                 return;
             }
             settings::Change::Status(status) => self.config.status = status,
@@ -1714,6 +1809,7 @@ impl App {
             settings::Change::SnippetDropped(index) => {
                 if index < self.config.snippets.len() {
                     self.config.snippets.remove(index);
+                    snippet_dropped = true;
                 }
             }
             settings::Change::SnippetNew => {
@@ -1730,9 +1826,12 @@ impl App {
                 }
             }
         }
-        self.save_config();
+        let saved = self.save_config();
         self.fit_grid();
         self.relayout();
+        if saved && snippet_dropped {
+            self.notify_info(strings::SNIPPET_DELETED);
+        }
         self.redraw();
     }
 
@@ -1766,15 +1865,22 @@ impl App {
         }
     }
 
-    /// Writes the config over its file. A file that cannot be written says so and the
-    /// window keeps the change it already has.
-    fn save_config(&self) {
-        let Some(path) = &self.config_path else {
-            return;
-        };
-        if let Err(message) = self.config.save(path) {
-            eprintln!("config: {message}");
+    /// Writes the config over its file. A file that cannot be written says so in the
+    /// snackbar and the window keeps the change it already has.
+    fn save_config(&mut self) -> bool {
+        // Every walkthrough change stays in the in-memory demo config.
+        if self.walkthrough.is_some() {
+            return true;
         }
+        let Some(path) = self.config_path.clone() else {
+            return true;
+        };
+        if let Err(message) = self.config.save(&path) {
+            eprintln!("config: {message}");
+            self.notify_error(format!("{} {message}", strings::CONFIG_SAVE_FAILED));
+            return false;
+        }
+        true
     }
 
     /// Gives `action` the chord the settings panel caught, unless another action answers
@@ -1806,30 +1912,17 @@ impl App {
             .as_ref()
             .map(Shell::snippet_pins)
             .unwrap_or_default();
-        let taken = self
-            .config
-            .keys
-            .action(&text)
-            .map(|action| action.label().to_string())
-            .or_else(|| {
-                self.config
-                    .snippets
-                    .iter()
-                    .enumerate()
-                    .find(|(index, snippet)| {
-                        Some(*index) != editing
-                            && snippet
-                                .key
-                                .as_deref()
-                                .is_some_and(|key| Chord::same(key, &text))
-                            && crate::config::share_pins(&pins, &snippet.pins)
-                    })
-                    .map(|(_, snippet)| snippet.name.clone())
-            });
+        let taken = config::snippet_key_conflict(
+            &self.config.keys,
+            &self.config.snippets,
+            editing,
+            &pins,
+            &text,
+        );
         match taken {
-            Some(name) => {
+            Some(why) => {
                 if let Some(shell) = &mut self.ui {
-                    shell.stop_listening(Some(format!("{text} is already {name}")));
+                    shell.stop_listening(Some(why));
                 }
             }
             None => {
@@ -1949,7 +2042,10 @@ impl App {
             MenuItem::CopyPath => self.copy_path(),
             MenuItem::Export => self.export(),
             MenuItem::Split(side) => self.split_side(side),
-            MenuItem::NewTerminal => self.new_tab(),
+            MenuItem::NewTerminal => {
+                self.walkthrough_note(WalkTag::TabOpened);
+                self.new_tab();
+            }
             MenuItem::NewProfile(index) => self.new_tab_with_profile(index, true),
             MenuItem::Close => self.close_pane(event_loop),
         }
@@ -1961,16 +2057,21 @@ impl App {
             BarAction::FocusTab(index) => {
                 let changed = self.mux.as_mut().is_some_and(|mux| mux.select_tab(index));
                 if changed {
+                    self.walkthrough_note(WalkTag::TabPicked);
                     self.relayout();
                 }
             }
-            BarAction::CloseTab(index) => self.close_tab(event_loop, index),
+            BarAction::CloseTab(index) => {
+                self.walkthrough_note(WalkTag::TabClosed);
+                self.close_tab(event_loop, index);
+            }
             BarAction::ReorderTab { from, to } => {
                 if self
                     .mux
                     .as_mut()
                     .is_some_and(|mux| mux.reorder_tab(from, to))
                 {
+                    self.walkthrough_note(WalkTag::TabReordered);
                     self.relayout();
                 }
             }
@@ -1980,20 +2081,28 @@ impl App {
                     .as_mut()
                     .is_some_and(|mux| mux.set_pinned(index, pinned))
                 {
+                    self.walkthrough_note(WalkTag::TabMenu);
                     self.relayout();
                 }
             }
-            BarAction::DuplicateTab(index) => self.duplicate_tab(index),
+            BarAction::DuplicateTab(index) => {
+                self.walkthrough_note(WalkTag::TabMenu);
+                self.duplicate_tab(index);
+            }
             BarAction::RenameTab { index, name } => {
                 if self
                     .mux
                     .as_mut()
                     .is_some_and(|mux| mux.rename_tab(index, name))
                 {
+                    self.walkthrough_note(WalkTag::TabMenu);
                     self.redraw();
                 }
             }
-            BarAction::NewTab => self.new_tab(),
+            BarAction::NewTab => {
+                self.walkthrough_note(WalkTag::TabOpened);
+                self.new_tab();
+            }
             BarAction::Settings => {
                 if let Some(shell) = &mut self.ui {
                     shell.toggle_settings();
@@ -2156,6 +2265,10 @@ impl App {
     }
 
     fn remove_session_file(&self) {
+        // The walkthrough never removes the user's session file.
+        if self.walkthrough.is_some() {
+            return;
+        }
         let Some(path) = self.session_path() else {
             return;
         };
@@ -2169,49 +2282,21 @@ impl App {
     /// Writes the open window to the session file, or removes it when the last pane was
     /// closed on purpose. Nothing is written when the restore switch is off.
     fn save_session(&self) {
-        if !self.config.restore_session {
+        // During the walkthrough the session file holds the snapshot's real tabs, never
+        // the demo tabs.
+        if let Some(active) = &self.walkthrough {
+            self.save_snapshot_session(active);
             return;
         }
-        if self.session_cleared {
-            self.remove_session_file();
-            return;
-        }
-        if self.keep_broken_session {
-            return;
-        }
-        let Some(path) = self.session_path() else {
-            return;
-        };
-        let Some(mux) = self.mux.as_ref() else {
-            return;
-        };
-        let mut states = HashMap::new();
-        for tab in mux.tabs() {
-            for pane in tab.panes() {
-                let profile = self.tab_profiles.get(&pane).cloned();
-                let session = self.sessions.get(&pane);
-                let cwd = if profile.is_none() {
-                    session
-                        .and_then(Session::cwd)
-                        .and_then(|path| path.to_str().map(str::to_string))
-                } else {
-                    None
-                };
-                let scrollback = session.map(Session::history_lines).unwrap_or_default();
-                states.insert(
-                    pane,
-                    PaneState {
-                        profile,
-                        cwd,
-                        scrollback,
-                    },
-                );
-            }
-        }
-        let state = WindowState::capture(mux, &states);
-        if let Err(message) = state.save(&path) {
-            eprintln!("session: {message}");
-        }
+        save_session_file(
+            &self.session_path(),
+            self.config.restore_session,
+            self.session_cleared,
+            self.keep_broken_session,
+            self.mux.as_ref(),
+            &self.sessions,
+            &self.tab_profiles,
+        );
     }
 
     /// Closes a tab and every pane in it. The window closes with the last pane of the
@@ -2246,10 +2331,18 @@ impl App {
             let Some(outcome) = self.mux.as_mut().and_then(|mux| mux.close_pane(pane)) else {
                 continue;
             };
-            if outcome == Close::Window {
-                self.session_cleared = true;
-                event_loop.exit();
-                return;
+            match close_plan(outcome, pane, self.walkthrough.is_some()) {
+                // A demo tab that ends does not close the window during the walkthrough.
+                ClosePlan::Restart(pane) => {
+                    self.restart_demo_pane(pane);
+                    return;
+                }
+                ClosePlan::ExitWindow => {
+                    self.session_cleared = true;
+                    event_loop.exit();
+                    return;
+                }
+                ClosePlan::Removed => {}
             }
         }
         self.relayout();
@@ -2320,16 +2413,17 @@ impl App {
     fn on_mouse(&mut self, state: ElementState, button: MouseButton) {
         // A press on the settings panel is the panel's, not the grid's: the panel is drawn
         // over the grid's right side, and egui does not use a press that lands on none of
-        // its widgets.
+        // its widgets. A left release always ends a drag, even on the scrim or a panel.
         let at = egui::pos2(
             (self.pointer.0 / self.scale) as f32,
             (self.pointer.1 / self.scale) as f32,
         );
-        if self
-            .ui
-            .as_ref()
-            .is_some_and(|shell| shell.notice_open() || shell.settings_covers(at))
-        {
+        let blocked = self.ui.as_ref().is_some_and(|shell| {
+            (shell.walkthrough_open() && !shell.walkthrough_allows_terminal_at(at))
+                || shell.notice_open()
+                || shell.settings_covers(at)
+        });
+        if mouse_before_grid(&mut self.pointer_down, state, button, blocked) {
             return;
         }
         // A press on a pane whose connection was lost is the input that starts it again.
@@ -2375,7 +2469,6 @@ impl App {
                     });
                 self.redraw();
             }
-            (ElementState::Released, MouseButton::Left) => self.pointer_down = false,
             (ElementState::Pressed, MouseButton::Right) => {
                 if self.cell_at(self.pointer.0, self.pointer.1).is_none() {
                     return;
@@ -2396,6 +2489,15 @@ impl App {
     /// A wheel over the grid scrolls the focused pane's scrollback. The shell reads the
     /// wheel over its own parts: the tab strip, the sidebar and the settings panel.
     fn on_wheel(&mut self, delta: winit::event::MouseScrollDelta) {
+        let at = egui::pos2(
+            (self.pointer.0 / self.scale) as f32,
+            (self.pointer.1 / self.scale) as f32,
+        );
+        if self.ui.as_ref().is_some_and(|shell| {
+            shell.walkthrough_open() && !shell.walkthrough_allows_terminal_at(at)
+        }) {
+            return;
+        }
         if self.ui.as_ref().is_some_and(Shell::notice_open)
             || self.cell_at(self.pointer.0, self.pointer.1).is_none()
         {
@@ -2423,6 +2525,7 @@ impl App {
             // A wheel up goes back into the scrollback.
             session.scroll_by(whole as isize);
         }
+        self.walkthrough_note(WalkTag::TerminalScrolled);
         self.redraw();
     }
 
@@ -2435,6 +2538,7 @@ impl App {
         if let Some(session) = self.sessions.get_mut(&pane) {
             session.scroll_by(rows);
         }
+        self.walkthrough_note(WalkTag::TerminalScrolled);
         self.redraw();
     }
 
@@ -2568,10 +2672,19 @@ impl App {
             }
         }
         let margin = self.margin_px();
+        let left = self.grid_left_px();
         let rendered = {
             let latency = &mut self.latency;
             let mut drawn = || latency.on_drawn();
-            renderer.render_marked(&screen, bar, status, margin, shell.as_mut(), &mut drawn)
+            renderer.render_marked(
+                &screen,
+                bar,
+                status,
+                left,
+                margin,
+                shell.as_mut(),
+                &mut drawn,
+            )
         };
         let present_at = std::time::Instant::now();
         let present_ns = monotonic_ns();
@@ -2774,11 +2887,11 @@ impl ApplicationHandler<Wake> for App {
                 self.view_font.family
             );
         }
-        // Which cut bold text gets: the family's own, or a doubled normal glyph.
+        // Which cut bold text gets: the family's own, or the normal face thickened.
         match renderer.bold_face() {
             Some(bold) => eprintln!("config: bold text draws '{bold}'"),
             None => eprintln!(
-                "config: '{}' has no bold cut, so bold text is drawn twice",
+                "config: '{}' has no bold cut, so bold text thickens the normal face",
                 renderer.font_name()
             ),
         }
@@ -2798,9 +2911,7 @@ impl ApplicationHandler<Wake> for App {
         if let Some(message) = broken_session {
             shell.open_session_notice(message);
         }
-        if self.config.onboarding {
-            shell.open_onboarding();
-        }
+        self.walkthrough_at_start = self.config.onboarding;
         // Two layers, two faces. The names are printed, so a machine that draws a face the
         // config did not name says which.
         let (bar_face, _) = shell.faces();
@@ -2853,6 +2964,7 @@ impl ApplicationHandler<Wake> for App {
             Wake::Output => {}
         }
         let mut changed = false;
+        self.poll_real_sessions();
         for session in self.sessions.values_mut() {
             changed |= session.poll();
         }
@@ -2900,14 +3012,16 @@ impl ApplicationHandler<Wake> for App {
             }
             self.tab_profiles.remove(&pane);
             let outcome = self.mux.as_mut().and_then(|mux| mux.close_pane(pane));
-            match outcome {
-                Some(Close::Window) => {
-                    self.session_cleared = true;
-                    event_loop.exit();
-                    return;
+            if let Some(outcome) = outcome {
+                match close_plan(outcome, pane, self.walkthrough.is_some()) {
+                    ClosePlan::Restart(pane) => self.restart_demo_pane(pane),
+                    ClosePlan::ExitWindow => {
+                        self.session_cleared = true;
+                        event_loop.exit();
+                        return;
+                    }
+                    ClosePlan::Removed => self.relayout(),
                 }
-                Some(_) => self.relayout(),
-                None => {}
             }
             changed = true;
         }
@@ -2975,6 +3089,10 @@ impl ApplicationHandler<Wake> for App {
             WindowEvent::CloseRequested => event_loop.exit(),
             WindowEvent::RedrawRequested => {
                 self.draw();
+                if self.walkthrough_at_start {
+                    self.walkthrough_at_start = false;
+                    self.start_walkthrough(true);
+                }
                 self.handle_ui(event_loop);
             }
             // The grid answers the pointer when egui did not use the press: a press and
@@ -3040,6 +3158,42 @@ fn start_renderer(
         "no usable graphics backend ({})",
         errors.join("; ")
     ))
+}
+
+/// What closing a pane asks the window to do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ClosePlan {
+    /// The pane or tab went, or the close did nothing.
+    Removed,
+    /// The last demo pane stays in its tab and gets a fresh shell.
+    Restart(PaneId),
+    /// The last pane of the real window closed: exit the window.
+    ExitWindow,
+}
+
+/// Uses the mux's answer to choose between removing a tab, restarting the last demo
+/// pane in place, and closing the real window.
+fn close_plan(outcome: Close, pane: PaneId, demo: bool) -> ClosePlan {
+    match outcome {
+        Close::Window if demo => ClosePlan::Restart(pane),
+        Close::Window => ClosePlan::ExitWindow,
+        Close::Pane(_) | Close::Tab(_) => ClosePlan::Removed,
+    }
+}
+
+/// The pre-grid part of a mouse event: a left release always ends a drag, even when the
+/// event lands on the walkthrough scrim or a panel and the grid then ignores it.
+/// Answers whether the grid ignores the event.
+fn mouse_before_grid(
+    pointer_down: &mut bool,
+    state: ElementState,
+    button: MouseButton,
+    blocked: bool,
+) -> bool {
+    if state == ElementState::Released && button == MouseButton::Left {
+        *pointer_down = false;
+    }
+    blocked
 }
 
 /// Whether a pane whose shell ended keeps its place: a profile's connection always keeps
@@ -3215,7 +3369,77 @@ fn watch_files(paths: Vec<PathBuf>, proxy: EventLoopProxy<Wake>) -> config::watc
 
 #[cfg(test)]
 mod tests {
-    use super::keeps_pane;
+    use super::{close_plan, keeps_pane, mouse_before_grid, ClosePlan};
+    use crate::mux::{Close, Mux};
+    use winit::event::{ElementState, MouseButton};
+
+    #[test]
+    fn closing_the_last_demo_pane_keeps_one_tab_and_restarts_it_in_place() {
+        let mut mux = Mux::new(7);
+        let outcome = mux.close_pane(7).expect("the last pane");
+        assert_eq!(outcome, Close::Window, "Mux leaves the last tab in place");
+        assert_eq!(close_plan(outcome, 7, true), ClosePlan::Restart(7));
+        assert_eq!(mux.tabs().len(), 1, "no extra ghost tab");
+        assert_eq!(mux.panes(), vec![7], "the same pane restarts");
+        assert_eq!(mux.focused(), 7);
+    }
+
+    #[test]
+    fn closing_the_last_real_pane_still_asks_the_window_to_exit() {
+        let mut mux = Mux::new(7);
+        let outcome = mux.close_pane(7).expect("the last pane");
+        assert_eq!(close_plan(outcome, 7, false), ClosePlan::ExitWindow);
+    }
+
+    #[test]
+    fn closing_a_demo_tab_with_another_tab_still_removes_it() {
+        let mut mux = Mux::new(0);
+        mux.new_tab(1);
+        let outcome = mux.close_pane(1).expect("the second tab");
+        assert_eq!(outcome, Close::Tab(1));
+        assert_eq!(close_plan(outcome, 1, true), ClosePlan::Removed);
+        assert_eq!(mux.tabs().len(), 1);
+        assert_eq!(mux.panes(), vec![0]);
+    }
+
+    #[test]
+    fn a_left_release_ends_a_drag_even_when_the_grid_ignores_the_event() {
+        let mut down = true;
+        assert!(mouse_before_grid(
+            &mut down,
+            ElementState::Released,
+            MouseButton::Left,
+            true
+        ));
+        assert!(!down, "a release over the scrim or a panel ends the drag");
+        let mut down = true;
+        assert!(!mouse_before_grid(
+            &mut down,
+            ElementState::Released,
+            MouseButton::Left,
+            false
+        ));
+        assert!(!down);
+    }
+
+    #[test]
+    fn a_press_or_other_button_leaves_the_drag_state_alone() {
+        let mut down = true;
+        assert!(mouse_before_grid(
+            &mut down,
+            ElementState::Pressed,
+            MouseButton::Left,
+            true
+        ));
+        assert!(down);
+        assert!(mouse_before_grid(
+            &mut down,
+            ElementState::Released,
+            MouseButton::Right,
+            true
+        ));
+        assert!(down);
+    }
 
     #[test]
     fn a_profile_pane_keeps_its_place_by_the_switch() {

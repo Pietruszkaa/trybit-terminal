@@ -11,6 +11,7 @@ WezTerm is used as the pinned crate `wezterm-term`; its MIT notice is included i
 ## Bundled assets
 
 - **Liberation Mono Nerd Font Mono** (`assets/fonts/LiterationMonoNerdFontMono-Regular.ttf`): the font's licence is reproduced in `LICENSES/liberation-mono-nerd-font.txt` and in the package under `share/licenses/trybit-terminal/`.
+- **Roboto** (`assets/fonts/Roboto-Regular.ttf`, `assets/fonts/Roboto-Medium.ttf`): the UI font of the egui shell; the Apache License 2.0 text is reproduced in `LICENSES/roboto.txt` and in the package under `share/licenses/trybit-terminal/`.
 - **Lucide icons** (`src/ui/icons.rs`): the ISC licence and Feather/Lucide attribution are reproduced in `LICENSES/lucide.txt` and in the package under `share/licenses/trybit-terminal/`.
 - **Tabby** (product design reference only; no Tabby code is used): MIT notice in [273](#notice-273).
 

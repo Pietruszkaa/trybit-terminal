@@ -1,11 +1,13 @@
 //! The bar's chrome: the logo and the three window buttons at its right end.
 
-use egui::{CornerRadius, CursorIcon, Rect, Stroke, Vec2};
+use egui::{Rect, Stroke, Vec2};
 
-use crate::theme::Ui;
+use crate::theme::{Theme, Ui};
+use crate::ui::controls::{button, paint, Look};
 use crate::ui::icons::Icon;
+use crate::ui::material::shape;
 
-use super::{colour, Action, Bar, CONTROL};
+use super::{Action, Bar, CONTROL};
 
 /// Left and right edge of the bar.
 const PADDING: f32 = 10.0;
@@ -35,7 +37,7 @@ pub(super) fn logo(ui: &egui::Ui, ui_theme: &Ui, full: Rect, bar: &mut Bar, logo
         let wide = 29.0 * LOGO;
         // Two thick segments and a circle at each end and at the point: the drawing has
         // round caps and a round join, and this layer's stroke has neither.
-        let ink = colour(ui_theme.chev);
+        let ink = paint::colour(ui_theme.chev);
         let tip = egui::pos2(chevron, middle - half);
         let elbow = egui::pos2(chevron + wide, middle);
         let foot = egui::pos2(chevron, middle + half);
@@ -52,7 +54,7 @@ pub(super) fn logo(ui: &egui::Ui, ui_theme: &Ui, full: Rect, bar: &mut Bar, logo
         {
             let at = chevron + (63.0 - 17.0 + 17.0 * index as f32) * LOGO;
             ui.painter()
-                .circle_filled(egui::pos2(at, middle), DOT, colour(led));
+                .circle_filled(egui::pos2(at, middle), DOT, paint::colour(led));
         }
         let logo = Rect::from_min_max(
             egui::pos2(x, middle - half - CHEVRON_STROKE / 2.0),
@@ -77,35 +79,51 @@ pub(super) fn controls(full: Rect) -> Rect {
     )
 }
 
+/// One quiet icon button of the bar at `rect`, painted from the shared control rules.
+fn icon_button(
+    ui: &egui::Ui,
+    theme: &Theme,
+    id: egui::Id,
+    rect: Rect,
+    icon: Icon,
+    danger: bool,
+) -> egui::Response {
+    let response = paint::hand(ui.interact(rect, id, paint::sense(true)), true);
+    let look = Look::of(&response, true);
+    let (fill, content) = button::icon_colours(theme, danger, false, look);
+    let radius = shape::radius(shape::SMALL);
+    let painter = ui.painter();
+    paint::surface(painter, rect, radius, fill, content, look);
+    let boxed = Rect::from_center_size(rect.center(), Vec2::splat(CONTROL_ICON));
+    for shape in icon.shapes(boxed, paint::colour(content)) {
+        painter.add(shape);
+    }
+    if response.has_focus() {
+        paint::focus_ring(painter, rect, radius, theme);
+    }
+    response
+}
+
 /// The settings button, just left of the window buttons, while the sidebar is hidden.
 /// It keeps Settings reachable when the rail is off.
 pub(super) fn settings_button(
     ui: &egui::Ui,
-    ui_theme: &Ui,
+    theme: &Theme,
     controls: Rect,
     bar: &mut Bar,
 ) -> Option<Action> {
     let rect = Rect::from_min_max(
-        egui::pos2(controls.left() - super::CONTROL - 4.0, controls.top()),
+        egui::pos2(controls.left() - CONTROL - 4.0, controls.top()),
         egui::pos2(controls.left() - 4.0, controls.bottom()),
     );
-    let response = ui
-        .interact(rect, ui.id().with("title-settings"), egui::Sense::click())
-        .on_hover_cursor(CursorIcon::PointingHand);
-    let hovered = response.hovered();
-    if hovered {
-        ui.painter()
-            .rect_filled(rect, CornerRadius::same(6), colour(ui_theme.surface_2));
-    }
-    let tint = if hovered {
-        colour(ui_theme.text)
-    } else {
-        colour(ui_theme.text_muted)
-    };
-    let boxed = Rect::from_center_size(rect.center(), Vec2::splat(CONTROL_ICON));
-    for shape in Icon::Settings.shapes(boxed, tint) {
-        ui.painter().add(shape);
-    }
+    let response = icon_button(
+        ui,
+        theme,
+        ui.id().with("title-settings"),
+        rect,
+        Icon::Settings,
+        false,
+    );
     bar.settings = rect;
     bar.hits.push((rect, Action::Settings));
     response.clicked().then_some(Action::Settings)
@@ -115,7 +133,7 @@ pub(super) fn settings_button(
 /// one turns red under the pointer, as a tab's cross does.
 pub(super) fn window_buttons(
     ui: &egui::Ui,
-    ui_theme: &Ui,
+    theme: &Theme,
     controls: Rect,
     bar: &mut Bar,
 ) -> Option<Action> {
@@ -133,30 +151,14 @@ pub(super) fn window_buttons(
                 controls.bottom(),
             ),
         );
-        let response = ui
-            .interact(rect, ui.id().with(("window", index)), egui::Sense::click())
-            .on_hover_cursor(CursorIcon::PointingHand);
-        let hovered = response.hovered();
-        if hovered {
-            ui.painter().rect_filled(
-                rect,
-                CornerRadius::ZERO,
-                colour(if danger {
-                    ui_theme.danger
-                } else {
-                    ui_theme.surface_2
-                }),
-            );
-        }
-        let tint = if hovered && danger {
-            colour(ui_theme.accent_contrast)
-        } else {
-            colour(ui_theme.text_muted)
-        };
-        let boxed = Rect::from_center_size(rect.center(), Vec2::splat(CONTROL_ICON));
-        for shape in icon.shapes(boxed, tint) {
-            ui.painter().add(shape);
-        }
+        let response = icon_button(
+            ui,
+            theme,
+            ui.id().with(("window", index)),
+            rect,
+            icon,
+            danger,
+        );
         bar.hits.push((rect, wanted.clone()));
         if response.clicked() {
             action = Some(wanted);

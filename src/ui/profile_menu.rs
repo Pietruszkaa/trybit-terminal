@@ -4,10 +4,15 @@
 //! The menu lives in the shell, so the pointer reaches it the same way it reaches the
 //! terminal's menu, and a press outside it closes it.
 
-use egui::{Align2, Color32, Pos2, Rect, Stroke, Vec2};
+use egui::{Align2, Pos2, Rect, Vec2};
 
 use crate::theme::Theme;
 
+use super::controls::frame;
+use super::controls::paint;
+use super::controls::row::paint_row;
+use super::material::roles::Roles;
+use super::material::type_scale;
 use super::strings;
 
 /// The narrowest the menu gets in logical points. A wider label widens it.
@@ -68,13 +73,14 @@ impl State {
         let index = self.index?;
         let mut chosen = None;
 
-        let font = egui::FontId::proportional(13.0);
+        let font = type_scale::Style::BodyMedium.font();
+        let tint = paint::colour(Roles::of(theme).on_surface);
         let widest = [strings::PROFILE_EDIT, strings::PROFILE_DELETE]
             .iter()
             .map(|label| {
                 ctx.fonts(|fonts| {
                     fonts
-                        .layout_no_wrap((*label).to_string(), font.clone(), Color32::WHITE)
+                        .layout_no_wrap((*label).to_string(), font.clone(), tint)
                         .size()
                         .x
                 })
@@ -91,26 +97,20 @@ impl State {
         let area = egui::Area::new(egui::Id::new("profile-menu"))
             .order(egui::Order::Foreground)
             .fixed_pos(at);
+        let roles = Roles::of(theme);
         let inner = area.show(ctx, |ui| {
-            let frame = egui::Frame::popup(&ctx.style())
-                .inner_margin(egui::Margin::same(MARGIN as i8))
-                .fill(colour(theme.ui.surface_2))
-                .stroke(Stroke::new(1.0_f32, colour(theme.ui.border)));
+            let frame = frame::menu(theme).inner_margin(egui::Margin::same(MARGIN as i8));
             frame.show(ui, |ui| {
                 ui.set_width(width);
-                let row = |ui: &mut egui::Ui, word: &str, tint: Color32| -> bool {
+                let row = |ui: &mut egui::Ui, word: &str, tint: crate::colour::Colour| -> bool {
                     let (rect, response) =
                         ui.allocate_exact_size(Vec2::new(width, ROW), egui::Sense::click());
+                    let response = paint::hand(response, true);
                     if response.hovered() {
-                        ui.painter().rect_filled(
-                            rect,
-                            egui::CornerRadius::same(4),
-                            colour(theme.ui.surface),
-                        );
-                        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                        paint_row(ui.painter(), theme, rect, false, true);
                     }
                     let tint = if response.hovered() {
-                        colour(theme.ui.text)
+                        roles.on_surface
                     } else {
                         tint
                     };
@@ -119,14 +119,14 @@ impl State {
                         Align2::LEFT_CENTER,
                         word,
                         font.clone(),
-                        tint,
+                        paint::colour(tint),
                     );
                     response.clicked()
                 };
-                if row(ui, strings::PROFILE_EDIT, colour(theme.ui.text)) {
+                if row(ui, strings::PROFILE_EDIT, roles.on_surface) {
                     chosen = Some(Item::Edit(index));
                 }
-                if row(ui, strings::PROFILE_DELETE, colour(theme.ui.danger)) {
+                if row(ui, strings::PROFILE_DELETE, roles.error) {
                     chosen = Some(Item::Delete(index));
                 }
             });
@@ -160,8 +160,4 @@ impl State {
         }
         chosen
     }
-}
-
-fn colour(colour: crate::colour::Colour) -> Color32 {
-    Color32::from_rgb(colour.r, colour.g, colour.b)
 }

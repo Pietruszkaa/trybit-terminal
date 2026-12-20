@@ -5,12 +5,15 @@
 //! focused pane, and a `Ctrl` press also presses Enter, as `docs/ui-brief.md` says. A right
 //! press opens the form on the snippet, where it can be changed or taken away.
 
-use egui::{Align2, Color32, CursorIcon, Pos2, Rect, Stroke, Vec2};
+use egui::{Align2, Pos2, Rect, Vec2};
 
 use crate::theme::Theme;
 
+use super::controls::row::paint_row;
+use super::controls::{frame, paint};
+use super::material::roles::Roles;
+use super::material::type_scale;
 use super::strings;
-use super::style;
 
 /// The narrowest the list gets, in logical points. A longer name or text widens it.
 const MIN_WIDTH: f32 = 240.0;
@@ -87,12 +90,14 @@ impl State {
     ) -> Option<Event> {
         let at = self.at?;
         let mut event = None;
-        let font = egui::FontId::proportional(13.0);
-        let small = egui::FontId::proportional(12.0);
+        let roles = Roles::of(theme);
+        let font = type_scale::Style::BodyMedium.font();
+        let small = type_scale::Style::BodySmall.font();
+        let tint = paint::colour(roles.on_surface);
         let measured = |words: &str, font: &egui::FontId| {
             ctx.fonts(|fonts| {
                 fonts
-                    .layout_no_wrap(words.to_owned(), font.clone(), Color32::WHITE)
+                    .layout_no_wrap(words.to_owned(), font.clone(), tint)
                     .size()
                     .x
             })
@@ -107,10 +112,7 @@ impl State {
         }
         let inner = (width + 34.0).max(MIN_WIDTH);
 
-        let frame = egui::Frame::popup(&ctx.style())
-            .inner_margin(egui::Margin::same(MARGIN as i8))
-            .fill(colour(theme.ui.surface_2))
-            .stroke(Stroke::new(1.0_f32, colour(theme.ui.border)));
+        let frame = frame::menu(theme).inner_margin(egui::Margin::same(MARGIN as i8));
         let drawn = egui::Area::new(egui::Id::new("snippet-list"))
             .order(egui::Order::Foreground)
             .pivot(Align2::RIGHT_BOTTOM)
@@ -128,29 +130,27 @@ impl State {
                             Align2::LEFT_CENTER,
                             word,
                             small.clone(),
-                            colour(theme.ui.text_muted),
+                            paint::colour(roles.on_surface_variant),
                         );
                     };
                     let mut row = |ui: &mut egui::Ui, row: &Row<'_>| {
                         let (rect, response) =
                             ui.allocate_exact_size(Vec2::new(inner, ROW), egui::Sense::click());
-                        if response.hovered() {
-                            style::row(ui.painter(), theme, rect, false, true);
-                            ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
-                        }
+                        let response = paint::hand(response, true);
+                        paint_row(ui.painter(), theme, rect, false, response.hovered());
                         ui.painter().text(
                             egui::pos2(rect.left() + PAD, rect.center().y),
                             Align2::LEFT_CENTER,
                             row.name,
                             font.clone(),
-                            colour(theme.ui.text),
+                            paint::colour(roles.on_surface),
                         );
                         ui.painter().text(
                             egui::pos2(rect.right() - PAD, rect.center().y),
                             Align2::RIGHT_CENTER,
                             cut(row.text),
                             small.clone(),
-                            colour(theme.ui.text_muted),
+                            paint::colour(roles.on_surface_variant),
                         );
                         if response.secondary_clicked() {
                             event = Some(Event::Edit(row.index));
@@ -183,20 +183,16 @@ impl State {
                     ui.add_space(4.0);
                     let (rect, response) =
                         ui.allocate_exact_size(Vec2::new(inner, ROW), egui::Sense::click());
+                    let response = paint::hand(response, true);
                     if response.hovered() {
-                        ui.painter().rect_filled(
-                            rect,
-                            egui::CornerRadius::same(5),
-                            colour(theme.ui.surface),
-                        );
-                        ui.ctx().set_cursor_icon(CursorIcon::PointingHand);
+                        paint_row(ui.painter(), theme, rect, false, true);
                     }
                     ui.painter().text(
                         egui::pos2(rect.left() + PAD, rect.center().y),
                         Align2::LEFT_CENTER,
                         strings::SNIPPETS_NEW,
                         font.clone(),
-                        colour(theme.ui.accent),
+                        paint::colour(roles.primary),
                     );
                     if response.clicked() {
                         event = Some(Event::New);
@@ -235,8 +231,4 @@ fn cut(text: &str) -> String {
     } else {
         one
     }
-}
-
-fn colour(colour: crate::colour::Colour) -> Color32 {
-    Color32::from_rgb(colour.r, colour.g, colour.b)
 }

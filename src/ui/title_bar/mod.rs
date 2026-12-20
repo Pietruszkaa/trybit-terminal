@@ -8,13 +8,16 @@
 //! `chrome` draws the logo and the window buttons, `tabs` draws the strip with its drag
 //! and new-tab button, and `menu` opens the bar's and the tab's menus.
 //!
-//! No colour and no word lives here: the colours come from the theme tokens, the words
-//! from `strings`.
+//! No colour and no word lives here: the colours come from the Material roles, the
+//! words from `strings`.
 
 use egui::{Color32, Rect, Stroke};
 
-use crate::colour::Colour;
+use crate::config::SidebarSide;
 use crate::theme::Theme;
+use crate::ui::controls::paint;
+use crate::ui::corners;
+use crate::ui::material::roles::Roles;
 
 use super::tab_menu;
 
@@ -27,8 +30,6 @@ mod tabs;
 pub const HEIGHT: f32 = 38.0;
 /// The width of one window button at the right end of the bar.
 pub const CONTROL: f32 = 34.0;
-/// The font size of the bar's words.
-pub(super) const FONT_SIZE: f32 = 13.0;
 /// How long the tabs keep their width after one of them closed. They close ranks at once,
 /// so the next tab is under the hand; only their width waits, so a hand closing several
 /// finds the same cross where it left it.
@@ -108,6 +109,8 @@ pub struct Bar {
     /// Where the settings button was drawn, while the sidebar is hidden.
     pub settings: Rect,
     pub tab_width: f32,
+    /// Whether each tab starts with its number, as in `2:shell`.
+    pub tab_numbers: bool,
     /// How far the strip can scroll, and how far it has: both 0 while the tabs fit.
     pub scroll_max: f32,
     pub scroll: f32,
@@ -142,6 +145,7 @@ impl Default for Bar {
             strip: Rect::NOTHING,
             settings: Rect::NOTHING,
             tab_width: 0.0,
+            tab_numbers: true,
             scroll_max: 0.0,
             scroll: 0.0,
             wheel: 0.0,
@@ -195,10 +199,6 @@ impl Bar {
     }
 }
 
-fn colour(colour: Colour) -> Color32 {
-    Color32::from_rgb(colour.r, colour.g, colour.b)
-}
-
 /// Draws the bar for one frame and answers what a click did, if one landed.
 pub fn show(
     ctx: &egui::Context,
@@ -207,11 +207,13 @@ pub fn show(
     bar: &mut Bar,
     logo: bool,
     show_settings: bool,
+    side: SidebarSide,
 ) -> Option<Action> {
     bar.hits.clear();
     bar.tabs.clear();
     bar.settings = Rect::NOTHING;
     let ui_theme = &theme.ui;
+    let roles = Roles::of(theme);
     let mut action = None;
     let pointer = ctx.input(|input| input.pointer.interact_pos());
     // The press is read from the events, not from the pointer's state: a press and its
@@ -230,20 +232,25 @@ pub fn show(
     });
     let right_at = right_press.then_some(pointer).flatten();
 
-    let frame = egui::Frame::NONE.fill(colour(ui_theme.surface));
+    let frame = egui::Frame::NONE.fill(paint::colour(roles.bar));
     egui::TopBottomPanel::top("title-bar")
         .exact_height(HEIGHT)
+        .show_separator_line(false)
         .frame(frame)
         .show(ctx, |ui| {
             let full = ui.max_rect();
 
-            // One line under the bar, so it reads as its own band. It goes first: a tab
-            // stands on the bar's floor and covers the line where it is.
-            ui.painter().hline(
-                full.x_range(),
-                full.bottom() - 0.5,
-                Stroke::new(1.0_f32, colour(ui_theme.border)),
-            );
+            // Where the rail sits under the bar, a short line across the rail's width
+            // marks the border between the two bands. The rest of the bar's floor has no
+            // line: the bar and the grid are told apart by their fill and the fillet.
+            if !show_settings {
+                let (from, to) = corners::title_seam(full, side);
+                ui.painter().hline(
+                    egui::Rangef::new(from, to),
+                    full.bottom() - 0.5,
+                    Stroke::new(1.0_f32, paint::colour(roles.outline)),
+                );
+            }
 
             let x = chrome::logo(ui, ui_theme, full, bar, logo);
             let controls = chrome::controls(full);
@@ -263,11 +270,11 @@ pub fn show(
                 },
             );
             if show_settings {
-                if let Some(chosen) = chrome::settings_button(ui, ui_theme, controls, bar) {
+                if let Some(chosen) = chrome::settings_button(ui, theme, controls, bar) {
                     action = Some(chosen);
                 }
             }
-            if let Some(chosen) = chrome::window_buttons(ui, ui_theme, controls, bar) {
+            if let Some(chosen) = chrome::window_buttons(ui, theme, controls, bar) {
                 action = Some(chosen);
             }
 

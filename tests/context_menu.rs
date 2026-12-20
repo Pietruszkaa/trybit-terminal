@@ -1,7 +1,7 @@
 //! The terminal's menu: its width follows its words, so it never looks like an empty
 //! frame. No window is needed: an egui context runs one frame of the menu.
 
-use egui::{pos2, vec2, Context, Event, FontId, Pos2, RawInput, Rect};
+use egui::{pos2, vec2, Context, Event, Pos2, RawInput, Rect};
 use trybit_terminal::config::Profile;
 use trybit_terminal::theme::Theme;
 use trybit_terminal::ui::context_menu::{self, Menu};
@@ -97,7 +97,7 @@ fn the_menu_is_as_wide_as_its_widest_word() {
             fonts
                 .layout_no_wrap(
                     (*word).to_string(),
-                    FontId::proportional(13.0),
+                    trybit_terminal::ui::material::type_scale::Style::BodyMedium.font(),
                     egui::Color32::WHITE,
                 )
                 .size()

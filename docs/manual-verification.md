@@ -6,6 +6,46 @@ These checks are for a person at the standard desktop session, with the project
 built from the working tree. Internal tests cover the headless paths; the boxes
 stay open until the owner sees them in the running window.
 
+## Material UI pass (phases 0 to 7)
+
+Use a scratch config so the real config stays untouched:
+`TRYBIT_TERMINAL_CONFIG=/tmp/trybit-check/config.toml`.
+
+- [ ] Dark and light themes show the Material roles, Roboto type and soft shadows on every
+  screen; one coloured theme keeps its accent. The fixed shell sizes stay: title bar 38,
+  rail 56, tile 38, tabs 180 to 90, cross 26, `+` 33, palette 640, settings 740.
+- [ ] Title bar, sidebar names (auto-hide, grow and slide, both sides), status bar and all
+  floating layers (menus, switcher, palette, snippet lists, popups, session notice) look
+  right and keep their old behaviour. No colour literal entered `src/ui/`.
+- [ ] Settings shows `Search settings`, the groups Appearance, Terminal, Window, Status
+  bar, Keybinds and Snippets, shared controls, search filtering and no-match wording, and
+  two-step Escape. A small window and keyboard silence in the terminal outside popups
+  still work.
+- [ ] The walkthrough mode runs the real window on the built-in demo config: a 560 pt
+  card sits beside the step's live regions, a scrim covers the rest, live controls take
+  presses and keys, and the scrim takes none. Escape and an outside press do not close it;
+  Escape inside a live popup closes only that popup. The close button (`×`) closes every
+  step and `Finish` closes the last. Topics: Profiles 2, Tabs 2, Snippets 4, Settings 1,
+  Terminal 1. Each step reaches `Done` from its try action; Next is always enabled; going
+  back keeps the marks; the `Keys` line opens the key rows. First start and `Open
+  walkthrough` from Settings both open fresh at step 1; real tabs and config return on
+  close, and no demo action writes config, session or keyring. Check the default window
+  and a small window (the card moves above or below the live regions).
+- [ ] Snippets topic: both groups in the list; press versus `Ctrl` press runs; a snippet
+  key runs; the form refuses a taken name, empty text, a window-action key (naming the
+  action) and an overlapping snippet key, and allows a key with non-overlapping pins;
+  `(gone)` pin shows and clears; `Cancel`, `×` and Escape close the form; palette
+  `Ctrl+Shift+Space` searches and runs; Settings → Snippets lists, edits, deletes and
+  creates. After close, Settings → Snippets and the config file match the pre-walkthrough
+  state.
+- [ ] The snackbar shows export result, `Profile saved`, `Profile deleted`, `Snippet
+  saved`, `Snippet deleted`, the SSH import count and config or keyring errors. Info stays
+  four seconds, an error six seconds, the newest replaces the old one, long paths are cut
+  in the middle, it sits above the status bar when that is on and at the floor when off,
+  and it takes no focus.
+- [ ] A real shell, resize, theme change and the sidebar on both sides still work in a
+  wide window, a small window and the default window.
+
 ## Phase 10: terminal and snippet workflow
 
 Use a scratch config so the real config stays untouched:
@@ -59,7 +99,7 @@ Use a scratch config so the real session file stays untouched:
 - [✓] A pinned tab stays open when Close tab in the palette or Close current terminal
   asks to close it. Closing the last pane or tab on purpose and starting again opens one
   fresh tab, not the closed window.
-- [✓] Turn Restore tabs and sessions off in Settings > User interface, close and start
+- [✓] Turn Restore tabs and sessions off in Settings > Window, close and start
   again: a fresh window opens and no `session.toml` is written. Turn it back on and close
   the window: `session.toml` appears beside the config.
 - [✓] Put broken TOML in `session.toml` and start: stderr names the file and the reason,
@@ -70,7 +110,7 @@ Use a scratch config so the real session file stays untouched:
 ## V1 review pass
 
 - [✓] The tab bar is always shown; no tab-bar switch exists. Turning Show logo off in
-  the User interface group hides the logo and moves the tabs left into its place.
+  the Window group hides the logo and moves the tabs left into its place.
 - [✓] Hovering a profile tile grows it and pushes the nearby profiles away. No accent
   rim appears on tiles. Settings, Snippets and `+` show no popup names; only profile
   names slide out.
@@ -78,8 +118,8 @@ Use a scratch config so the real session file stays untouched:
   snippet popup.
 - [✓] The tab close red area is larger and easy to hit. The new-tab button is a square
   and its `+` is larger than the tab's cross.
-- [✓] The Look group shows a swatch of the theme lead colour beside the theme list.
-  The User interface group shows Show logo and a Language selector with English.
+- [✓] The Appearance group shows the theme list without a colour preview dot. The
+  Window group shows Show logo, Show tab numbers and a Language selector with English.
 - [✓] Memory in the status bar shows only a percentage, for example `33%`.
 - [✓] The command palette is wide enough for longer action labels.
 - [✓] New profile opens as SSH. The Command choice is hidden for a new profile and
@@ -97,9 +137,9 @@ Use a scratch config so the real session file stays untouched:
   credentials in the profile popup.
 - [✓] With several profiles, moving the pointer along the rail keeps several names
   above and below it readable, not only the nearest one.
-- [✓] Export to file shows a small popup at the bottom center with the saved path for a
+- [✓] Export to file shows a snackbar at the bottom center with the saved path for a
   few seconds, from both the terminal menu and the command palette.
-- [✓] The theme list in Look shows lowercase IDs: `dark`, `dark-red`, `dark-green`,
+- [✓] The theme list in Appearance shows lowercase IDs: `dark`, `dark-red`, `dark-green`,
   `dark-blue`, `light`, `light-red`, `light-green`, `light-blue`, not `Dark` or
   `Dark, red lead`.
 
@@ -243,13 +283,13 @@ running window in this round.
 
 ## Phase 11: shell polish and startup
 
-- [✓] A newly written first-run config shows the walkthrough (profiles, tabs and panes,
-  snippets, settings and themes, the terminal), with a frame on the part of the window
-  each page names and the keys for that part. Back, Next, Skip, Finish and Escape work;
-  dismissing it writes `onboarding = false` and the next start does not show it. An
-  existing config file without the `onboarding` key does not show it. Setting
-  `onboarding = true` in the file shows it on the next start, and `Show again` in
-  Settings opens it at once. Settings has no walkthrough switch.
+- [ ] A newly written first-run config shows the walkthrough from
+  `docs/specs/walkthrough.md` after one normal frame. Closing it with `×` or `Finish`
+  writes `onboarding = false`, restores the real tabs and config, and the next start does
+  not show it. An existing config file without the `onboarding` key does not show it.
+  Setting `onboarding = true` in the file shows it on the next start, and `Open
+  walkthrough` in Settings closes the panel at once and opens a fresh walkthrough without
+  changing the key. Settings has no walkthrough switch.
 - [✓] The numeric rows show the new value in their text field at once after an arrow,
   a slider drag or a typed value with Enter; no old draft stays in the field. Values in
   the step boxes and numeric fields are centred. The Scrollback row stops at 50000.

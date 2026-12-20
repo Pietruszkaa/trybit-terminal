@@ -72,6 +72,33 @@ impl StatusStyle {
     }
 }
 
+/// The edge the sidebar rail sits on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SidebarSide {
+    #[default]
+    Right,
+    Left,
+}
+
+impl SidebarSide {
+    /// The side a config value names, or `None` when it names neither edge.
+    pub fn named(name: &str) -> Option<Self> {
+        Some(match name.trim().to_lowercase().as_str() {
+            "right" => Self::Right,
+            "left" => Self::Left,
+            _ => return None,
+        })
+    }
+
+    /// The word the file writes for this side.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Right => "right",
+            Self::Left => "left",
+        }
+    }
+}
+
 /// How the terminal draws its cursor.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum CursorStyle {
@@ -338,8 +365,10 @@ pub struct Config {
     /// The saved commands: `[snippets]` in the config, one table per snippet. A snippet
     /// pinned to a profile that no longer exists shows `(gone)` in the Snippets group.
     pub snippets: Vec<Snippet>,
-    /// Whether the slim right sidebar rail is shown.
+    /// Whether the slim sidebar rail is shown.
     pub sidebar: bool,
+    /// The edge the sidebar rail sits on.
+    pub sidebar_side: SidebarSide,
     /// Whether the first-run onboarding walkthrough is still to be shown. It is set to
     /// false when the walkthrough is dismissed.
     pub onboarding: bool,
@@ -354,6 +383,8 @@ pub struct Config {
     /// Whether the logo is drawn at the left end of the tab bar; false moves the
     /// tabs left into its place.
     pub logo: bool,
+    /// Whether each tab label starts with its number, as in `2:shell`.
+    pub tab_numbers: bool,
     /// One off switch for the status bar at the bottom, and one per number it shows.
     pub status_bar: bool,
     /// Whether a profile tab closes when its session ends by itself. A connection that
@@ -414,6 +445,7 @@ impl Default for Config {
             profiles: Vec::new(),
             snippets: Vec::new(),
             sidebar: true,
+            sidebar_side: SidebarSide::default(),
             // Off for a file that lacks the key, so an existing config never sees the
             // walkthrough after an upgrade. The new default file sets it to true.
             onboarding: false,
@@ -422,6 +454,7 @@ impl Default for Config {
             scrollback: 3500,
             disk_mounts: vec!["/".to_string()],
             logo: true,
+            tab_numbers: true,
             status_bar: true,
             close_profile_tabs: true,
             restore_session: true,
@@ -560,6 +593,11 @@ impl Config {
         let sidebar = match raw.ui.sidebar {
             Some(RawSidebar::Shown(on)) => on,
             Some(RawSidebar::Legacy(_)) | None => defaults.sidebar,
+        };
+        let sidebar_side = match raw.ui.sidebar_side.as_deref() {
+            Some(name) => SidebarSide::named(name)
+                .ok_or_else(|| format!("ui.sidebar_side: '{name}' must be right or left"))?,
+            None => defaults.sidebar_side,
         };
         let onboarding = raw.ui.onboarding.unwrap_or(defaults.onboarding);
         let language = raw.language.unwrap_or(defaults.language);
@@ -786,12 +824,14 @@ impl Config {
             profiles,
             snippets,
             sidebar,
+            sidebar_side,
             onboarding,
             language,
             export_dir,
             scrollback,
             disk_mounts,
             logo: raw.ui.logo.unwrap_or(defaults.logo),
+            tab_numbers: raw.ui.tab_numbers.unwrap_or(defaults.tab_numbers),
             status_bar: raw.ui.status_bar.unwrap_or(defaults.status_bar),
             close_profile_tabs: raw
                 .ui
@@ -942,6 +982,7 @@ impl Config {
         }
         out.push_str("\n[ui]\n");
         out.push_str(&format!("logo = {}\n", self.logo));
+        out.push_str(&format!("tab_numbers = {}\n", self.tab_numbers));
         out.push_str(&format!("status_bar = {}\n", self.status_bar));
         out.push_str(&format!(
             "close_profile_tabs = {}\n",
@@ -952,6 +993,10 @@ impl Config {
         let recent: Vec<String> = self.recent_profiles.iter().map(|name| text(name)).collect();
         out.push_str(&format!("recent_profiles = [{}]\n", recent.join(", ")));
         out.push_str(&format!("sidebar = {}\n", self.sidebar));
+        out.push_str(&format!(
+            "sidebar_side = {}\n",
+            text(self.sidebar_side.name())
+        ));
         out.push_str(&format!("onboarding = {}\n", self.onboarding));
         out.push_str("\n[keys]\n");
         for action in Action::ALL {
@@ -1000,6 +1045,33 @@ impl Config {
 /// the same profile.
 pub fn share_pins(a: &[String], b: &[String]) -> bool {
     a.is_empty() || b.is_empty() || a.iter().any(|pin| b.contains(pin))
+}
+
+/// Why a snippet cannot take `key`: a window action or an overlapping snippet already
+/// holds it. `None` means the key is free. The words name the holder, never a path.
+pub fn snippet_key_conflict(
+    keys: &crate::keys::Keys,
+    snippets: &[Snippet],
+    editing: Option<usize>,
+    pins: &[String],
+    key: &str,
+) -> Option<String> {
+    let text = crate::keys::Chord::parse(key)?.text();
+    if let Some(action) = keys.action(&text) {
+        return Some(format!("{text} is already {}", action.label()));
+    }
+    snippets
+        .iter()
+        .enumerate()
+        .find(|(index, snippet)| {
+            Some(*index) != editing
+                && snippet
+                    .key
+                    .as_deref()
+                    .is_some_and(|held| crate::keys::Chord::same(held, &text))
+                && share_pins(pins, &snippet.pins)
+        })
+        .map(|(_, snippet)| format!("{text} is already {}", snippet.name))
 }
 
 /// A non-empty trimmed string from the file, or `None` when it is absent or blank.
@@ -1166,12 +1238,15 @@ impl RawKeys {
 #[serde(deny_unknown_fields)]
 struct RawUi {
     logo: Option<bool>,
+    tab_numbers: Option<bool>,
     status_bar: Option<bool>,
     close_profile_tabs: Option<bool>,
     restore_session: Option<bool>,
     link_key: Option<String>,
     recent_profiles: Option<Vec<String>>,
     sidebar: Option<RawSidebar>,
+    /// `right` or `left`: the edge the rail sits on.
+    sidebar_side: Option<String>,
     /// The old unfolded width. Read and ignored: one slim rail stays.
     #[allow(dead_code)]
     sidebar_width: Option<f32>,

@@ -29,9 +29,17 @@ pub const MENU_COPY: &str = "Copy";
 pub const MENU_PASTE: &str = "Paste";
 pub const MENU_COPY_PATH: &str = "Copy current path";
 pub const MENU_EXPORT: &str = "Export to file";
-/// The bottom-center notice after "Export to file" finishes.
+/// The snackbar after "Export to file" finishes.
 pub const EXPORT_WROTE: &str = "Exported to";
 pub const EXPORT_FAILED: &str = "Export failed:";
+/// The other snackbar messages after a change or a failed write.
+pub const PROFILE_SAVED: &str = "Profile saved";
+pub const PROFILE_DELETED: &str = "Profile deleted";
+pub const SNIPPET_SAVED: &str = "Snippet saved";
+pub const SNIPPET_DELETED: &str = "Snippet deleted";
+pub const PROFILE_IMPORTED_ONE: &str = "profile imported";
+pub const PROFILES_IMPORTED: &str = "profiles imported";
+pub const CONFIG_SAVE_FAILED: &str = "Could not save the config:";
 pub const MENU_NEW_TERMINAL: &str = "New terminal";
 pub const MENU_NEW_PROFILE: &str = "New terminal with profile";
 pub const MENU_CLOSE_TERMINAL: &str = "Close current terminal";
@@ -76,6 +84,7 @@ pub const PROFILE_DELETE: &str = "Delete profile";
 
 /// The new profile popup, and the one that edits a profile.
 pub const PROFILE_NEW: &str = "New profile";
+pub const PROFILE_FORM_CONNECTION: &str = "Connection";
 pub const PROFILE_FORM_NAME: &str = "Name";
 pub const PROFILE_FORM_TYPE: &str = "Type";
 pub const PROFILE_TYPE_CUSTOM: &str = "Command";
@@ -127,57 +136,82 @@ pub const PROFILE_BAD_FONT_SIZE: &str = "The font size must be a number from 6 t
 
 /// The settings panel at the bottom-right of the window.
 pub const SETTINGS_TITLE: &str = "Settings";
-pub const SETTINGS_APPEARANCE: &str = "Look";
+pub const SETTINGS_APPEARANCE: &str = "Appearance";
 pub const SETTINGS_TERMINAL: &str = "Terminal";
-pub const SETTINGS_WINDOW: &str = "User interface";
+pub const SETTINGS_WINDOW: &str = "Window";
 pub const SETTINGS_STATUS_SECTION: &str = "Status bar";
-pub const SETTINGS_STATUS_SHOWS: &str = "Show";
-pub const SETTINGS_STATUS_STYLE: &str = "Style";
+pub const SETTINGS_STATUS_SHOWS: &str = "Items to show";
+pub const SETTINGS_STATUS_STYLE: &str = "Numbers shown as";
+pub const SETTINGS_SEARCH_HINT: &str = "Search settings";
+pub const SETTINGS_SEARCH_NONE: &str = "No setting matches.";
 pub const SETTINGS_STATUS_PERCENT: &str = "Percents";
 pub const SETTINGS_STATUS_BARS: &str = "Bars";
 pub const SETTINGS_THEME: &str = "Theme";
-pub const SETTINGS_FONT: &str = "Font";
-pub const SETTINGS_BOLD_FONT: &str = "Bold font";
-pub const SETTINGS_BOLD_FONT_SAME: &str = "Same as the font";
+pub const SETTINGS_FONT: &str = "Terminal font";
 pub const SETTINGS_FONT_SIZE: &str = "Font size";
-pub const SETTINGS_FONT_WEIGHT: &str = "Weight";
-pub const SETTINGS_BOLD_WEIGHT: &str = "Bold weight";
-pub const SETTINGS_SCROLLBACK: &str = "Scrollback";
-pub const SETTINGS_EXPORT_DIR: &str = "Export directory";
-pub const SETTINGS_EXPORT_HINT: &str = "Empty: beside the program";
+pub const SETTINGS_FONT_WEIGHT: &str = "Normal text weight";
+pub const SETTINGS_BOLD_WEIGHT: &str = "Bold text weight";
+pub const SETTINGS_SCROLLBACK: &str = "Scrollback lines";
+pub const SETTINGS_EXPORT_DIR: &str = "Export folder";
+pub const SETTINGS_EXPORT_HINT: &str = "Default: beside the program";
 pub const SETTINGS_EXPORT_CHOOSE: &str = "Choose…";
-pub const SETTINGS_EXPORT_CLEAR: &str = "Clear";
+pub const SETTINGS_EXPORT_CLEAR: &str = "Reset";
 pub const SETTINGS_CURSOR_SHAPE: &str = "Cursor shape";
-pub const SETTINGS_CURSOR_BLINK: &str = "Cursor blinking";
+pub const SETTINGS_CURSOR_BLINK: &str = "Blinking cursor";
 pub const SETTINGS_LINK_KEY: &str = "Open links with";
 pub const SETTINGS_LINK_NONE: &str = "No key";
-pub const SETTINGS_MARGIN: &str = "Margin";
-pub const SETTINGS_STATUS_BAR: &str = "Status bar";
-pub const SETTINGS_CLOSE_PROFILE_TABS: &str = "Close a profile tab at the end";
+pub const SETTINGS_MARGIN: &str = "Space around the terminal";
+pub const SETTINGS_STATUS_BAR: &str = "Show status bar";
+pub const SETTINGS_CLOSE_PROFILE_TABS: &str = "Close profile tab when it ends";
 pub const SETTINGS_LOGO: &str = "Show logo";
+pub const SETTINGS_TAB_NUMBERS: &str = "Show tab numbers";
 pub const SETTINGS_RESTORE_SESSION: &str = "Restore tabs and sessions";
 pub const SETTINGS_ONBOARDING: &str = "Walkthrough";
-pub const SETTINGS_ONBOARDING_AGAIN: &str = "Show again";
+pub const SETTINGS_ONBOARDING_AGAIN: &str = "Open walkthrough";
 pub const SETTINGS_LANGUAGE: &str = "Language";
 pub const LANGUAGE_ENGLISH: &str = "English";
 
-/// The first-run walkthrough: a page per part of the window, with its keys.
-pub const ONBOARDING_TITLE: &str = "Welcome to TryBit Terminal";
+/// The walkthrough: the card, its topics, steps and keys.
+pub const ONBOARDING_TITLE: &str = "Walkthrough";
 pub const ONBOARDING_PROFILES_TITLE: &str = "Profiles";
-pub const ONBOARDING_PROFILES_TEXT: &str =
-    "The sidebar has one tile for each saved profile. Click a tile to open its tab. Shift+click opens another tab. Right-click a tile to edit or delete it. The + tile makes a new profile.";
 pub const ONBOARDING_TABS_TITLE: &str = "Tabs and panes";
-pub const ONBOARDING_TABS_TEXT: &str =
-    "The title bar holds your tabs. Click + for a new terminal, drag a tab to move it, or right-click a tab to rename, pin or duplicate it.";
 pub const ONBOARDING_SNIPPETS_TITLE: &str = "Snippets";
-pub const ONBOARDING_SNIPPETS_TEXT: &str =
-    "A snippet saves text that you run again and again. Click the snippets tile to open its list. Pin a snippet to a profile, or let it run in every terminal.";
 pub const ONBOARDING_SETTINGS_TITLE: &str = "Settings and themes";
-pub const ONBOARDING_SETTINGS_TEXT: &str =
-    "Open Settings for the theme, font, scrollback, status bar and keys. Every change applies at once and is saved to the config file. Open the command palette to search every action and its key.";
 pub const ONBOARDING_TERMINAL_TITLE: &str = "The terminal";
-pub const ONBOARDING_TERMINAL_TEXT: &str =
-    "Click the terminal to type. Use the wheel or Shift+PageUp and Shift+PageDown to move through the scrollback. Shift+End goes to the newest line.";
+pub const ONBOARDING_STEP_OPEN_PROFILE_TITLE: &str = "Open a profile";
+pub const ONBOARDING_STEP_OPEN_PROFILE_TEXT: &str =
+    "Hover a demo tile to see its name slide out. Press a tile to open its demo tab. Right-click a tile to edit or delete it.";
+pub const ONBOARDING_STEP_NEW_PROFILE_TITLE: &str = "Add a profile";
+pub const ONBOARDING_STEP_NEW_PROFILE_TEXT: &str =
+    "Use + at the foot of the rail to open the new-profile form. A custom profile runs a local command; an SSH profile connects to a host.";
+pub const ONBOARDING_STEP_TABS_TITLE: &str = "Open, pick and move tabs";
+pub const ONBOARDING_STEP_TABS_TEXT: &str =
+    "Press + at the end of the tab bar to open a tab. Press a tab to pick it, press its × to close it, and drag a tab to a new place.";
+pub const ONBOARDING_STEP_TAB_MENU_TITLE: &str = "Tab menu and split panes";
+pub const ONBOARDING_STEP_TAB_MENU_TEXT: &str =
+    "Right-click a tab to rename, pin or duplicate it. Split the focused pane from the terminal menu or with the split chords.";
+pub const ONBOARDING_STEP_SNIPPET_LIST_TITLE: &str = "The list and its two groups";
+pub const ONBOARDING_STEP_SNIPPET_LIST_TEXT: &str =
+    "The snippets tile opens the list. The top group holds the snippets pinned to the profile of the focused tab; they show only while that profile is active. The bottom group holds the global snippets; they show in every profile.";
+pub const ONBOARDING_STEP_SNIPPET_RUN_TITLE: &str = "Type or run";
+pub const ONBOARDING_STEP_SNIPPET_RUN_TEXT: &str =
+    "A press on a row types the snippet's text into the focused pane, without Enter. A Ctrl press also presses Enter, so the line runs. The snippet's own key does the same as a plain press.";
+pub const ONBOARDING_STEP_SNIPPET_MAKE_TITLE: &str = "Make a snippet";
+pub const ONBOARDING_STEP_SNIPPET_MAKE_TEXT: &str =
+    "Name: unique. A taken name refuses Save.\nText: what the snippet types. Empty text refuses Save.\nProfiles: choose none to run in every terminal, or one or more to pin it to those profiles. A pin whose profile is gone shows (gone) until you press it off.\nKey (optional): press the key button, then the next chord; Clear removes it. A chord the window answers is refused with that action's name. A chord another snippet holds is allowed only when the profile lists do not overlap; Save is off while the key conflicts.\nSave or Create saves the snippet. Delete in the edit form removes it. Cancel, × and Escape close the form without saving.";
+pub const ONBOARDING_STEP_SNIPPET_FIND_TITLE: &str = "Find and manage";
+pub const ONBOARDING_STEP_SNIPPET_FIND_TEXT: &str =
+    "The snippet group palette (Ctrl+Shift+Space) lists the snippets that run in the active profile, searches by name or text, and runs the chosen row on Enter or a press. It does not edit. Settings → Snippets lists every snippet, including ones pinned only to other profiles, with Edit, Delete and + New snippet. A right press on a list row opens the same edit form.";
+pub const ONBOARDING_STEP_SETTINGS_TITLE: &str = "Settings and themes";
+pub const ONBOARDING_STEP_SETTINGS_TEXT: &str =
+    "Open Settings from the settings tile, the settings button or Ctrl+Shift+S. Pick another theme and watch the window change. Turn the status bar off and on.";
+pub const ONBOARDING_STEP_TERMINAL_TITLE: &str = "The terminal";
+pub const ONBOARDING_STEP_TERMINAL_TEXT: &str =
+    "Scroll the demo scrollback with the wheel, Shift+PageUp, Shift+PageDown and Shift+End. Copy and paste with the chords or the right-press menu.";
+pub const ONBOARDING_KEYS: &str = "Keys";
+pub fn onboarding_step_of(step: usize, total: usize) -> String {
+    format!("Step {} of {}", step + 1, total)
+}
 /// The keys the walkthrough lists under a page, with what each one does.
 pub const ONBOARDING_KEY_NEW_TAB: &str = "New tab";
 pub const ONBOARDING_KEY_SPLIT_SIDE: &str = "Split side by side";
@@ -204,7 +238,27 @@ pub const ONBOARDING_CHORD_NEXT_TAB: &str = "Ctrl+Tab";
 pub const ONBOARDING_BACK: &str = "Back";
 pub const ONBOARDING_NEXT: &str = "Next";
 pub const ONBOARDING_FINISH: &str = "Finish";
-pub const ONBOARDING_SKIP: &str = "Skip";
+/// The line under the card and its Done mark.
+pub const ONBOARDING_DEMO_NOTE: &str =
+    "Walkthrough mode. Your own tabs and settings return when it closes.";
+pub const ONBOARDING_DONE: &str = "Done";
+/// Sample words and lines for the built-in demo config.
+pub const ONBOARDING_DEMO_SHELL: &str = "shell";
+pub const ONBOARDING_DEMO_LOGS: &str = "logs";
+pub const ONBOARDING_DEMO_BOX: &str = "box";
+pub const ONBOARDING_DEMO_SNIPPET_STATUS: &str = "status";
+pub const ONBOARDING_DEMO_SNIPPET_STATUS_TEXT: &str = "echo \"status: demo ok\"";
+pub const ONBOARDING_DEMO_SNIPPET_LOGS: &str = "logs";
+pub const ONBOARDING_DEMO_SNIPPET_LOGS_TEXT: &str = "echo \"logs: demo ok\"";
+pub const ONBOARDING_DEMO_SNIPPET_WHERE: &str = "where";
+pub const ONBOARDING_DEMO_SNIPPET_WHERE_TEXT: &str = "echo \"where: demo ok\"";
+pub const ONBOARDING_DEMO_SNIPPET_HOST: &str = "host";
+pub const ONBOARDING_DEMO_SNIPPET_HOST_TEXT: &str = "echo \"host: demo ok\"";
+pub const ONBOARDING_DEMO_KEY_GLOBAL: &str = "Ctrl+Alt+G";
+pub const ONBOARDING_DEMO_KEY_PINNED: &str = "Ctrl+Alt+L";
+pub const ONBOARDING_DEMO_TERMINAL_TITLE: &str = "TryBit walkthrough demo terminal";
+pub const ONBOARDING_DEMO_TERMINAL_HINT: &str =
+    "Snippets on the right rail type a harmless echo command.";
 
 /// The command palette: one search list over every window action.
 pub const PALETTE_TITLE: &str = "Search actions";
@@ -237,8 +291,8 @@ pub const PALETTE_DELETE_PROFILE: &str = "Delete profile";
 pub const PALETTE_RUN_SNIPPET: &str = "Run snippet";
 pub const PALETTE_THEME: &str = "Theme";
 
-/// The Keys group: one row per action, with the chord that runs it.
-pub const SETTINGS_KEYS: &str = "Keys";
+/// The Keybinds group: one row per action, with the chord that runs it.
+pub const SETTINGS_KEYS: &str = "Keybinds";
 pub const SETTINGS_SNIPPETS: &str = "Snippets";
 pub const KEYS_NEW_TAB: &str = "New tab";
 pub const KEYS_CLOSE_PANE: &str = "Close pane";
@@ -260,8 +314,8 @@ pub const SETTINGS_KEYS_NOTE: &str =
 pub const SETTINGS_CPU: &str = "Processor";
 pub const SETTINGS_MEMORY: &str = "Memory";
 pub const SETTINGS_DISK: &str = "Disks";
-pub const SETTINGS_DISK_MOUNTS: &str = "Mounts";
-pub const SETTINGS_DISK_MOUNTS_HINT: &str = "/ and /home, comma separated";
+pub const SETTINGS_DISK_MOUNTS: &str = "Mount points";
+pub const SETTINGS_DISK_MOUNTS_HINT: &str = "Separate with commas";
 pub const SETTINGS_NETWORK: &str = "Network";
 pub const SETTINGS_PROGRESS: &str = "Progress";
 pub const SETTINGS_CLOSE: &str = "Close";

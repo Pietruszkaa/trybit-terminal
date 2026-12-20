@@ -231,20 +231,23 @@ impl Renderer {
     }
 
     pub fn render(&mut self, screen: &[Vec<crate::emulator::Cell>]) -> Result<Timing, String> {
-        self.render_marked(screen, 0, 0, 0, None, &mut || {})
+        self.render_marked(screen, 0, 0, 0, 0, None, &mut || {})
     }
 
     /// `render`, but the grid starts `top` pixels down and `shell` draws the bar in the
     /// same frame. The whole window is cleared, the grid is drawn into the band below the
     /// bar with the render pass's viewport, and the shell is drawn over the clear on top.
-    /// `margin` is the empty border the grid keeps from every edge, in pixels.
+    /// `margin` is the empty border the grid keeps from every edge, in pixels. `left` is
+    /// the room a left sidebar takes: the viewport starts that much further right.
     /// Then `drawn` runs: the latency probe marks the end of the app's work there, which
     /// is the point upstream's own log reports.
+    #[allow(clippy::too_many_arguments)]
     pub fn render_marked(
         &mut self,
         screen: &[Vec<crate::emulator::Cell>],
         top: u32,
         bottom: u32,
+        left: u32,
         margin: u32,
         mut shell: Option<&mut crate::ui::shell::Shell>,
         drawn: &mut dyn FnMut(),
@@ -255,7 +258,12 @@ impl Renderer {
         // pass viewport maps that area onto the window below the bar. Passing the whole
         // window here would squeeze every row by the bar's share, and passing the band
         // with the status bar left out would squeeze them by its share.
-        let width = self.config.width.saturating_sub(2 * margin).max(1);
+        let width = self
+            .config
+            .width
+            .saturating_sub(2 * margin)
+            .saturating_sub(left)
+            .max(1);
         let band = self
             .config
             .height
@@ -297,7 +305,7 @@ impl Renderer {
             let height = self.config.height;
             let top = (top + margin).min(height.saturating_sub(1));
             pass.set_viewport(
-                margin as f32,
+                (margin + left) as f32,
                 top as f32,
                 width as f32,
                 band as f32,

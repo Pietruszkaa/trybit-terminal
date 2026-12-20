@@ -1,16 +1,22 @@
 //! The profile popup's form body and footer: field rows, SSH rows, look overrides,
 //! validation and the Save/Cancel buttons.
+//!
+//! The popup is a small form, not a list of full-width fields: short fields share a row,
+//! sections have one heading, and every control has the width its content needs.
 
-use egui::{Align, Layout, Vec2};
+use egui::{Align, Layout};
 
 use crate::config::{Profile, FONT_SIZE};
 use crate::theme::Theme;
+use crate::ui::controls::{button, choice, paint};
+use crate::ui::material::roles::Roles;
+use crate::ui::material::type_scale;
 use crate::ui::strings;
 
 use super::commit;
 use super::credentials;
-use super::widgets::{colour, colour_picker, field, field_width, label};
-use super::{Answer, Form, FIELD, GAP, WIDTH};
+use super::widgets::{colour_picker, field, field_width, label};
+use super::{Answer, Form, COL, WIDTH};
 
 pub(super) fn body(
     ui: &mut egui::Ui,
@@ -20,27 +26,35 @@ pub(super) fn body(
     families: &[String],
     answer: &mut Option<Answer>,
 ) {
+    let roles = Roles::of(theme);
     // Older command profiles are not edited as commands any more: they are offered as a
     // snippet, which is where a command belongs now.
     if form.legacy {
         ui.label(
             egui::RichText::new(strings::PROFILE_LEGACY_COMMAND)
-                .size(13.0)
-                .color(colour(theme.ui.text_muted)),
+                .font(type_scale::Style::BodySmall.font())
+                .color(paint::colour(roles.on_surface_variant)),
         );
         ui.add_space(6.0);
         ui.label(
             egui::RichText::new(&form.command)
-                .size(13.0)
-                .color(colour(theme.ui.text)),
+                .font(type_scale::Style::BodyMedium.font())
+                .color(paint::colour(roles.on_surface)),
         );
         ui.add_space(12.0);
         ui.horizontal(|ui| {
-            if ui.button(strings::PROFILE_CANCEL).clicked() {
+            if button::Button::new(strings::PROFILE_CANCEL)
+                .kind(button::Kind::Text)
+                .show(ui, theme)
+                .clicked()
+            {
                 *answer = Some(Answer::Cancel);
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if ui.button(strings::PROFILE_MIGRATE).clicked() {
+                if button::Button::new(strings::PROFILE_MIGRATE)
+                    .show(ui, theme)
+                    .clicked()
+                {
                     *answer = Some(Answer::Migrate {
                         index: form.editing.unwrap_or(0),
                         snippet: Box::new(commit::migrate(form)),
@@ -51,54 +65,70 @@ pub(super) fn body(
         return;
     }
 
+    // Connection: the profile's name, then where the SSH session goes. Short fields share
+    // a row so no box is longer than the text it holds.
     let focus = !form.focused;
-    field(ui, theme, strings::PROFILE_FORM_NAME, &mut form.name, focus);
-    form.focused = true;
-
-    field(ui, theme, strings::PROFILE_FORM_HOST, &mut form.host, false);
-    ui.horizontal(|ui| {
-        // The user and the port share one row: they are short, and the popup is a form,
-        // not a list.
-        let port = 90.0;
-        let user = WIDTH - port - GAP;
-        ui.vertical(|ui| {
-            ui.set_width(user);
-            field_width(
-                ui,
-                theme,
-                strings::PROFILE_FORM_USER,
-                &mut form.user,
-                false,
-                user,
-            );
-        });
-        ui.vertical(|ui| {
-            ui.set_width(port);
-            ui.label(label(theme, strings::PROFILE_FORM_PORT));
-            ui.add_sized(
-                Vec2::new(port, FIELD),
-                egui::TextEdit::singleline(&mut form.port).hint_text("22"),
-            );
-            ui.add_space(GAP);
-        });
+    let name = 220.0;
+    heading(ui, theme, strings::PROFILE_FORM_CONNECTION);
+    ui.horizontal_top(|ui| {
+        ui.spacing_mut().item_spacing.x = COL;
+        field_width(
+            ui,
+            theme,
+            strings::PROFILE_FORM_NAME,
+            &mut form.name,
+            focus,
+            name,
+        );
+        field_width(
+            ui,
+            theme,
+            strings::PROFILE_FORM_HOST,
+            &mut form.host,
+            false,
+            WIDTH - name - COL,
+        );
     });
-    field(ui, theme, strings::PROFILE_FORM_HOPS, &mut form.hops, false);
-    let names: Vec<&str> = profiles
-        .iter()
-        .filter(|profile| profile.ssh.is_some())
-        .map(|profile| profile.name.as_str())
-        .collect();
-    let hint = if names.is_empty() {
-        strings::PROFILE_FORM_HOPS_HINT.to_string()
-    } else {
-        format!("{} {}", strings::PROFILE_FORM_HOPS_HINT, names.join(", "))
-    };
-    ui.label(
-        egui::RichText::new(hint)
-            .size(12.0)
-            .color(colour(theme.ui.text_muted)),
-    );
-    ui.add_space(6.0);
+    form.focused = true;
+    ui.horizontal_top(|ui| {
+        ui.spacing_mut().item_spacing.x = COL;
+        field_width(
+            ui,
+            theme,
+            strings::PROFILE_FORM_USER,
+            &mut form.user,
+            false,
+            180.0,
+        );
+        field_width(
+            ui,
+            theme,
+            strings::PROFILE_FORM_PORT,
+            &mut form.port,
+            false,
+            96.0,
+        );
+    });
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = 6.0;
+        field(ui, theme, strings::PROFILE_FORM_HOPS, &mut form.hops, false);
+        let names: Vec<&str> = profiles
+            .iter()
+            .filter(|profile| profile.ssh.is_some())
+            .map(|profile| profile.name.as_str())
+            .collect();
+        let hint = if names.is_empty() {
+            strings::PROFILE_FORM_HOPS_HINT.to_string()
+        } else {
+            format!("{} {}", strings::PROFILE_FORM_HOPS_HINT, names.join(", "))
+        };
+        ui.label(
+            egui::RichText::new(hint)
+                .font(type_scale::Style::BodySmall.font())
+                .color(paint::colour(roles.on_surface_variant)),
+        );
+    });
+    ui.add_space(8.0);
     credentials::import(ui, theme, form);
     if let Some(hosts) = form.import_all.take() {
         *answer = Some(Answer::Import(commit::profiles_from_hosts(
@@ -107,35 +137,25 @@ pub(super) fn body(
         return;
     }
 
-    ui.add_space(6.0);
-    ui.label(
-        egui::RichText::new(strings::PROFILE_FORM_CREDENTIALS)
-            .size(15.0)
-            .strong(),
-    );
+    ui.add_space(8.0);
+    heading(ui, theme, strings::PROFILE_FORM_CREDENTIALS);
     // A path is chosen, never typed: a typed one is a path with a typo that only shows at
     // connect time.
     credentials::key(ui, theme, form);
     credentials::password(ui, theme, form);
 
-    ui.add_space(10.0);
-    ui.label(
-        egui::RichText::new(strings::PROFILE_FORM_COLOUR)
-            .size(15.0)
-            .strong(),
-    );
-    ui.add_space(4.0);
+    ui.add_space(8.0);
+    heading(ui, theme, strings::PROFILE_FORM_COLOUR);
     colour_picker(ui, theme, form);
 
-    ui.add_space(10.0);
-    ui.label(
-        egui::RichText::new(strings::PROFILE_FORM_LOOK)
-            .size(15.0)
-            .strong(),
-    );
-    look_theme(ui, theme, &mut form.theme);
-    look_font(ui, theme, &mut form.font_family, families);
-    look_size(ui, theme, &mut form.font_size);
+    ui.add_space(8.0);
+    heading(ui, theme, strings::PROFILE_FORM_LOOK);
+    ui.horizontal_top(|ui| {
+        ui.spacing_mut().item_spacing.x = COL;
+        look_theme(ui, theme, &mut form.theme, 160.0);
+        look_font(ui, theme, &mut form.font_family, families, 236.0);
+        look_size(ui, theme, &mut form.font_size, 120.0);
+    });
 
     ui.add_space(10.0);
     let named = form.name.trim().to_string();
@@ -173,15 +193,19 @@ pub(super) fn body(
         } else {
             strings::PROFILE_NO_NAME
         };
-        ui.colored_label(colour(theme.ui.danger), word);
+        ui.colored_label(paint::colour(roles.error), word);
         ui.add_space(4.0);
     }
     if let Some(err) = &form.error {
-        ui.colored_label(colour(theme.ui.danger), err);
+        ui.colored_label(paint::colour(roles.error), err);
         ui.add_space(4.0);
     }
     ui.horizontal(|ui| {
-        if ui.button(strings::PROFILE_CANCEL).clicked() {
+        if button::Button::new(strings::PROFILE_CANCEL)
+            .kind(button::Kind::Text)
+            .show(ui, theme)
+            .clicked()
+        {
             *answer = Some(Answer::Cancel);
         }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -190,7 +214,11 @@ pub(super) fn body(
             } else {
                 strings::PROFILE_CREATE
             };
-            if ui.add_enabled(ready, egui::Button::new(save)).clicked() {
+            if button::Button::new(save)
+                .enabled(ready)
+                .show(ui, theme)
+                .clicked()
+            {
                 match commit::commit(form, &named, port, size.flatten()) {
                     Ok(profile) => {
                         *answer = Some(Answer::Save {
@@ -198,109 +226,111 @@ pub(super) fn body(
                             profile: Box::new(profile),
                         });
                     }
-                    Err(message) => form.error = Some(message),
+                    Err(message) => {
+                        *answer = Some(Answer::Error(message.clone()));
+                        form.error = Some(message);
+                    }
                 }
             }
         });
     });
 }
 
+/// One section's heading inside the popup.
+fn heading(ui: &mut egui::Ui, theme: &Theme, text: &str) {
+    ui.label(
+        egui::RichText::new(text)
+            .font(type_scale::Style::LabelLarge.font())
+            .color(paint::colour(Roles::of(theme).on_surface)),
+    );
+}
+
 /// The look overrides as dropdowns, so no theme name or family is typed by hand. The
 /// first entry of each list inherits the global setting.
-fn look_theme(ui: &mut egui::Ui, theme: &Theme, current: &mut String) {
-    ui.label(label(theme, strings::PROFILE_FORM_THEME));
+fn look_theme(ui: &mut egui::Ui, theme: &Theme, current: &mut String, width: f32) {
+    let names = Theme::names();
+    let mut options = vec![strings::PROFILE_FORM_INHERIT];
+    for name in &names {
+        options.push(Theme::label(name));
+    }
     let selected = if current.trim().is_empty() {
-        strings::PROFILE_FORM_INHERIT.to_string()
+        0
     } else {
-        Theme::label(current).to_string()
+        names
+            .iter()
+            .position(|name| *name == current.as_str())
+            .map_or(0, |index| index + 1)
     };
-    egui::ComboBox::from_id_salt("profile-theme")
-        .width(WIDTH)
-        .selected_text(selected)
-        .show_ui(ui, |ui| {
-            if ui
-                .selectable_label(current.trim().is_empty(), strings::PROFILE_FORM_INHERIT)
-                .clicked()
-            {
-                current.clear();
-            }
-            let names = Theme::names();
-            for name in &names {
-                if ui
-                    .selectable_label(current.as_str() == *name, Theme::label(name))
-                    .clicked()
-                {
-                    *current = (*name).to_string();
-                }
-            }
-            if !current.trim().is_empty() && !names.contains(&current.as_str()) {
-                let _ = ui.selectable_label(true, current.as_str());
-            }
-        });
-    ui.add_space(GAP);
+    let mut picked = None;
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = 6.0;
+        ui.set_width(width);
+        ui.label(label(theme, strings::PROFILE_FORM_THEME));
+        picked = choice::select(ui, theme, "profile-theme", width, &options, selected, true);
+    });
+    if let Some(index) = picked {
+        match names.get(index.wrapping_sub(1)) {
+            Some(name) if index > 0 => *current = (*name).to_string(),
+            _ => current.clear(),
+        }
+    }
 }
 
-fn look_font(ui: &mut egui::Ui, theme: &Theme, current: &mut String, families: &[String]) {
-    ui.label(label(theme, strings::PROFILE_FORM_FONT));
+fn look_font(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    current: &mut String,
+    families: &[String],
+    width: f32,
+) {
+    let mut options = vec![strings::PROFILE_FORM_INHERIT];
+    options.extend(families.iter().map(String::as_str));
     let selected = if current.trim().is_empty() {
-        strings::PROFILE_FORM_INHERIT.to_string()
+        0
     } else {
-        current.clone()
+        families
+            .iter()
+            .position(|family| family == current)
+            .map_or(0, |index| index + 1)
     };
-    egui::ComboBox::from_id_salt("profile-font")
-        .width(WIDTH)
-        .selected_text(selected)
-        .show_ui(ui, |ui| {
-            if ui
-                .selectable_label(current.trim().is_empty(), strings::PROFILE_FORM_INHERIT)
-                .clicked()
-            {
-                current.clear();
-            }
-            let mut seen = false;
-            for family in families {
-                let chosen = current.as_str() == family.as_str();
-                seen |= chosen;
-                if ui.selectable_label(chosen, family).clicked() {
-                    *current = family.clone();
-                }
-            }
-            if !current.trim().is_empty() && !seen {
-                let _ = ui.selectable_label(true, current.as_str());
-            }
-        });
-    ui.add_space(GAP);
+    let mut picked = None;
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = 6.0;
+        ui.set_width(width);
+        ui.label(label(theme, strings::PROFILE_FORM_FONT));
+        picked = choice::select(ui, theme, "profile-font", width, &options, selected, true);
+    });
+    if let Some(index) = picked {
+        match families.get(index.wrapping_sub(1)) {
+            Some(family) if index > 0 => *current = family.clone(),
+            _ => current.clear(),
+        }
+    }
 }
 
-fn look_size(ui: &mut egui::Ui, theme: &Theme, current: &mut String) {
-    ui.label(label(theme, strings::PROFILE_FORM_FONT_SIZE));
+fn look_size(ui: &mut egui::Ui, theme: &Theme, current: &mut String, width: f32) {
+    let sizes: Vec<String> = (6..=48).map(|size| size.to_string()).collect();
+    let mut options = vec![strings::PROFILE_FORM_INHERIT];
+    options.extend(sizes.iter().map(String::as_str));
     let selected = if current.trim().is_empty() {
-        strings::PROFILE_FORM_INHERIT.to_string()
+        0
     } else {
-        current.clone()
+        sizes
+            .iter()
+            .position(|size| size == current.trim())
+            .map_or(0, |index| index + 1)
     };
-    egui::ComboBox::from_id_salt("profile-size")
-        .width(WIDTH)
-        .selected_text(selected)
-        .show_ui(ui, |ui| {
-            if ui
-                .selectable_label(current.trim().is_empty(), strings::PROFILE_FORM_INHERIT)
-                .clicked()
-            {
-                current.clear();
-            }
-            let mut seen = false;
-            for size in 6..=48 {
-                let text = size.to_string();
-                let chosen = current.trim() == text;
-                seen |= chosen;
-                if ui.selectable_label(chosen, &text).clicked() {
-                    *current = text;
-                }
-            }
-            if !current.trim().is_empty() && !seen {
-                let _ = ui.selectable_label(true, current.as_str());
-            }
-        });
-    ui.add_space(GAP);
+    let mut picked = None;
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = 6.0;
+        ui.set_width(width);
+        ui.label(label(theme, strings::PROFILE_FORM_FONT_SIZE));
+        picked = choice::select(ui, theme, "profile-size", width, &options, selected, true);
+    });
+    if let Some(index) = picked {
+        match sizes.get(index.wrapping_sub(1)) {
+            Some(size) if index > 0 => *current = size.clone(),
+            _ => current.clear(),
+        }
+    }
 }

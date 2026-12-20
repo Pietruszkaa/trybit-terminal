@@ -5,14 +5,17 @@
 //! number has its own switch in the config, `ui.status_bar` takes the whole band away, and
 //! `status.style` chooses between a percentage and a small bar. See ADR 0008.
 
-use egui::{Align2, Color32, FontId, Rect, Stroke, Vec2};
+use egui::{Align2, Color32, FontId, Rect, Vec2};
 
 use crate::config::{Status, StatusStyle};
 use crate::emulator::Progress;
 use crate::stats::Stats;
 use crate::theme::Theme;
 
+use super::controls::paint;
 use super::icons::Icon;
+use super::material::roles::Roles;
+use super::material::{shape, type_scale};
 use super::strings;
 
 /// The band's height in logical points.
@@ -20,7 +23,6 @@ pub const HEIGHT: f32 = 22.0;
 /// The progress line's height, inside the band's bottom edge.
 const LINE: f32 = 2.0;
 const PADDING: f32 = 10.0;
-const FONT_SIZE: f32 = 11.0;
 /// The icon's box, square, in points.
 const ICON: f32 = 13.0;
 /// Between an icon and its number.
@@ -30,10 +32,6 @@ const GAP: f32 = 14.0;
 /// A bar's length and thickness, in points.
 const BAR: f32 = 58.0;
 const BAR_HEIGHT: f32 = 6.0;
-
-fn colour(colour: crate::colour::Colour) -> Color32 {
-    Color32::from_rgb(colour.r, colour.g, colour.b)
-}
 
 /// One icon and its number, as the band draws them.
 #[derive(Debug, Clone, PartialEq)]
@@ -175,27 +173,23 @@ pub fn show(
     status: &Status,
     style: StatusStyle,
 ) {
-    let ui_theme = &theme.ui;
-    let frame = egui::Frame::NONE.fill(colour(ui_theme.surface));
+    let roles = Roles::of(theme);
+    let frame = egui::Frame::NONE.fill(paint::colour(roles.bar));
     egui::TopBottomPanel::bottom("status-bar")
         .exact_height(HEIGHT)
+        .show_separator_line(false)
         .frame(frame)
         .show(ctx, |ui| {
-            let font = FontId::proportional(FONT_SIZE);
+            let font = type_scale::Style::BodySmall.font();
             let full = ui.max_rect();
             let middle = full.center().y;
-            let muted = colour(ui_theme.text_muted);
-            let text = colour(ui_theme.text);
+            let muted = paint::colour(roles.on_surface_variant);
             let painter = ui.painter();
-            painter.hline(
-                full.x_range(),
-                full.top() + 0.5,
-                Stroke::new(1.0_f32, colour(ui_theme.border)),
-            );
 
             let icon_at = |x: f32| {
                 Rect::from_center_size(egui::pos2(x + ICON / 2.0, middle), Vec2::splat(ICON))
             };
+            let bar_radius = shape::pill(BAR_HEIGHT);
             let draw = |segment: &Segment, x: f32, ink: Color32| {
                 for shape in segment.icon.shapes(icon_at(x), ink) {
                     painter.add(shape);
@@ -222,12 +216,11 @@ pub fn show(
                             egui::pos2(left, middle - BAR_HEIGHT / 2.0),
                             Vec2::new(BAR, BAR_HEIGHT),
                         );
-                        // The track holds the muted ink, so the bar's own background
-                        // stands clear of the band's rather than merging with it.
+                        // The track is its own surface, so it stands clear of the band.
                         painter.rect_filled(
                             track,
-                            egui::CornerRadius::same(3),
-                            colour(ui_theme.surface_2.mix(ui_theme.text_muted)),
+                            bar_radius,
+                            paint::colour(roles.surface_container_highest),
                         );
                         if share > 0.0 {
                             painter.rect_filled(
@@ -235,8 +228,8 @@ pub fn show(
                                     track.min,
                                     Vec2::new(BAR * share.clamp(0.0, 1.0), BAR_HEIGHT),
                                 ),
-                                egui::CornerRadius::same(3),
-                                colour(ui_theme.accent),
+                                bar_radius,
+                                paint::colour(roles.primary),
                             );
                         }
                     }
@@ -266,13 +259,13 @@ pub fn show(
                 let segment = scrolled(rows);
                 let w = width(&segment, style, painter, &font);
                 right -= w;
-                draw(&segment, right, colour(ui_theme.accent));
+                draw(&segment, right, paint::colour(roles.primary));
                 right -= GAP;
             }
             for segment in network(stats, status).iter().rev() {
                 let w = width(segment, style, painter, &font);
                 right -= w;
-                draw(segment, right, text);
+                draw(segment, right, muted);
                 right -= GAP;
             }
 
@@ -292,7 +285,7 @@ pub fn show(
                                 Vec2::new(line.width() * share.clamp(0.0, 1.0), LINE),
                             ),
                             egui::CornerRadius::ZERO,
-                            colour(ui_theme.accent),
+                            paint::colour(roles.primary),
                         );
                     }
                     Progress::Error(share) => {
@@ -302,7 +295,7 @@ pub fn show(
                                 Vec2::new(line.width() * share.clamp(0.0, 1.0), LINE),
                             ),
                             egui::CornerRadius::ZERO,
-                            colour(ui_theme.danger),
+                            paint::colour(roles.error),
                         );
                     }
                     Progress::Busy => {

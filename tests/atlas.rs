@@ -65,10 +65,10 @@ fn the_chain_answers_whether_a_face_has_the_character() {
     }
 }
 
-/// The bundled face has one cut, so bold text has no face of its own: it is the normal
-/// glyph twice. The key still holds both shapes, and the painter draws the doubled one.
+/// The bundled face has one cut, so bold text has no face of its own: the glyph is
+/// thickened to the bold weight from the same face.
 #[test]
-fn bold_text_is_drawn_twice_when_the_family_has_no_bold_cut() {
+fn bold_text_is_thickened_when_the_family_has_no_bold_cut() {
     let mut atlas = atlas();
     let bold = GlyphKey {
         ch: 'B',
@@ -82,8 +82,6 @@ fn bold_text_is_drawn_twice_when_the_family_has_no_bold_cut() {
     }
     assert!(atlas.uv(normal).is_some() && atlas.uv(bold).is_some());
     assert_ne!(atlas.uv(normal), atlas.uv(bold), "each style has its box");
-    assert!(atlas.faux(bold), "there is no bold cut to draw");
-    assert!(!atlas.faux(normal), "normal text is never doubled");
     assert_eq!(
         atlas.drawn_by(bold),
         atlas.drawn_by(normal),
@@ -91,7 +89,43 @@ fn bold_text_is_drawn_twice_when_the_family_has_no_bold_cut() {
     );
 }
 
-/// A family with a real bold cut draws bold glyphs from that cut, not as a doubled shape.
+/// A weight change on a single-cut family rasterises the glyph differently, for
+/// normal text and for bold text.
+#[test]
+fn the_font_weights_thicken_a_face_with_one_cut() {
+    let build = |weight, bold_weight, key| {
+        let fonts = Fonts {
+            family: String::new(),
+            weight,
+            bold_family: String::new(),
+            bold_weight,
+        };
+        let mut atlas = Atlas::build(15.0, fonts).expect("an atlas");
+        atlas.ensure([key]);
+        while atlas.pending() {
+            atlas.ensure([key]);
+        }
+        atlas.data
+    };
+    let normal = GlyphKey::plain('B');
+    let bold = GlyphKey {
+        ch: 'B',
+        italic: false,
+        bold: true,
+    };
+    assert_ne!(
+        build(400, 700, normal),
+        build(800, 700, normal),
+        "a heavier normal weight changes the glyph pixels"
+    );
+    assert_ne!(
+        build(400, 700, bold),
+        build(400, 900, bold),
+        "a heavier bold weight changes the glyph pixels"
+    );
+}
+
+/// A family with a real bold cut draws bold glyphs from that cut.
 /// The machine must have the family; a system without it has nothing to prove here.
 #[test]
 fn bold_text_is_drawn_from_the_bold_face_when_the_family_has_one() {
@@ -116,7 +150,6 @@ fn bold_text_is_drawn_from_the_bold_face_when_the_family_has_one() {
         atlas.ensure([normal, bold]);
     }
     assert!(atlas.uv(bold).is_some(), "bold text is drawn");
-    assert!(!atlas.faux(bold), "the family's own bold cut drew it");
     assert_ne!(
         atlas.drawn_by(bold),
         atlas.drawn_by(normal),
@@ -127,9 +160,11 @@ fn bold_text_is_drawn_from_the_bold_face_when_the_family_has_one() {
 #[test]
 fn a_character_no_face_has_draws_nothing_and_is_not_asked_again() {
     let mut atlas = atlas();
-    // U+0378 is unassigned, so no font can have it.
-    let unassigned = '\u{0378}';
-    assert_eq!(atlas.resolved_face(unassigned), None);
+    // Some icon faces claim unassigned code points, so take one that no installed face has.
+    let unassigned = ['\u{0378}', '\u{10FFFF}', '\u{FDD0}']
+        .into_iter()
+        .find(|ch| atlas.resolved_face(*ch).is_none())
+        .expect("a character no installed face has");
     assert!(!atlas.ensure([(unassigned, false)]));
     assert!(atlas.uv((unassigned, false)).is_none());
     let glyphs = atlas.glyphs();

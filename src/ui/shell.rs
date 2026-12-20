@@ -4,7 +4,7 @@
 //! the render pass it already records the grid in, so one surface draws both. See
 //! ADR 0008.
 
-use winit::event::WindowEvent;
+use winit::event::{ElementState, WindowEvent};
 use winit::window::Window;
 
 use super::icons::Icon;
@@ -15,7 +15,9 @@ use crate::stats::Stats;
 use crate::theme::Theme;
 
 use super::context_menu;
-use super::onboarding;
+use super::controls::snackbar;
+use super::corners;
+use super::material::space;
 use super::palette;
 use super::profile_form;
 use super::profile_menu;
@@ -29,20 +31,15 @@ use super::status_bar;
 use super::style;
 use super::switcher;
 use super::title_bar::{self, Bar, Tab};
+use super::walkthrough::{self, model::Tag};
 use super::Chosen;
 
-/// What waits for the next chord: one action's row in the Keys group, or the key of the
+/// What waits for the next chord: one action's row in the Keybinds group, or the key of the
 /// snippet the popup changes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Listen {
     Key(crate::keys::Action),
     Snippet,
-}
-
-/// A short message in a small popup at the bottom center of the window.
-struct Toast {
-    text: String,
-    until: std::time::Instant,
 }
 
 pub struct Shell {
@@ -74,10 +71,13 @@ pub struct Shell {
     settings: settings::State,
     /// The startup notice for a session file that could not be restored.
     session_notice: session_notice::State,
-    /// The first-run walkthrough.
-    onboarding: onboarding::State,
-    /// A short message in a small popup at the bottom center, and when it goes away.
-    toast: Option<Toast>,
+    /// The walkthrough runner: card, live regions, marks.
+    walkthrough: walkthrough::State,
+    /// The pointer's last logical position, so the scrim can stop a press before egui
+    /// sees it.
+    pointer: Option<egui::Pos2>,
+    /// The shared snackbar at the bottom center.
+    snackbar: snackbar::Snackbar,
     /// The faces the two layers draw with: the bar's, then the grid's. They are printed
     /// once, so a machine that resolves a different face than the config names says so.
     faces: (String, String),
@@ -110,13 +110,14 @@ struct FrameKey {
     profile: Option<String>,
     sidebar: sidebar::Sidebar,
     can_copy: bool,
-    toast: Option<String>,
+    snackbar: Option<snackbar::Message>,
     config: FrameConfig,
 }
 
 #[derive(PartialEq)]
 struct FrameConfig {
     logo: bool,
+    tab_numbers: bool,
     status_bar: bool,
     restore_session: bool,
     export_dir: String,
@@ -128,6 +129,24 @@ struct FrameConfig {
     language: String,
     profiles: Vec<Profile>,
     snippets: Vec<Snippet>,
+}
+
+/// True when the walkthrough scrim stops `event` before egui or the grid sees it.
+/// Presses and wheel on the scrim stop; releases and events on the card or a live
+/// region pass through so a drag that began in a live region still ends.
+fn scrim_blocks(
+    event: &WindowEvent,
+    at: Option<egui::Pos2>,
+    allows_input: impl Fn(egui::Pos2) -> bool,
+) -> bool {
+    let stops = matches!(
+        event,
+        WindowEvent::MouseInput {
+            state: ElementState::Pressed,
+            ..
+        } | WindowEvent::MouseWheel { .. }
+    );
+    stops && at.is_some_and(|at| !allows_input(at))
 }
 
 impl Shell {
@@ -168,8 +187,9 @@ impl Shell {
             switcher: switcher::State::default(),
             settings: settings::State::default(),
             session_notice: session_notice::State::default(),
-            onboarding: onboarding::State::default(),
-            toast: None,
+            walkthrough: walkthrough::State::default(),
+            pointer: None,
+            snackbar: snackbar::Snackbar::default(),
             // The list of installed families is only needed by the settings panel's font
             // chooser. It is loaded after the first frame, so startup does not wait for
             // the font database to be walked.
@@ -191,6 +211,22 @@ impl Shell {
     /// terminal that loses its keys to a title bar is a terminal that stopped working.
     /// [`Shell::typing`] is the one answer to both.
     pub fn on_event(&mut self, window: &Window, event: &WindowEvent) -> bool {
+        if let WindowEvent::CursorMoved { position, .. } = event {
+            let scale = window.scale_factor();
+            self.pointer = Some(egui::pos2(
+                (position.x / scale) as f32,
+                (position.y / scale) as f32,
+            ));
+        }
+        // A press or wheel on the walkthrough's scrim reaches no widget behind it and
+        // closes neither a live popup nor the walkthrough. Releases pass through so a
+        // drag that began in a live region still ends.
+        let at = self.pointer.or_else(|| self.context.pointer_latest_pos());
+        if self.walkthrough.is_open()
+            && scrim_blocks(event, at, |at| self.walkthrough.allows_input(at))
+        {
+            return true;
+        }
         // A key the shell waits for as a chord is not egui's either: the app catches it,
         // so a text field under it must not take it as well.
         if matches!(
@@ -228,15 +264,9 @@ impl Shell {
         profile: Option<&str>,
     ) -> Option<Chosen> {
         let started = std::time::Instant::now();
-        let now = std::time::Instant::now();
-        if self.toast.as_ref().is_some_and(|toast| now >= toast.until) {
-            self.toast = None;
-        }
-        let toast = self.toast.as_ref().map(|toast| toast.text.clone());
-        let remaining = self
-            .toast
-            .as_ref()
-            .map(|toast| toast.until.saturating_duration_since(now));
+        let now = self.context.input(|input| input.time) as f32;
+        let message = self.snackbar.current(now).cloned();
+        let remaining = self.snackbar.remaining(now);
         let size = window.inner_size();
         let key = FrameKey {
             size: (size.width, size.height),
@@ -257,9 +287,10 @@ impl Shell {
             profile: profile.map(str::to_string),
             sidebar: sidebar.clone(),
             can_copy: menu.can_copy,
-            toast: toast.clone(),
+            snackbar: message.clone(),
             config: FrameConfig {
                 logo: config.logo,
+                tab_numbers: config.tab_numbers,
                 status_bar: config.status_bar,
                 restore_session: config.restore_session,
                 export_dir: config.export_dir.clone(),
@@ -311,7 +342,8 @@ impl Shell {
             // The theme's tokens become egui's visuals first, so every standard widget
             // (buttons, fields, sliders, scroll bars) draws in the same look.
             style::apply(ctx, theme);
-            // The tab bar is always drawn; the logo inside it can be switched off.
+            // The tab bar is always drawn; the logo and tab numbers can be switched off.
+            self.bar.tab_numbers = config.tab_numbers;
             if let Some(action) = title_bar::show(
                 ctx,
                 theme,
@@ -319,12 +351,15 @@ impl Shell {
                 &mut self.bar,
                 config.logo,
                 !config.sidebar,
+                config.sidebar_side,
             ) {
                 chosen = Some(Chosen::Bar(action));
             }
             // The sidebar comes before the status bar: the column runs to the window's
-            // floor, and the band fills only the room to its left.
-            if let Some(event) = sidebar.show(ctx, theme, rows) {
+            // floor, and the band fills only the room to its left. Its side follows the
+            // config at once, so a reload moves the rail on the next frame.
+            sidebar.set_side(config.sidebar_side);
+            if let Some(event) = sidebar.show(ctx, theme, rows, config.status_bar) {
                 chosen = Some(Chosen::Sidebar(event));
             }
             // The focused pane of a split gets a line in the accent, so the focus is
@@ -352,6 +387,15 @@ impl Shell {
                     config.status_style,
                 );
             }
+            // The corner fillets go over the bands and the grid's corner, before the
+            // floating layers.
+            corners::paint(
+                ctx,
+                theme,
+                config.sidebar_side,
+                config.sidebar,
+                config.status_bar,
+            );
             // The panel covers the window, so the menus and the popups are drawn over
             // it, not under it. A press on the title-bar Settings button is the button's
             // own toggle, so the panel does not treat it as an outside press.
@@ -368,6 +412,7 @@ impl Shell {
             if let Some(item) = self.profile_menu.show(ctx, theme) {
                 chosen = Some(Chosen::ProfileMenu(item));
             }
+            self.form.set_keyring_allowed(!self.walkthrough.is_open());
             if let Some(answer) = self.form.show(ctx, theme, &config.profiles, &self.families) {
                 chosen = Some(Chosen::Profile(answer));
             }
@@ -414,47 +459,71 @@ impl Shell {
             if let Some(choice) = self.session_notice.show(ctx, theme) {
                 chosen = Some(Chosen::Session(choice));
             }
-            // The first-run walkthrough sits over every other surface while it is out.
+            // The walkthrough sits over every other surface while it is out. Its live
+            // regions are the rectangles the parts above recorded this frame.
             let rail = sidebar.targets();
-            let bar_rect = self.bar.strip;
+            if self.walkthrough.is_open() {
+                if self.snippets.is_open() && self.snippets.rect().is_some() {
+                    self.walkthrough.note(Tag::SnippetsOpened);
+                }
+                if self.snippet_palette.is_open() && self.snippet_palette.rect().is_some() {
+                    self.walkthrough.note(Tag::SnippetPaletteOpened);
+                }
+                if self.settings.on_snippets_page() && self.settings.rect().is_some() {
+                    self.walkthrough.note(Tag::SettingsSnippetsOpened);
+                }
+            }
+            let screen = ctx.screen_rect();
+            let bar_rect = egui::Rect::from_min_size(
+                screen.min,
+                egui::vec2(screen.width(), title_bar::HEIGHT),
+            );
             let settings_button = self.bar.settings;
-            let onboard_targets = onboarding::Targets {
-                profile: rail.profile,
-                snippets: rail.snippets,
-                settings: rail
-                    .settings
-                    .or_else(|| settings_button.is_positive().then_some(settings_button)),
-                tabs: bar_rect.is_positive().then_some(bar_rect),
+            let settings_tile = rail
+                .settings
+                .or_else(|| settings_button.is_positive().then_some(settings_button));
+            let mut popups = Vec::new();
+            for rect in [
+                self.menu.rect(),
+                self.profile_menu.rect(),
+                self.form.rect(),
+                self.bar.menu_rect,
+                self.bar.tab_menu.popup_rect(),
+            ]
+            .into_iter()
+            .flatten()
+            {
+                if rect.is_positive() {
+                    popups.push(rect);
+                }
+            }
+            let targets = walkthrough::Targets {
+                bar: Some(bar_rect),
+                rail: rail.rail,
                 terminal: Some(ctx.available_rect()),
+                snippets_tile: rail.snippets,
+                snippet_list: self.snippets.rect(),
+                snippet_form: self.snippet_form.rect(),
+                snippet_palette: self.snippet_palette.rect(),
+                settings_tile,
+                settings_panel: self.settings.rect(),
+                popups,
             };
-            if self.onboarding.show(ctx, theme, &onboard_targets) {
+            if self.walkthrough.show(ctx, theme, &targets).is_some() {
                 chosen = Some(Chosen::OnboardingDone);
             }
-            // The export notice sits above every surface for a few seconds.
-            if let Some(text) = &toast {
+            // The snackbar sits above every surface for its few seconds, above the
+            // status band when the band is shown and at the floor when it is not.
+            if let Some(message) = &message {
                 if let Some(remaining) = remaining {
-                    ctx.request_repaint_after(remaining);
+                    ctx.request_repaint_after(std::time::Duration::from_secs_f32(remaining));
                 }
-                egui::Area::new(egui::Id::new("toast"))
-                    .order(egui::Order::Foreground)
-                    .anchor(egui::Align2::CENTER_BOTTOM, egui::Vec2::new(0.0, -34.0))
-                    .show(ctx, |ui| {
-                        let frame = egui::Frame::popup(&ctx.style())
-                            .inner_margin(egui::Margin::symmetric(14, 8))
-                            .fill(colour(theme.ui.surface_2))
-                            .stroke(egui::Stroke::new(1.0_f32, colour(theme.ui.border)));
-                        frame.show(ui, |ui| {
-                            ui.set_max_width((ctx.screen_rect().width() - 80.0).max(160.0));
-                            ui.add(
-                                egui::Label::new(
-                                    egui::RichText::new(text)
-                                        .size(12.0)
-                                        .color(colour(theme.ui.text)),
-                                )
-                                .wrap(),
-                            );
-                        });
-                    });
+                let above = if config.status_bar {
+                    status_bar::HEIGHT + space::MD
+                } else {
+                    space::MD
+                };
+                snackbar::show(ctx, theme, message, above);
             }
         });
         self.state
@@ -480,12 +549,11 @@ impl Shell {
         chosen
     }
 
-    /// Shows a short message in a popup at the bottom center for four seconds.
-    pub fn toast(&mut self, text: impl Into<String>) {
-        self.toast = Some(Toast {
-            text: text.into(),
-            until: std::time::Instant::now() + std::time::Duration::from_secs(4),
-        });
+    /// Shows a message in the shared snackbar at the bottom center. The newest message
+    /// replaces the old one.
+    pub fn notify(&mut self, message: snackbar::Message) {
+        let now = self.context.input(|input| input.time) as f32;
+        self.snackbar.post(message, now);
         self.context.request_repaint();
     }
 
@@ -579,18 +647,71 @@ impl Shell {
         self.context.request_repaint();
     }
 
-    /// Opens the first-run walkthrough and puts the settings panel away, so the
-    /// walkthrough's highlights point at the window and not at the panel over it.
-    pub fn open_onboarding(&mut self) {
-        self.settings.close();
-        self.onboarding.open();
+    /// Opens the walkthrough at its first step. The settings panel goes away at once,
+    /// with no slide, and every popup of the previous state closes.
+    pub fn open_walkthrough(&mut self) {
+        self.close_transient();
+        self.walkthrough.open();
         self.invalidate();
         self.context.request_repaint();
     }
 
-    /// True while the first-run walkthrough is out.
-    pub fn onboarding_open(&self) -> bool {
-        self.onboarding.is_open()
+    /// Closes the walkthrough and every popup of the demo state, without a slide.
+    pub fn close_walkthrough(&mut self) {
+        self.close_transient();
+        self.walkthrough.close();
+        self.invalidate();
+        self.context.request_repaint();
+    }
+
+    /// True while the walkthrough is out.
+    pub fn walkthrough_open(&self) -> bool {
+        self.walkthrough.is_open()
+    }
+
+    /// Records a try action for the open walkthrough.
+    pub fn walkthrough_note(&mut self, tag: Tag) {
+        self.walkthrough.note(tag);
+        self.context.request_repaint();
+    }
+
+    /// True when the current walkthrough step names the terminal as live.
+    pub fn walkthrough_terminal_live(&self) -> bool {
+        self.walkthrough.is_open()
+            && self
+                .walkthrough
+                .step_has(walkthrough::model::Live::Terminal)
+    }
+
+    /// True when a point is inside a live region of the current walkthrough step, with
+    /// the card's area cut out.
+    pub fn walkthrough_live_at(&self, at: egui::Pos2) -> bool {
+        self.walkthrough.is_open()
+            && self
+                .walkthrough
+                .live_regions()
+                .iter()
+                .any(|rect| rect.contains(at))
+    }
+
+    /// True when a point can reach the terminal grid during the walkthrough: only when
+    /// the terminal is live on this step and the point is not under the card or scrim.
+    pub fn walkthrough_allows_terminal_at(&self, at: egui::Pos2) -> bool {
+        self.walkthrough_terminal_live() && self.walkthrough_live_at(at)
+    }
+
+    /// Closes every popup and the settings panel at once, leaving the walkthrough alone.
+    fn close_transient(&mut self) {
+        self.menu.close();
+        self.profile_menu.close();
+        self.form.close();
+        self.snippets.close();
+        self.snippet_form.close();
+        self.palette.close();
+        self.snippet_palette.close();
+        self.switcher.close();
+        self.settings.close_now();
+        self.bar.close_menu();
     }
 
     /// Fills the settings panel's font list. Called after the first frame, so startup
@@ -685,9 +806,30 @@ impl Shell {
             || self.palette.is_open()
             || self.snippet_palette.is_open()
             || self.session_notice.is_open()
-            || self.onboarding.is_open()
             || self.bar.renaming()
             || self.context.wants_keyboard_input()
+    }
+
+    /// Handles Escape: the settings search clears first, and a second press closes the
+    /// panel and every menu or popup.
+    pub fn escape(&mut self) {
+        // The same Escape may have reached egui before this call; drop it there so the
+        // panel does not act on one press twice.
+        self.state.egui_input_mut().events.retain(|event| {
+            !matches!(
+                event,
+                egui::Event::Key {
+                    key: egui::Key::Escape,
+                    pressed: true,
+                    ..
+                }
+            )
+        });
+        if self.settings.clear_search() {
+            self.context.request_repaint();
+            return;
+        }
+        self.close_menu();
     }
 
     /// Closes every menu, popup and the settings panel, as Escape does. The broken-session
@@ -702,7 +844,6 @@ impl Shell {
         self.snippet_palette.close();
         self.switcher.close();
         self.settings.close();
-        self.onboarding.close();
         self.bar.close_menu();
         self.context.request_repaint();
     }
@@ -865,9 +1006,11 @@ fn named_face(db: &fontdb::Database, id: fontdb::ID) -> Option<(String, Vec<u8>)
     Some((name, bytes))
 }
 
-/// Gives egui two families: the desktop's own face for the bar's words, and the
-/// terminal's for anything that must line up with the grid. Without this the shell has no
-/// font at all, because egui's own fonts are switched off (ADR 0008).
+/// Gives egui the UI families and the terminal's own face: bundled Roboto (regular and
+/// medium) for the bar's words, the desktop's face as the fallback for a glyph Roboto
+/// lacks, and the terminal's for anything that must line up with the grid. Without this
+/// the shell has no font at all, because egui's own fonts are switched off (ADR 0008,
+/// ADR 0011).
 fn set_font_with(context: &egui::Context, family: &str, db: &fontdb::Database) -> (String, String) {
     let (terminal_name, terminal_font) =
         if crate::font::is_bundled(family) && crate::font::bundled_face(db).is_some() {
@@ -884,30 +1027,91 @@ fn set_font_with(context: &egui::Context, family: &str, db: &fontdb::Database) -
         };
     let mut fonts = egui::FontDefinitions::empty();
     fonts.font_data.insert("terminal".to_owned(), terminal_font);
-    let (ui, ui_name) = match ui_face(db) {
-        Some((name, bytes)) => {
-            fonts.font_data.insert(
-                "ui".to_owned(),
-                std::sync::Arc::new(egui::FontData::from_owned(bytes)),
-            );
-            ("ui", name)
-        }
-        None => ("terminal", terminal_name.clone()),
-    };
+    fonts.font_data.insert(
+        "roboto-regular".to_owned(),
+        std::sync::Arc::new(egui::FontData::from_static(crate::font::ROBOTO_REGULAR)),
+    );
+    fonts.font_data.insert(
+        "roboto-medium".to_owned(),
+        std::sync::Arc::new(egui::FontData::from_static(crate::font::ROBOTO_MEDIUM)),
+    );
+    let fallback = ui_face(db).map(|(name, bytes)| {
+        fonts.font_data.insert(
+            "ui-fallback".to_owned(),
+            std::sync::Arc::new(egui::FontData::from_owned(bytes)),
+        );
+        name
+    });
+    let mut proportional = vec!["roboto-regular".to_owned()];
+    let mut medium = vec!["roboto-medium".to_owned()];
+    if fallback.is_some() {
+        proportional.push("ui-fallback".to_owned());
+        medium.push("ui-fallback".to_owned());
+    }
+    proportional.push("terminal".to_owned());
+    medium.push("terminal".to_owned());
+    let medium_family = std::sync::Arc::from(super::material::type_scale::MEDIUM_FAMILY);
     fonts
         .families
-        .entry(egui::FontFamily::Proportional)
-        .or_default()
-        .push(ui.to_owned());
+        .insert(egui::FontFamily::Proportional, proportional);
     fonts
         .families
-        .entry(egui::FontFamily::Monospace)
-        .or_default()
-        .push("terminal".to_owned());
+        .insert(egui::FontFamily::Name(medium_family), medium);
+    fonts
+        .families
+        .insert(egui::FontFamily::Monospace, vec!["terminal".to_owned()]);
     context.set_fonts(fonts);
-    (ui_name, terminal_name)
+    (crate::font::ROBOTO_FAMILY.to_string(), terminal_name)
 }
 
 fn colour(colour: crate::colour::Colour) -> egui::Color32 {
     egui::Color32::from_rgb(colour.r, colour.g, colour.b)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::scrim_blocks;
+    use egui::pos2;
+    use winit::event::{
+        DeviceId, ElementState, MouseButton, MouseScrollDelta, TouchPhase, WindowEvent,
+    };
+
+    fn mouse(state: ElementState) -> WindowEvent {
+        WindowEvent::MouseInput {
+            device_id: DeviceId::dummy(),
+            state,
+            button: MouseButton::Left,
+        }
+    }
+
+    fn wheel() -> WindowEvent {
+        WindowEvent::MouseWheel {
+            device_id: DeviceId::dummy(),
+            delta: MouseScrollDelta::LineDelta(0.0, 1.0),
+            phase: TouchPhase::Moved,
+        }
+    }
+
+    #[test]
+    fn the_scrim_stops_presses_and_wheel_but_not_releases() {
+        let scrim = pos2(10.0, 10.0);
+        let live = pos2(500.0, 300.0);
+        let allows = |at: egui::Pos2| at == live;
+        assert!(scrim_blocks(
+            &mouse(ElementState::Pressed),
+            Some(scrim),
+            allows
+        ));
+        assert!(
+            !scrim_blocks(&mouse(ElementState::Released), Some(scrim), allows),
+            "a release on the scrim reaches the grid so a drag ends"
+        );
+        assert!(scrim_blocks(&wheel(), Some(scrim), allows));
+        assert!(!scrim_blocks(
+            &mouse(ElementState::Pressed),
+            Some(live),
+            allows
+        ));
+        assert!(!scrim_blocks(&mouse(ElementState::Pressed), None, allows));
+    }
 }

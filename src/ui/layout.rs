@@ -5,13 +5,24 @@
 //! here, away from the window, so the off switches and the row count can be checked
 //! without a display.
 
+use crate::config::SidebarSide;
+
 use super::status_bar;
 use super::title_bar;
 
-/// The sidebar's footprint in physical pixels: the rail's width, or the whole panel's
-/// when it is unfolded. The names that float out of the rail take no room of their own.
+/// The sidebar's footprint in physical pixels: the rail's width, or none when it is
+/// hidden. The names that float out of the rail take no room of their own.
 pub fn sidebar_width(scale: f64, points: f32) -> u32 {
     (f64::from(points) * scale).round() as u32
+}
+
+/// How far the grid moves right when the rail is shown on the left. A right rail or a
+/// hidden one moves the grid by nothing.
+pub fn sidebar_offset(scale: f64, points: f32, side: SidebarSide) -> u32 {
+    match side {
+        SidebarSide::Left => sidebar_width(scale, points),
+        SidebarSide::Right => 0,
+    }
 }
 
 /// The title bar's height in physical pixels: 0 when the bar is switched off, so the

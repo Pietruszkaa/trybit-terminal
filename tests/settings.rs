@@ -407,6 +407,184 @@ fn a_numeric_row_commits_from_arrows_slider_and_typed_text() {
     );
 }
 
+/// The group names and row labels follow the design table.
+#[test]
+fn settings_groups_and_rows_use_clear_words() {
+    use trybit_terminal::ui::strings;
+    assert_eq!(strings::SETTINGS_APPEARANCE, "Appearance");
+    assert_eq!(strings::SETTINGS_WINDOW, "Window");
+    assert_eq!(strings::SETTINGS_STATUS_SECTION, "Status bar");
+    assert_eq!(strings::SETTINGS_FONT, "Terminal font");
+    assert_eq!(strings::SETTINGS_KEYS, "Keybinds");
+    assert_eq!(strings::SETTINGS_FONT_WEIGHT, "Normal text weight");
+    assert_eq!(strings::SETTINGS_BOLD_WEIGHT, "Bold text weight");
+    assert_eq!(strings::SETTINGS_SCROLLBACK, "Scrollback lines");
+    assert_eq!(strings::SETTINGS_CURSOR_BLINK, "Blinking cursor");
+    assert_eq!(strings::SETTINGS_EXPORT_DIR, "Export folder");
+    assert_eq!(strings::SETTINGS_EXPORT_HINT, "Default: beside the program");
+    assert_eq!(strings::SETTINGS_EXPORT_CLEAR, "Reset");
+    assert_eq!(strings::SETTINGS_MARGIN, "Space around the terminal");
+    assert_eq!(strings::SETTINGS_ONBOARDING_AGAIN, "Open walkthrough");
+    assert_eq!(strings::SETTINGS_STATUS_BAR, "Show status bar");
+    assert_eq!(
+        strings::SETTINGS_CLOSE_PROFILE_TABS,
+        "Close profile tab when it ends"
+    );
+    assert_eq!(strings::SETTINGS_STATUS_STYLE, "Numbers shown as");
+    assert_eq!(strings::SETTINGS_STATUS_SHOWS, "Items to show");
+    assert_eq!(strings::SETTINGS_DISK_MOUNTS, "Mount points");
+    assert_eq!(strings::SETTINGS_DISK_MOUNTS_HINT, "Separate with commas");
+    assert_eq!(strings::SETTINGS_SEARCH_HINT, "Search settings");
+    assert_eq!(strings::SETTINGS_SEARCH_NONE, "No setting matches.");
+}
+
+/// Types `text` into the search field at the top of the left column and answers the
+/// words drawn on the last frame.
+fn type_search(
+    ctx: &Context,
+    state: &mut settings::State,
+    config: &Config,
+    text: &str,
+) -> Vec<(String, Rect)> {
+    // The panel is 740 wide on a 960 window, so its left edge is at 220; the field sits
+    // 8 pt in and 12 pt below the 38 pt header, with a 38 pt header above it.
+    let at = pos2(310.0, 104.0);
+    for down in [true, false] {
+        draw_panel(
+            ctx,
+            state,
+            config,
+            vec![
+                Event::PointerMoved(at),
+                Event::PointerButton {
+                    pos: at,
+                    button: PointerButton::Primary,
+                    pressed: down,
+                    modifiers: Modifiers::default(),
+                },
+            ],
+        );
+    }
+    let _ = draw_panel(
+        ctx,
+        state,
+        config,
+        vec![Event::Key {
+            key: Key::A,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::CTRL,
+        }],
+    );
+    let _ = draw_panel(ctx, state, config, vec![Event::Text(text.to_string())]);
+    draw_panel(ctx, state, config, Vec::new()).1
+}
+
+#[test]
+fn the_search_filters_rows_by_label_and_group_and_runs_them() {
+    let ctx = context();
+    let mut state = settings::State::default();
+    state.open();
+    let config = Config::default();
+    for _ in 0..20 {
+        let _ = draw_panel(&ctx, &mut state, &config, Vec::new());
+    }
+
+    let words = type_search(&ctx, &mut state, &config, "mount");
+    assert!(
+        words.iter().any(|(text, _)| text == "Mount points"),
+        "a row label match is shown: {words:?}"
+    );
+    assert!(
+        words.iter().any(|(text, _)| text == "Status bar"),
+        "the group heading of the match is shown: {words:?}"
+    );
+    assert!(
+        !words.iter().any(|(text, _)| text == "Theme"),
+        "other groups are filtered out: {words:?}"
+    );
+
+    // A press on a matching row opens its group and clears the search.
+    let at = word_center(&words, "Mount points");
+    let change = click_panel(&ctx, &mut state, &config, at);
+    assert!(change.is_none(), "a search result only opens its group");
+    let (_, words) = draw_panel(&ctx, &mut state, &config, Vec::new());
+    assert!(
+        words.iter().any(|(text, _)| text == "Numbers shown as"),
+        "the Status bar group is open: {words:?}"
+    );
+    assert!(
+        words.iter().any(|(text, _)| text == "Search settings"),
+        "the search field is empty again: {words:?}"
+    );
+
+    // A group name matches every row of that group, in any case.
+    let words = type_search(&ctx, &mut state, &config, "WINDOW");
+    assert!(
+        words
+            .iter()
+            .any(|(text, _)| text == "Space around the terminal")
+            && words.iter().any(|(text, _)| text == "Show status bar"),
+        "the Window group name matches its rows: {words:?}"
+    );
+
+    let words = type_search(&ctx, &mut state, &config, "zzzz");
+    assert!(
+        words.iter().any(|(text, _)| text == "No setting matches."),
+        "no match says so: {words:?}"
+    );
+}
+
+#[test]
+fn escape_clears_the_search_before_it_closes_the_panel() {
+    let ctx = context();
+    let mut state = settings::State::default();
+    state.open();
+    let config = Config::default();
+    for _ in 0..20 {
+        let _ = draw_panel(&ctx, &mut state, &config, Vec::new());
+    }
+    let words = type_search(&ctx, &mut state, &config, "zzzz");
+    assert!(
+        words.iter().any(|(text, _)| text == "No setting matches."),
+        "the search is active: {words:?}"
+    );
+    let escape = || RawInput {
+        screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(960.0, 640.0))),
+        events: vec![Event::Key {
+            key: Key::Escape,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        }],
+        ..Default::default()
+    };
+    let mut change = None;
+    let output = ctx.run(escape(), |ctx| {
+        change = state.show(ctx, &Theme::default(), &config, &[], Rect::NOTHING);
+    });
+    assert!(change.is_none());
+    assert!(state.is_open(), "the first Escape only clears the search");
+    let words: Vec<String> = output
+        .shapes
+        .iter()
+        .filter_map(|clipped| match &clipped.shape {
+            egui::epaint::Shape::Text(text) => Some(text.galley.text().to_string()),
+            _ => None,
+        })
+        .collect();
+    assert!(
+        words.iter().any(|word| word == "Theme"),
+        "the selected group is back after the search is cleared: {words:?}"
+    );
+    let _ = ctx.run(escape(), |ctx| {
+        let _ = state.show(ctx, &Theme::default(), &config, &[], Rect::NOTHING);
+    });
+    assert!(!state.is_open(), "the second Escape closes the panel");
+}
+
 /// The title-bar Settings button is the panel's own toggle, so a press on it must not
 /// close the panel as an outside press before the button's click arrives.
 #[test]

@@ -12,6 +12,7 @@ mod strip;
 mod tabs;
 
 use egui::{pos2, vec2, Context, Event, Modifiers, PointerButton, Pos2, RawInput, Rect};
+use trybit_terminal::config::SidebarSide;
 use trybit_terminal::theme::Theme;
 use trybit_terminal::ui::title_bar::{show, Action, Bar, Tab};
 
@@ -69,7 +70,7 @@ pub(crate) fn run(
         ..Default::default()
     };
     let _ = ctx.run(input, |ctx| {
-        action = show(ctx, &theme(), tabs, bar, true, false);
+        action = show(ctx, &theme(), tabs, bar, true, false, SidebarSide::Right);
     });
     action
 }

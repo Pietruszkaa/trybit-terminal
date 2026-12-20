@@ -39,8 +39,8 @@ list, so a snippet stays with its host under its new name.
 
 ## The Snippets group in the settings panel
 
-The settings panel has a `Snippets` category, beside Look, Terminal, User interface,
-Status bar and Keys. It lists every snippet in the file, one row each:
+The settings panel has a `Snippets` category, beside Appearance, Terminal, Window,
+Status bar and Keybinds. It lists every snippet in the file, one row each:
 
 ```
 Snippets
@@ -55,9 +55,9 @@ logs      journalctl -u box        No key         [Edit] [Delete]
 - **+ New snippet** opens the same popup on an empty snippet.
 - The row shows the chord that runs the snippet, or `No key`.
 
-## Keys
+## Keybinds
 
-A `Keys` category lists every action the window answers with its chord: the sidebar's
+A `Keybinds` category lists every action the window answers with its chord: the sidebar's
 the sidebar toggle, split, close pane, copy, paste, new tab, the settings panel and the command
 palette. A press on a row starts listening, the next chord is taken, and a chord already
 in use is refused with the name of the action that has it. The file keeps a `[keys]`

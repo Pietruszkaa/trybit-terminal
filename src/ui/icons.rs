@@ -60,6 +60,8 @@ pub enum Icon {
     Plus,
     /// A key: its ring and its teeth.
     Key,
+    /// A keyboard: its frame and its keys.
+    Keyboard,
     /// A shield: protection or a gateway.
     Shield,
     /// Radio waves: a wireless network.
@@ -285,6 +287,18 @@ impl Icon {
                 line((16.0, 7.0), (18.5, 9.5)),
                 line((18.5, 4.5), (20.5, 6.5)),
             ],
+            // The keyboard: its frame, two rows of keys and the long space bar.
+            Icon::Keyboard => vec![
+                boxed((2.0, 4.0), (22.0, 20.0), 2.0),
+                dot(6.0, 8.0),
+                dot(10.0, 8.0),
+                dot(14.0, 8.0),
+                dot(18.0, 8.0),
+                dot(8.0, 12.0),
+                dot(12.0, 12.0),
+                dot(16.0, 12.0),
+                line((7.0, 16.0), (17.0, 16.0)),
+            ],
             // The shield: its top edge, sides and point.
             Icon::Shield => vec![Shape::Path(egui::epaint::PathShape::closed_line(
                 vec![
@@ -364,6 +378,7 @@ impl Icon {
             Icon::Plus => 14.0,
             Icon::Scissors => 18.0,
             Icon::Key
+            | Icon::Keyboard
             | Icon::Shield
             | Icon::Wifi
             | Icon::Monitor
@@ -438,6 +453,7 @@ impl Icon {
             Icon::Scissors => "scissors",
             Icon::Plus => "plus",
             Icon::Key => "key",
+            Icon::Keyboard => "keyboard",
             Icon::Shield => "shield",
             Icon::Wifi => "wifi",
             Icon::Monitor => "monitor",
@@ -463,6 +479,7 @@ impl Icon {
             "database" => Icon::Database,
             "lock" | "key-round" => Icon::Lock,
             "key" => Icon::Key,
+            "keyboard" | "keys" => Icon::Keyboard,
             "shield" | "firewall" => Icon::Shield,
             "wifi" | "wireless" => Icon::Wifi,
             "monitor" | "desktop" => Icon::Monitor,

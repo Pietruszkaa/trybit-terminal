@@ -2,8 +2,8 @@
 //! the left.
 //!
 //! The panel is the full height of the space between the tab bar and the bottom of the
-//! window, and it slides in from beyond the window's right edge, over the sidebar. It
-//! changes nothing itself. It draws the config as it is and answers one [`Change`]; the
+//! window, and it slides in from the rail's edge, over the sidebar. It changes nothing
+//! itself. It draws the config as it is and answers one [`Change`]; the
 //! app puts the change into its config, redraws what the change touches, and writes the
 //! file. So the panel, the window and the file always say the same thing.
 //!
@@ -13,15 +13,20 @@
 
 use std::collections::HashMap;
 
-use egui::{Align, Color32, Layout, Pos2, Rect, RichText, Stroke, Vec2};
+use egui::{Align, Align2, Layout, Pos2, Rect, RichText, Sense, Stroke, Vec2};
 
 use crate::config::{
-    Config, CursorStyle, Status, StatusStyle, FONT_SIZE, FONT_WEIGHT, LANGUAGES, LINK_KEYS, MARGIN,
-    SCROLLBACK,
+    Config, CursorStyle, SidebarSide, Status, StatusStyle, FONT_SIZE, FONT_WEIGHT, LANGUAGES,
+    LINK_KEYS, MARGIN, SCROLLBACK,
 };
 use crate::keys::Action;
 use crate::theme::Theme;
 
+use super::controls::row::{paint_row, NavItem};
+use super::controls::{button, choice, field, paint};
+use super::icons::Icon;
+use super::material::roles::Roles;
+use super::material::{motion, space, type_scale};
 use super::strings;
 use super::title_bar;
 
@@ -33,12 +38,18 @@ const CATEGORY: f32 = 180.0;
 /// The gap the panel keeps from its edges.
 const PAD: f32 = 20.0;
 /// One row's height, and the gap under it.
-const ROW: f32 = 28.0;
-const ROW_GAP: f32 = 12.0;
-/// The width a row's name keeps.
-const NAME: f32 = 170.0;
+const ROW: f32 = space::ROW;
+const ROW_GAP: f32 = space::MD;
+/// The width a row's name keeps. Wide enough for the longest label.
+const NAME: f32 = 200.0;
 /// The width a row's control keeps.
 const CONTROL: f32 = 300.0;
+/// The height of a value box: a little under the standard control, so the text sits
+/// close to the box.
+const VALUE_HEIGHT: f32 = space::CONTROL_COMPACT;
+/// The widths of the short value boxes: a typed number, and a one-line text value.
+const NUMBER: f32 = 52.0;
+const VALUE: f32 = 240.0;
 
 /// One setting the panel changed.
 #[derive(Debug, Clone, PartialEq)]
@@ -47,8 +58,6 @@ pub enum Change {
     Theme(String),
     /// The family of the grid's face, as an installed font names it.
     FontFamily(String),
-    /// The family of bold text, or empty for the font's own bold cut.
-    BoldFamily(String),
     FontSize(f32),
     FontWeight(u16),
     BoldWeight(u16),
@@ -74,6 +83,8 @@ pub enum Change {
     StatusBar(bool),
     /// Whether the logo is drawn at the start of the tab bar.
     Logo(bool),
+    /// Whether tab labels start with their number, as in `2:shell`.
+    TabNumbers(bool),
     /// Whether a profile tab closes when its session ends by itself.
     CloseProfileTabs(bool),
     /// Opens the walkthrough now, without changing the config.
@@ -96,9 +107,9 @@ pub enum Change {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 enum Page {
     #[default]
-    Look,
+    Appearance,
     Terminal,
-    Interface,
+    Window,
     Status,
     Keys,
     Snippets,
@@ -106,9 +117,9 @@ enum Page {
 
 impl Page {
     const ALL: [Page; 6] = [
-        Page::Look,
+        Page::Appearance,
         Page::Terminal,
-        Page::Interface,
+        Page::Window,
         Page::Status,
         Page::Keys,
         Page::Snippets,
@@ -116,21 +127,86 @@ impl Page {
 
     fn label(self) -> &'static str {
         match self {
-            Page::Look => strings::SETTINGS_APPEARANCE,
+            Page::Appearance => strings::SETTINGS_APPEARANCE,
             Page::Terminal => strings::SETTINGS_TERMINAL,
-            Page::Interface => strings::SETTINGS_WINDOW,
+            Page::Window => strings::SETTINGS_WINDOW,
             Page::Status => strings::SETTINGS_STATUS_SECTION,
             Page::Keys => strings::SETTINGS_KEYS,
             Page::Snippets => strings::SETTINGS_SNIPPETS,
         }
+    }
+
+    fn icon(self) -> Icon {
+        match self {
+            Page::Appearance => Icon::Settings,
+            Page::Terminal => Icon::Terminal,
+            Page::Window => Icon::Monitor,
+            Page::Status => Icon::Cpu,
+            Page::Keys => Icon::Keyboard,
+            Page::Snippets => Icon::Scissors,
+        }
+    }
+
+    /// The row labels this group shows, for the search field.
+    fn rows(self, config: &Config) -> Vec<String> {
+        let fixed: &[&str] = match self {
+            Page::Appearance => &[
+                strings::SETTINGS_THEME,
+                strings::SETTINGS_FONT,
+                strings::SETTINGS_FONT_SIZE,
+                strings::SETTINGS_FONT_WEIGHT,
+                strings::SETTINGS_BOLD_WEIGHT,
+            ],
+            Page::Terminal => &[
+                strings::SETTINGS_SCROLLBACK,
+                strings::SETTINGS_CURSOR_SHAPE,
+                strings::SETTINGS_CURSOR_BLINK,
+                strings::SETTINGS_LINK_KEY,
+                strings::SETTINGS_EXPORT_DIR,
+            ],
+            Page::Window => &[
+                strings::SETTINGS_MARGIN,
+                strings::SETTINGS_LOGO,
+                strings::SETTINGS_TAB_NUMBERS,
+                strings::SETTINGS_ONBOARDING,
+                strings::SETTINGS_LANGUAGE,
+                strings::SETTINGS_STATUS_BAR,
+                strings::SETTINGS_CLOSE_PROFILE_TABS,
+                strings::SETTINGS_RESTORE_SESSION,
+            ],
+            Page::Status => &[
+                strings::SETTINGS_STATUS_STYLE,
+                strings::SETTINGS_STATUS_SHOWS,
+                strings::SETTINGS_CPU,
+                strings::SETTINGS_MEMORY,
+                strings::SETTINGS_DISK,
+                strings::SETTINGS_DISK_MOUNTS,
+                strings::SETTINGS_NETWORK,
+                strings::SETTINGS_PROGRESS,
+            ],
+            Page::Keys => &[],
+            Page::Snippets => &[],
+        };
+        let mut rows: Vec<String> = fixed.iter().map(|row| (*row).to_string()).collect();
+        match self {
+            Page::Keys => rows.extend(Action::ALL.iter().map(|action| action.label().to_string())),
+            Page::Snippets => {
+                rows.extend(config.snippets.iter().map(|snippet| snippet.name.clone()));
+                rows.push(strings::SNIPPETS_NEW.to_string());
+            }
+            _ => {}
+        }
+        rows
     }
 }
 
 /// Whether the panel is out, how far it has slid, and which group is open.
 pub struct State {
     open: bool,
-    /// 0 is beyond the window's right edge, 1 is its place inside the window.
+    /// 0 is beyond the window's edge, 1 is its place inside the window.
     slide: f32,
+    /// The edge the panel slides in from, read from the config on the last frame.
+    side: SidebarSide,
     page: Page,
     /// The action whose row was pressed, and which waits for the next key to be its chord.
     listening: Option<Action>,
@@ -140,6 +216,10 @@ pub struct State {
     disk_mounts: Option<String>,
     /// A numeric setting's draft while its field has the keys.
     numbers: HashMap<&'static str, String>,
+    /// The words typed into the search field.
+    query: String,
+    /// Where the panel was drawn on the last frame, while it is out.
+    rect: Option<Rect>,
 }
 
 impl Default for State {
@@ -147,11 +227,14 @@ impl Default for State {
         Self {
             open: false,
             slide: 0.0,
+            side: SidebarSide::default(),
             page: Page::default(),
             listening: None,
             refused: None,
             disk_mounts: None,
             numbers: HashMap::new(),
+            query: String::new(),
+            rect: None,
         }
     }
 }
@@ -166,6 +249,7 @@ impl State {
         // A panel that opens shows the config as it is, not a draft left behind.
         self.disk_mounts = None;
         self.numbers.clear();
+        self.query.clear();
     }
 
     pub fn toggle(&mut self) {
@@ -180,6 +264,41 @@ impl State {
         self.open = false;
         self.listening = None;
         self.numbers.clear();
+        self.query.clear();
+    }
+
+    /// Closes the panel at once, with no slide. The walkthrough uses this so the panel
+    /// is gone before the guide card draws.
+    pub fn close_now(&mut self) {
+        self.open = false;
+        self.slide = 0.0;
+        self.listening = None;
+        self.refused = None;
+        self.disk_mounts = None;
+        self.numbers.clear();
+        self.query.clear();
+        self.rect = None;
+    }
+
+    /// Where the panel was drawn on the last frame, while it is out.
+    pub fn rect(&self) -> Option<Rect> {
+        self.rect
+    }
+
+    /// True while the panel is open on the Snippets group.
+    pub fn on_snippets_page(&self) -> bool {
+        self.open && self.page == Page::Snippets
+    }
+
+    /// Clears the search words. Answers true when there was something to clear, so
+    /// Escape can close the panel on the next press only.
+    pub fn clear_search(&mut self) -> bool {
+        if self.query.is_empty() {
+            false
+        } else {
+            self.query.clear();
+            true
+        }
     }
 
     /// The action the panel waits for a chord for, if it is listening.
@@ -194,10 +313,24 @@ impl State {
     }
 
     /// True while the panel's surface is over `at`, in logical points: a press there belongs
-    /// to the panel, not to the grid it is drawn across. The panel hugs the window's right
-    /// edge, and the slide lets a press through only once it is out of the window.
+    /// to the panel, not to the grid it is drawn across. The panel hugs the sidebar's edge,
+    /// and the slide lets a press through only once it is out of the window.
     pub fn covers(&self, at: Pos2, screen: Rect) -> bool {
-        self.slide > 0.001 && at.x >= screen.right() - self.slide * WIDTH
+        if self.slide <= 0.001 {
+            return false;
+        }
+        match self.side {
+            SidebarSide::Right => at.x >= screen.right() - self.slide * WIDTH,
+            SidebarSide::Left => at.x <= screen.left() + self.slide * WIDTH,
+        }
+    }
+
+    /// The panel's left edge at this slide, from the sidebar's side.
+    fn left(&self, screen: Rect) -> f32 {
+        match self.side {
+            SidebarSide::Right => screen.right() - self.slide * WIDTH,
+            SidebarSide::Left => screen.left() - (1.0 - self.slide) * WIDTH,
+        }
     }
 
     /// Draws the panel while it is out and answers the one setting it changed, if any.
@@ -212,6 +345,7 @@ impl State {
         families: &[String],
         toggle: Rect,
     ) -> Option<Change> {
+        self.side = config.sidebar_side;
         let screen = ctx.screen_rect();
         // The band starts under the tab bar and ends at the window's floor: the sidebar's
         // own edge, which the status bar no longer crosses. The tab bar is always shown.
@@ -221,8 +355,7 @@ impl State {
         // press on the settings tile is not here: the sidebar read it first, and it
         // already turned the panel off.
         if self.open {
-            let here =
-                Rect::from_min_size(Pos2::new(screen.right() - self.slide * WIDTH, top), size);
+            let here = Rect::from_min_size(Pos2::new(self.left(screen), top), size);
             let pressed = ctx.input(|input| input.pointer.any_pressed());
             let away = ctx
                 .input(|input| input.pointer.interact_pos())
@@ -233,9 +366,17 @@ impl State {
                 self.close();
             }
         }
+        // Escape clears the search words first; a second press closes the panel.
+        if self.open
+            && ctx.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
+            && !self.clear_search()
+        {
+            self.close();
+        }
         let target = if self.open { 1.0 } else { 0.0 };
         let dt = ctx.input(|input| input.stable_dt).clamp(0.0, 0.05);
-        let rate = 1.0 - (-dt * 16.0).exp();
+        // The slide keeps its ease and takes its time from the long motion token.
+        let rate = 1.0 - (-dt / (motion::LONG * 0.25)).exp();
         self.slide += (target - self.slide) * rate;
         if (self.slide - target).abs() < 0.004 {
             self.slide = target;
@@ -243,10 +384,12 @@ impl State {
             ctx.request_repaint();
         }
         if self.slide <= 0.001 {
+            self.rect = None;
             return None;
         }
 
-        let rect = Rect::from_min_size(Pos2::new(screen.right() - self.slide * WIDTH, top), size);
+        let rect = Rect::from_min_size(Pos2::new(self.left(screen), top), size);
+        self.rect = Some(rect);
 
         let mut change = None;
         let mut close = false;
@@ -255,6 +398,8 @@ impl State {
         let names = Theme::names();
         let mut listening = self.listening;
         let mut refused = self.refused.clone();
+        let roles = Roles::of(theme);
+        let mut query = self.query.clone();
 
         egui::Area::new(egui::Id::new("settings-panel"))
             .order(egui::Order::Foreground)
@@ -271,16 +416,24 @@ impl State {
                 let painter = ui.painter();
                 // The panel covers the window's own edge, so it fills its whole rect
                 // and marks the edge it slid in from.
-                painter.rect_filled(panel, egui::CornerRadius::ZERO, colour(theme.ui.surface));
+                painter.rect_filled(
+                    panel,
+                    egui::CornerRadius::ZERO,
+                    paint::colour(roles.surface),
+                );
+                let edge_x = match self.side {
+                    SidebarSide::Right => panel.left() + 0.5,
+                    SidebarSide::Left => panel.right() - 0.5,
+                };
                 painter.vline(
-                    panel.left() + 0.5,
+                    edge_x,
                     panel.y_range(),
-                    Stroke::new(1.0_f32, colour(theme.ui.border)),
+                    Stroke::new(1.0_f32, paint::colour(roles.outline)),
                 );
                 painter.hline(
                     panel.x_range(),
                     panel.top() + title_bar::HEIGHT - 0.5,
-                    Stroke::new(1.0_f32, colour(theme.ui.border)),
+                    Stroke::new(1.0_f32, paint::colour(roles.outline)),
                 );
 
                 // The header: the panel's own name and the way out.
@@ -291,22 +444,13 @@ impl State {
                         ui.add_space(PAD);
                         ui.label(
                             RichText::new(strings::SETTINGS_TITLE)
-                                .size(19.0)
-                                .strong()
-                                .color(colour(theme.ui.text)),
+                                .font(type_scale::Style::TitleLarge.font()),
                         );
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                             ui.add_space(PAD);
-                            if ui
-                                .add(
-                                    egui::Button::new(
-                                        RichText::new(strings::SETTINGS_CLOSE)
-                                            .size(14.0)
-                                            .color(colour(theme.ui.text_muted)),
-                                    )
-                                    .fill(Color32::TRANSPARENT)
-                                    .stroke(Stroke::NONE),
-                                )
+                            if button::Button::new(strings::SETTINGS_CLOSE)
+                                .kind(button::Kind::Text)
+                                .show(ui, theme)
                                 .clicked()
                             {
                                 close = true;
@@ -322,19 +466,41 @@ impl State {
                         Vec2::new(CATEGORY, body.y),
                         Layout::top_down(Align::Min),
                         |ui| {
-                            ui.add_space(14.0);
-                            ui.spacing_mut().item_spacing = Vec2::new(0.0, 6.0);
-                            for each in Page::ALL {
-                                if group(ui, theme, each == page, each.label()) {
-                                    pick = Some(each);
-                                }
-                            }
+                            egui::Frame::NONE
+                                .inner_margin(egui::Margin::symmetric(8, 0))
+                                .show(ui, |ui| {
+                                    ui.set_width(CATEGORY - 16.0);
+                                    ui.add_space(12.0);
+                                    field::text_field_id(
+                                        ui,
+                                        theme,
+                                        egui::Id::new("settings-search"),
+                                        CATEGORY - 16.0,
+                                        space::CONTROL,
+                                        &mut query,
+                                        strings::SETTINGS_SEARCH_HINT,
+                                        true,
+                                        true,
+                                    );
+                                    ui.add_space(8.0);
+                                    ui.spacing_mut().item_spacing = Vec2::new(0.0, 4.0);
+                                    for each in Page::ALL {
+                                        if NavItem::new(each.icon(), each.label())
+                                            .selected(each == page)
+                                            .show(ui, theme)
+                                            .clicked()
+                                        {
+                                            pick = Some(each);
+                                            query.clear();
+                                        }
+                                    }
+                                });
                         },
                     );
                     ui.painter().vline(
                         panel.left() + CATEGORY,
                         panel.y_range(),
-                        Stroke::new(1.0_f32, colour(theme.ui.border)),
+                        Stroke::new(1.0_f32, paint::colour(roles.outline)),
                     );
                     ui.allocate_ui_with_layout(
                         Vec2::new(WIDTH - CATEGORY, body.y),
@@ -354,46 +520,90 @@ impl State {
                                         .show(ui, |ui| {
                                             ui.set_width(WIDTH - CATEGORY - 44.0);
                                             ui.spacing_mut().item_spacing = Vec2::new(8.0, 0.0);
-                                            match page {
-                                                Page::Look => look(
-                                                    ui,
-                                                    theme,
-                                                    config,
-                                                    families,
-                                                    &names,
-                                                    &mut change,
-                                                    &mut self.numbers,
-                                                ),
-                                                Page::Terminal => terminal(
-                                                    ui,
-                                                    theme,
-                                                    config,
-                                                    &mut change,
-                                                    &mut self.numbers,
-                                                ),
-                                                Page::Interface => interface(
-                                                    ui,
-                                                    theme,
-                                                    config,
-                                                    &mut change,
-                                                    &mut self.numbers,
-                                                ),
-                                                Page::Status => status(
-                                                    ui,
-                                                    theme,
-                                                    config,
-                                                    &mut change,
-                                                    &mut self.disk_mounts,
-                                                ),
-                                                Page::Keys => keys(
-                                                    ui,
-                                                    theme,
-                                                    config,
-                                                    &mut listening,
-                                                    &mut refused,
-                                                ),
-                                                Page::Snippets => {
-                                                    snippets(ui, theme, config, &mut change)
+                                            if query.trim().is_empty() {
+                                                match page {
+                                                    Page::Appearance => appearance(
+                                                        ui,
+                                                        theme,
+                                                        config,
+                                                        families,
+                                                        &names,
+                                                        &mut change,
+                                                        &mut self.numbers,
+                                                    ),
+                                                    Page::Terminal => terminal(
+                                                        ui,
+                                                        theme,
+                                                        config,
+                                                        &mut change,
+                                                        &mut self.numbers,
+                                                    ),
+                                                    Page::Window => window(
+                                                        ui,
+                                                        theme,
+                                                        config,
+                                                        &mut change,
+                                                        &mut self.numbers,
+                                                    ),
+                                                    Page::Status => status(
+                                                        ui,
+                                                        theme,
+                                                        config,
+                                                        &mut change,
+                                                        &mut self.disk_mounts,
+                                                    ),
+                                                    Page::Keys => keys(
+                                                        ui,
+                                                        theme,
+                                                        config,
+                                                        &mut listening,
+                                                        &mut refused,
+                                                    ),
+                                                    Page::Snippets => {
+                                                        snippets(ui, theme, config, &mut change)
+                                                    }
+                                                }
+                                            } else {
+                                                let needle = query.trim().to_lowercase();
+                                                let mut found = false;
+                                                for each in Page::ALL {
+                                                    let group_match = each
+                                                        .label()
+                                                        .to_lowercase()
+                                                        .contains(&needle);
+                                                    let matches: Vec<String> = each
+                                                        .rows(config)
+                                                        .into_iter()
+                                                        .filter(|row| {
+                                                            group_match
+                                                                || row
+                                                                    .to_lowercase()
+                                                                    .contains(&needle)
+                                                        })
+                                                        .collect();
+                                                    if matches.is_empty() {
+                                                        continue;
+                                                    }
+                                                    found = true;
+                                                    heading(ui, theme, each.label());
+                                                    for row in matches {
+                                                        if search_row(ui, theme, &row) {
+                                                            pick = Some(each);
+                                                            query.clear();
+                                                        }
+                                                    }
+                                                    ui.add_space(8.0);
+                                                }
+                                                if !found {
+                                                    ui.label(
+                                                        RichText::new(
+                                                            strings::SETTINGS_SEARCH_NONE,
+                                                        )
+                                                        .font(type_scale::Style::BodyMedium.font())
+                                                        .color(paint::colour(
+                                                            roles.on_surface_variant,
+                                                        )),
+                                                    );
                                                 }
                                             }
                                         });
@@ -409,6 +619,7 @@ impl State {
         self.page = page;
         self.listening = listening;
         self.refused = refused;
+        self.query = query;
         if close {
             self.open = false;
         }
@@ -416,42 +627,13 @@ impl State {
     }
 }
 
-/// One group's name in the left column. A press chooses it.
-fn group(ui: &mut egui::Ui, theme: &Theme, selected: bool, label: &str) -> bool {
-    let fill = if selected {
-        colour(theme.ui.surface_2)
-    } else {
-        Color32::TRANSPARENT
-    };
-    let text = if selected {
-        colour(theme.ui.text)
-    } else {
-        colour(theme.ui.text_muted)
-    };
-    ui.horizontal(|ui| {
-        ui.add_space(10.0);
-        let width = CATEGORY - 20.0;
-        let response = ui.add_sized(
-            Vec2::new(width, 38.0),
-            egui::Button::new(RichText::new(label).size(15.0).color(text))
-                .fill(fill)
-                .stroke(Stroke::NONE),
-        );
-        if response.hovered() {
-            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-        }
-        response.clicked()
-    })
-    .inner
-}
-
 /// The header of a group: its name, then a line under it.
 fn heading(ui: &mut egui::Ui, theme: &Theme, title: &str) {
+    let roles = Roles::of(theme);
     ui.label(
         RichText::new(title)
-            .size(17.0)
-            .strong()
-            .color(colour(theme.ui.text)),
+            .font(type_scale::Style::TitleMedium.font())
+            .color(paint::colour(roles.on_surface)),
     );
     ui.add_space(6.0);
     let (line, _) =
@@ -459,25 +641,52 @@ fn heading(ui: &mut egui::Ui, theme: &Theme, title: &str) {
     ui.painter().hline(
         line.x_range(),
         line.top() + 0.5,
-        Stroke::new(1.0_f32, colour(theme.ui.border)),
+        Stroke::new(1.0_f32, paint::colour(roles.outline)),
     );
     ui.add_space(12.0);
 }
 
-/// One row: a name on the left, its control on the right.
+/// One row: a name on the left, its control on the right. The name keeps its column, and
+/// a longer name is cut, so every control starts at the same point.
 fn row(ui: &mut egui::Ui, theme: &Theme, label: &str, add: impl FnOnce(&mut egui::Ui)) {
+    let roles = Roles::of(theme);
     ui.horizontal(|ui| {
-        ui.add_sized(
-            Vec2::new(NAME, ROW),
-            egui::Label::new(
-                RichText::new(label)
-                    .size(14.0)
-                    .color(colour(theme.ui.text_muted)),
-            ),
+        // The label owns the full name column, and its text is centered vertically in
+        // that column, so its middle lines up with the control beside it while every
+        // control still starts at the same point. The painter keeps the label inside its
+        // column without moving the parent layout.
+        let (column, _) = ui.allocate_exact_size(Vec2::new(NAME, ROW), Sense::hover());
+        ui.painter().with_clip_rect(column).text(
+            column.left_center(),
+            Align2::LEFT_CENTER,
+            label,
+            type_scale::Style::BodyMedium.font(),
+            paint::colour(roles.on_surface_variant),
         );
         add(ui);
     });
     ui.add_space(ROW_GAP);
+}
+
+/// One search result: a clickable row under its group heading.
+fn search_row(ui: &mut egui::Ui, theme: &Theme, word: &str) -> bool {
+    let roles = Roles::of(theme);
+    let (rect, response) = ui.allocate_exact_size(
+        Vec2::new(ui.available_width(), space::CONTROL),
+        Sense::click(),
+    );
+    let response = paint::hand(response, true);
+    if response.hovered() {
+        paint_row(ui.painter(), theme, rect, false, true);
+    }
+    ui.painter().text(
+        rect.left_center() + Vec2::new(8.0, 0.0),
+        Align2::LEFT_CENTER,
+        word,
+        type_scale::Style::BodyMedium.font(),
+        paint::colour(roles.on_surface),
+    );
+    response.clicked()
 }
 
 /// One text field whose value is committed when it loses the keys. The panel shows the
@@ -496,10 +705,7 @@ fn text_row(
 ) {
     row(ui, theme, label, |ui| {
         let text = draft.get_or_insert_with(|| shown.to_string());
-        let response = ui.add_sized(
-            Vec2::new(CONTROL, ROW),
-            egui::TextEdit::singleline(text).hint_text(hint),
-        );
+        let response = field::value_field(ui, theme, VALUE, VALUE_HEIGHT, text, hint, true);
         if response.lost_focus() {
             let typed = draft.take().unwrap_or_default();
             let typed = typed.trim();
@@ -512,35 +718,33 @@ fn text_row(
     });
 }
 
+/// One small step button, as the back and forward arrows use.
+fn arrow(ui: &mut egui::Ui, theme: &Theme, word: &str) -> bool {
+    // A tonal step gives the arrow its own place beside the bar instead of a loose
+    // glyph on the panel.
+    button::Button::new(word)
+        .kind(button::Kind::Tonal)
+        .show(ui, theme)
+        .clicked()
+}
+
 /// A value between two buttons. Answers which button was pressed.
 fn stepped(ui: &mut egui::Ui, theme: &Theme, value: &str) -> (bool, bool) {
+    let roles = Roles::of(theme);
     let mut back = false;
     let mut forward = false;
     ui.horizontal(|ui| {
-        back = ui
-            .add_sized(
-                Vec2::new(30.0, 28.0),
-                egui::Button::new(
-                    RichText::new(strings::SETTINGS_BACK).color(colour(theme.ui.text)),
-                ),
-            )
-            .clicked();
-        let (boxed, _) = ui.allocate_exact_size(Vec2::new(74.0, 28.0), egui::Sense::hover());
+        back = arrow(ui, theme, strings::SETTINGS_BACK);
+        let (boxed, _) =
+            ui.allocate_exact_size(Vec2::new(74.0, VALUE_HEIGHT), egui::Sense::hover());
         ui.painter().text(
             boxed.center(),
-            egui::Align2::CENTER_CENTER,
+            Align2::CENTER_CENTER,
             value,
-            egui::FontId::proportional(14.0),
-            colour(theme.ui.text),
+            type_scale::Style::BodyMedium.font(),
+            paint::colour(roles.on_surface),
         );
-        forward = ui
-            .add_sized(
-                Vec2::new(30.0, 28.0),
-                egui::Button::new(
-                    RichText::new(strings::SETTINGS_FORWARD).color(colour(theme.ui.text)),
-                ),
-            )
-            .clicked();
+        forward = arrow(ui, theme, strings::SETTINGS_FORWARD);
     });
     (back, forward)
 }
@@ -570,36 +774,18 @@ fn number_row(
         // The field shows that value at once instead of the old config value, and no
         // draft is written: a draft belongs only to the field while it is being edited.
         let mut pending = None;
-        if ui
-            .add_sized(
-                Vec2::new(26.0, ROW),
-                egui::Button::new(
-                    RichText::new(strings::SETTINGS_BACK).color(colour(theme.ui.text)),
-                ),
-            )
-            .clicked()
-        {
+        if arrow(ui, theme, strings::SETTINGS_BACK) {
             pending = Some(snapped(value - step));
         }
         let mut shown = pending.unwrap_or(value);
-        let slider = ui.add_sized(
-            Vec2::new(128.0, ROW),
-            egui::Slider::new(&mut shown, low..=high)
-                .show_value(false)
-                .step_by(step),
-        );
+        let slider = field::Slider::new(&mut shown, low..=high)
+            .step(step)
+            .size(128.0, VALUE_HEIGHT)
+            .show(ui, theme);
         if slider.changed() {
             pending = Some(snapped(shown));
         }
-        if ui
-            .add_sized(
-                Vec2::new(26.0, ROW),
-                egui::Button::new(
-                    RichText::new(strings::SETTINGS_FORWARD).color(colour(theme.ui.text)),
-                ),
-            )
-            .clicked()
-        {
+        if arrow(ui, theme, strings::SETTINGS_FORWARD) {
             pending = Some(snapped(pending.unwrap_or(value) + step));
         }
         let display = pending.unwrap_or(value);
@@ -608,10 +794,7 @@ fn number_row(
         // reads the current value every frame, so an arrow or slider change is visible in
         // it at once.
         let mut text = numbers.remove(id).unwrap_or_else(|| current.clone());
-        let response = ui.add_sized(
-            Vec2::new(56.0, ROW),
-            egui::TextEdit::singleline(&mut text).horizontal_align(Align::Center),
-        );
+        let response = field::value_field(ui, theme, NUMBER, VALUE_HEIGHT, &mut text, "", true);
         if let Some(next) = pending {
             if (next - value).abs() > f64::EPSILON {
                 *change = Some(make(next));
@@ -635,17 +818,13 @@ fn number_row(
 }
 
 /// One switch. Answers its new state when it was pressed.
-fn toggle(ui: &mut egui::Ui, on: bool) -> Option<bool> {
-    let mut value = on;
-    let response = ui.add_sized(
-        Vec2::new(ROW, ROW),
-        egui::Checkbox::without_text(&mut value),
-    );
-    response.changed().then_some(value)
+fn toggle(ui: &mut egui::Ui, theme: &Theme, on: bool) -> Option<bool> {
+    let response = choice::Switch::new(on).show(ui, theme);
+    response.clicked().then_some(!on)
 }
 
 /// The look: the theme, the face, its size and its two weights.
-fn look(
+fn appearance(
     ui: &mut egui::Ui,
     theme: &Theme,
     config: &Config,
@@ -656,73 +835,44 @@ fn look(
 ) {
     heading(ui, theme, strings::SETTINGS_APPEARANCE);
     row(ui, theme, strings::SETTINGS_THEME, |ui| {
-        // The theme's lead colour, so the choice is visible before it is applied.
-        let (swatch, _) = ui.allocate_exact_size(Vec2::new(18.0, 18.0), egui::Sense::hover());
-        ui.painter().rect_filled(
-            swatch,
-            egui::CornerRadius::same(9),
-            colour(config.theme.ui.chev),
-        );
-        ui.painter().rect_stroke(
-            swatch,
-            egui::CornerRadius::same(9),
-            Stroke::new(1.0_f32, colour(theme.ui.border)),
-            egui::StrokeKind::Inside,
-        );
-        ui.add_space(4.0);
-        egui::ComboBox::from_id_salt("settings-theme")
-            .width(CONTROL)
-            .selected_text(RichText::new(Theme::label(&config.theme_name)).size(14.0))
-            .show_ui(ui, |ui| {
-                for name in names {
-                    if ui
-                        .selectable_label(*name == config.theme_name.as_str(), Theme::label(name))
-                        .clicked()
-                    {
-                        *change = Some(Change::Theme((*name).to_string()));
-                    }
-                }
-            });
+        let options: Vec<&str> = names.iter().map(|name| Theme::label(name)).collect();
+        let selected = names
+            .iter()
+            .position(|name| *name == config.theme_name.as_str())
+            .unwrap_or(0);
+        if let Some(index) = choice::select(
+            ui,
+            theme,
+            "settings-theme",
+            CONTROL,
+            &options,
+            selected,
+            true,
+        ) {
+            *change = Some(Change::Theme(names[index].to_string()));
+        }
     });
     row(ui, theme, strings::SETTINGS_FONT, |ui| {
-        egui::ComboBox::from_id_salt("settings-font")
-            .width(CONTROL)
-            .selected_text(RichText::new(face_name(&config.font_family)).size(14.0))
-            .show_ui(ui, |ui| {
-                let mut seen = false;
-                for family in families {
-                    let chosen = *family == config.font_family;
-                    seen |= chosen;
-                    if ui.selectable_label(chosen, family).clicked() {
-                        *change = Some(Change::FontFamily(family.clone()));
-                    }
-                }
-                if !seen && ui.selectable_label(true, &config.font_family).clicked() {
-                    *change = Some(Change::FontFamily(config.font_family.clone()));
-                }
-            });
-    });
-    row(ui, theme, strings::SETTINGS_BOLD_FONT, |ui| {
-        egui::ComboBox::from_id_salt("settings-bold-font")
-            .width(CONTROL)
-            .selected_text(RichText::new(bold_face_name(&config.font_bold_family)).size(14.0))
-            .show_ui(ui, |ui| {
-                if ui
-                    .selectable_label(
-                        config.font_bold_family.is_empty(),
-                        strings::SETTINGS_BOLD_FONT_SAME,
-                    )
-                    .clicked()
-                {
-                    *change = Some(Change::BoldFamily(String::new()));
-                }
-                for family in families {
-                    let chosen = *family == config.font_bold_family;
-                    if ui.selectable_label(chosen, family).clicked() {
-                        *change = Some(Change::BoldFamily(family.clone()));
-                    }
-                }
-            });
+        let shown = face_name(&config.font_family);
+        let mut options: Vec<&str> = families.iter().map(String::as_str).collect();
+        let selected = match options.iter().position(|family| *family == shown.as_str()) {
+            Some(index) => index,
+            None => {
+                options.push(shown.as_str());
+                options.len() - 1
+            }
+        };
+        if let Some(index) = choice::select(
+            ui,
+            theme,
+            "settings-font",
+            CONTROL,
+            &options,
+            selected,
+            true,
+        ) {
+            *change = Some(Change::FontFamily(options[index].to_string()));
+        }
     });
     number_row(
         ui,
@@ -793,7 +943,7 @@ fn terminal(
         }
     });
     row(ui, theme, strings::SETTINGS_CURSOR_BLINK, |ui| {
-        if let Some(on) = toggle(ui, config.cursor_blink) {
+        if let Some(on) = toggle(ui, theme, config.cursor_blink) {
             *change = Some(Change::CursorBlink(on));
         }
     });
@@ -823,20 +973,33 @@ fn terminal(
         } else {
             config.export_dir.as_str()
         };
+        let roles = Roles::of(theme);
+        // The path gives the buttons their room first, so Reset never runs past the
+        // panel's edge. Without a Reset button the path gets the wider share.
+        let reset = !config.export_dir.trim().is_empty();
+        let reserve = if reset { 196.0 } else { 104.0 };
+        let path = (ui.available_width() - reserve).max(60.0);
         ui.add_sized(
-            Vec2::new(160.0, ROW),
+            Vec2::new(path, ROW),
             egui::Label::new(
                 RichText::new(shown)
-                    .size(12.0)
-                    .color(colour(theme.ui.text_muted)),
+                    .font(type_scale::Style::BodySmall.font())
+                    .color(paint::colour(roles.on_surface_variant)),
             )
             .truncate(),
         );
-        if ui.button(strings::SETTINGS_EXPORT_CHOOSE).clicked() {
+        if button::Button::new(strings::SETTINGS_EXPORT_CHOOSE)
+            .kind(button::Kind::Outlined)
+            .show(ui, theme)
+            .clicked()
+        {
             *change = Some(Change::ExportDirChoose);
         }
-        if !config.export_dir.trim().is_empty()
-            && ui.button(strings::SETTINGS_EXPORT_CLEAR).clicked()
+        if reset
+            && button::Button::new(strings::SETTINGS_EXPORT_CLEAR)
+                .kind(button::Kind::Text)
+                .show(ui, theme)
+                .clicked()
         {
             *change = Some(Change::ExportDirClear);
         }
@@ -844,7 +1007,7 @@ fn terminal(
 }
 
 /// The window: the margin, the logo, the walkthrough, the language and the tab switches.
-fn interface(
+fn window(
     ui: &mut egui::Ui,
     theme: &Theme,
     config: &Config,
@@ -865,44 +1028,56 @@ fn interface(
         |value| Change::Margin(value.round() as u32),
     );
     row(ui, theme, strings::SETTINGS_LOGO, |ui| {
-        if let Some(on) = toggle(ui, config.logo) {
+        if let Some(on) = toggle(ui, theme, config.logo) {
             *change = Some(Change::Logo(on));
         }
     });
+    row(ui, theme, strings::SETTINGS_TAB_NUMBERS, |ui| {
+        if let Some(on) = toggle(ui, theme, config.tab_numbers) {
+            *change = Some(Change::TabNumbers(on));
+        }
+    });
     row(ui, theme, strings::SETTINGS_ONBOARDING, |ui| {
-        if ui.button(strings::SETTINGS_ONBOARDING_AGAIN).clicked() {
+        if button::Button::new(strings::SETTINGS_ONBOARDING_AGAIN)
+            .kind(button::Kind::Outlined)
+            .show(ui, theme)
+            .clicked()
+        {
             *change = Some(Change::OnboardingAgain);
         }
     });
     row(ui, theme, strings::SETTINGS_LANGUAGE, |ui| {
         // English is the only language today; the selector reads the same list the
         // config validates against, so a new translation only adds its code there.
-        egui::ComboBox::from_id_salt("settings-language")
-            .width(160.0)
-            .selected_text(RichText::new(strings::LANGUAGE_ENGLISH).size(14.0))
-            .show_ui(ui, |ui| {
-                for code in LANGUAGES {
-                    if ui
-                        .selectable_label(code == config.language, strings::LANGUAGE_ENGLISH)
-                        .clicked()
-                    {
-                        *change = Some(Change::Language(code.to_string()));
-                    }
-                }
-            });
+        let options = vec![strings::LANGUAGE_ENGLISH; LANGUAGES.len()];
+        let selected = LANGUAGES
+            .iter()
+            .position(|code| *code == config.language.as_str())
+            .unwrap_or(0);
+        if let Some(index) = choice::select(
+            ui,
+            theme,
+            "settings-language",
+            160.0,
+            &options,
+            selected,
+            true,
+        ) {
+            *change = Some(Change::Language(LANGUAGES[index].to_string()));
+        }
     });
     row(ui, theme, strings::SETTINGS_STATUS_BAR, |ui| {
-        if let Some(on) = toggle(ui, config.status_bar) {
+        if let Some(on) = toggle(ui, theme, config.status_bar) {
             *change = Some(Change::StatusBar(on));
         }
     });
     row(ui, theme, strings::SETTINGS_CLOSE_PROFILE_TABS, |ui| {
-        if let Some(on) = toggle(ui, config.close_profile_tabs) {
+        if let Some(on) = toggle(ui, theme, config.close_profile_tabs) {
             *change = Some(Change::CloseProfileTabs(on));
         }
     });
     row(ui, theme, strings::SETTINGS_RESTORE_SESSION, |ui| {
-        if let Some(on) = toggle(ui, config.restore_session) {
+        if let Some(on) = toggle(ui, theme, config.restore_session) {
             *change = Some(Change::RestoreSession(on));
         }
     });
@@ -918,28 +1093,34 @@ fn status(
 ) {
     heading(ui, theme, strings::SETTINGS_STATUS_SECTION);
     row(ui, theme, strings::SETTINGS_STATUS_STYLE, |ui| {
-        for (style, label) in [
-            (StatusStyle::Percent, strings::SETTINGS_STATUS_PERCENT),
-            (StatusStyle::Bars, strings::SETTINGS_STATUS_BARS),
-        ] {
-            if ui
-                .selectable_label(config.status_style == style, label)
-                .clicked()
-            {
-                *change = Some(Change::StatusStyle(style));
-            }
+        let options = [
+            strings::SETTINGS_STATUS_PERCENT,
+            strings::SETTINGS_STATUS_BARS,
+        ];
+        let selected = match config.status_style {
+            StatusStyle::Percent => 0,
+            StatusStyle::Bars => 1,
+        };
+        let (_, picked) = choice::Segmented::new(&options, selected).show(ui, theme);
+        if let Some(index) = picked {
+            let style = if index == 0 {
+                StatusStyle::Percent
+            } else {
+                StatusStyle::Bars
+            };
+            *change = Some(Change::StatusStyle(style));
         }
     });
     heading(ui, theme, strings::SETTINGS_STATUS_SHOWS);
     let status = config.status;
     // One switch per number, written out so the row it belongs to is plain.
     row(ui, theme, strings::SETTINGS_CPU, |ui| {
-        if let Some(on) = toggle(ui, status.cpu) {
+        if let Some(on) = toggle(ui, theme, status.cpu) {
             *change = Some(Change::Status(Status { cpu: on, ..status }));
         }
     });
     row(ui, theme, strings::SETTINGS_MEMORY, |ui| {
-        if let Some(on) = toggle(ui, status.memory) {
+        if let Some(on) = toggle(ui, theme, status.memory) {
             *change = Some(Change::Status(Status {
                 memory: on,
                 ..status
@@ -947,7 +1128,7 @@ fn status(
         }
     });
     row(ui, theme, strings::SETTINGS_DISK, |ui| {
-        if let Some(on) = toggle(ui, status.disk) {
+        if let Some(on) = toggle(ui, theme, status.disk) {
             *change = Some(Change::Status(Status { disk: on, ..status }));
         }
     });
@@ -974,7 +1155,7 @@ fn status(
         change,
     );
     row(ui, theme, strings::SETTINGS_NETWORK, |ui| {
-        if let Some(on) = toggle(ui, status.network) {
+        if let Some(on) = toggle(ui, theme, status.network) {
             *change = Some(Change::Status(Status {
                 network: on,
                 ..status
@@ -982,7 +1163,7 @@ fn status(
         }
     });
     row(ui, theme, strings::SETTINGS_PROGRESS, |ui| {
-        if let Some(on) = toggle(ui, status.progress) {
+        if let Some(on) = toggle(ui, theme, status.progress) {
             *change = Some(Change::Status(Status {
                 progress: on,
                 ..status
@@ -1001,6 +1182,7 @@ fn keys(
     listening: &mut Option<Action>,
     refused: &mut Option<String>,
 ) {
+    let roles = Roles::of(theme);
     heading(ui, theme, strings::SETTINGS_KEYS);
     for action in Action::ALL {
         let waiting = *listening == Some(action);
@@ -1010,10 +1192,11 @@ fn keys(
             } else {
                 config.keys.chord(action).to_string()
             };
-            let button =
-                egui::Button::new(RichText::new(word).size(14.0).color(colour(theme.ui.text)))
-                    .min_size(Vec2::new(170.0, ROW));
-            if ui.add(button).clicked() {
+            if button::Button::new(&word)
+                .kind(button::Kind::Outlined)
+                .show(ui, theme)
+                .clicked()
+            {
                 *listening = Some(action);
                 *refused = None;
             }
@@ -1022,15 +1205,15 @@ fn keys(
     if let Some(why) = refused {
         ui.label(
             RichText::new(why.as_str())
-                .size(12.0)
-                .color(colour(theme.ui.danger)),
+                .font(type_scale::Style::BodySmall.font())
+                .color(paint::colour(roles.error)),
         );
     }
     ui.add_space(8.0);
     ui.label(
         RichText::new(strings::SETTINGS_KEYS_NOTE)
-            .size(12.0)
-            .color(colour(theme.ui.text_muted)),
+            .font(type_scale::Style::BodySmall.font())
+            .color(paint::colour(roles.on_surface_variant)),
     );
 }
 
@@ -1038,9 +1221,13 @@ fn keys(
 /// buttons that change or take it away. `+ New snippet` opens the same popup the sidebar's
 /// list opens, so a snippet is made and changed in one place.
 fn snippets(ui: &mut egui::Ui, theme: &Theme, config: &Config, change: &mut Option<Change>) {
+    let roles = Roles::of(theme);
     heading(ui, theme, strings::SETTINGS_SNIPPETS);
     if config.snippets.is_empty() {
-        ui.colored_label(colour(theme.ui.text_muted), strings::SNIPPETS_NONE);
+        ui.colored_label(
+            paint::colour(roles.on_surface_variant),
+            strings::SNIPPETS_NONE,
+        );
         ui.add_space(8.0);
     }
     for (index, snippet) in config.snippets.iter().enumerate() {
@@ -1049,16 +1236,16 @@ fn snippets(ui: &mut egui::Ui, theme: &Theme, config: &Config, change: &mut Opti
                 Vec2::new(120.0, ROW),
                 egui::Label::new(
                     RichText::new(&snippet.name)
-                        .size(14.0)
-                        .color(colour(theme.ui.text)),
+                        .font(type_scale::Style::BodyMedium.font())
+                        .color(paint::colour(roles.on_surface)),
                 ),
             );
             ui.add_sized(
                 Vec2::new(150.0, ROW),
                 egui::Label::new(
                     RichText::new(one_line(&snippet.text))
-                        .size(12.0)
-                        .color(colour(theme.ui.text_muted)),
+                        .font(type_scale::Style::BodySmall.font())
+                        .color(paint::colour(roles.on_surface_variant)),
                 )
                 .truncate(),
             );
@@ -1067,15 +1254,23 @@ fn snippets(ui: &mut egui::Ui, theme: &Theme, config: &Config, change: &mut Opti
                 Vec2::new(96.0, ROW),
                 egui::Label::new(
                     RichText::new(key)
-                        .size(12.0)
-                        .color(colour(theme.ui.text_muted)),
+                        .font(type_scale::Style::BodySmall.font())
+                        .color(paint::colour(roles.on_surface_variant)),
                 ),
             );
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if ui.button(strings::SNIPPET_DELETE).clicked() {
+                if button::Button::new(strings::SNIPPET_DELETE)
+                    .kind(button::Kind::Danger)
+                    .show(ui, theme)
+                    .clicked()
+                {
                     *change = Some(Change::SnippetDropped(index));
                 }
-                if ui.button(strings::SNIPPETS_EDIT).clicked() {
+                if button::Button::new(strings::SNIPPETS_EDIT)
+                    .kind(button::Kind::Text)
+                    .show(ui, theme)
+                    .clicked()
+                {
                     *change = Some(Change::SnippetEdit(index));
                 }
             });
@@ -1083,14 +1278,17 @@ fn snippets(ui: &mut egui::Ui, theme: &Theme, config: &Config, change: &mut Opti
         ui.add_space(4.0);
     }
     ui.add_space(8.0);
-    if ui.button(strings::SNIPPETS_NEW).clicked() {
+    if button::Button::new(strings::SNIPPETS_NEW)
+        .show(ui, theme)
+        .clicked()
+    {
         *change = Some(Change::SnippetNew);
     }
     ui.add_space(8.0);
     ui.label(
         RichText::new(strings::SNIPPETS_NOTE)
-            .size(12.0)
-            .color(colour(theme.ui.text_muted)),
+            .font(type_scale::Style::BodySmall.font())
+            .color(paint::colour(roles.on_surface_variant)),
     );
 }
 
@@ -1105,15 +1303,6 @@ fn one_line(text: &str) -> String {
     }
 }
 
-/// The bold family as the panel shows it: empty is the font's own bold cut.
-fn bold_face_name(family: &str) -> String {
-    if family.trim().is_empty() {
-        strings::SETTINGS_BOLD_FONT_SAME.to_string()
-    } else {
-        family.to_string()
-    }
-}
-
 /// The font family as the panel shows it: the bundled face keeps its own name, and an
 /// empty name is the default.
 fn face_name(family: &str) -> String {
@@ -1122,8 +1311,4 @@ fn face_name(family: &str) -> String {
     } else {
         family.to_string()
     }
-}
-
-fn colour(colour: crate::colour::Colour) -> Color32 {
-    Color32::from_rgb(colour.r, colour.g, colour.b)
 }

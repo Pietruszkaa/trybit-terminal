@@ -220,6 +220,29 @@ fn the_old_sidebar_mode_and_width_keys_are_migrated() {
 }
 
 #[test]
+fn the_sidebar_side_defaults_to_right_and_round_trips() {
+    use trybit_terminal::config::SidebarSide;
+    let defaults = parse(DEFAULT_TOML).expect("the default file");
+    assert_eq!(defaults.sidebar_side, SidebarSide::Right);
+    assert_eq!(
+        parse("").expect("a file without the key").sidebar_side,
+        SidebarSide::Right,
+        "a missing key reads as right"
+    );
+    let left = parse("[ui]\nsidebar_side = \"left\"\n").expect("left parses");
+    assert_eq!(left.sidebar_side, SidebarSide::Left);
+    let written = left.to_toml();
+    assert!(written.contains("sidebar_side = \"left\""), "{written}");
+    let back = parse(&written).expect("the written file parses");
+    assert_eq!(back.sidebar_side, SidebarSide::Left);
+    let bad = parse("[ui]\nsidebar_side = \"top\"\n").expect_err("only two edges exist");
+    assert!(
+        bad.contains("sidebar_side") && bad.contains("right") && bad.contains("left"),
+        "{bad}"
+    );
+}
+
+#[test]
 fn the_language_and_onboarding_keys_round_trip() {
     let defaults = parse(DEFAULT_TOML).expect("the default file");
     assert_eq!(defaults.language, "en");

@@ -29,7 +29,7 @@ fn a_right_press_on_the_bar_opens_the_menu_and_a_press_outside_closes_it() {
                 fonts
                     .layout_no_wrap(
                         (*word).to_string(),
-                        egui::FontId::proportional(13.0),
+                        trybit_terminal::ui::material::type_scale::Style::BodyMedium.font(),
                         egui::Color32::WHITE,
                     )
                     .size()
@@ -173,7 +173,15 @@ fn the_tab_menu_pins_duplicates_and_renames() {
     };
     let mut action = None;
     let _ = ctx.run(typed, |ctx| {
-        action = show(ctx, &theme(), &tabs, &mut bar, true, false);
+        action = show(
+            ctx,
+            &theme(),
+            &tabs,
+            &mut bar,
+            true,
+            false,
+            trybit_terminal::config::SidebarSide::Right,
+        );
     });
     assert_eq!(
         action,

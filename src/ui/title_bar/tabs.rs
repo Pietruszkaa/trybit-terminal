@@ -1,24 +1,28 @@
 //! The tabs: their labels, cross, pin icon, hover and drag reorder.
 
-use egui::{Align2, Color32, CornerRadius, CursorIcon, FontId, Rect, Sense, Stroke, Vec2};
+use egui::{Align2, Rect, Sense, Stroke, Vec2};
 
 use crate::theme::Theme;
+use crate::ui::controls::{button, paint, Look};
 use crate::ui::icons::Icon;
+use crate::ui::material::roles::{self, Roles, State};
+use crate::ui::material::{shape, type_scale};
 use crate::ui::strings;
 
-use super::strip::{self, Placement, INSET, RADIUS, TAB_CORNERS};
-use super::{colour, Action, Bar, Drawn, Tab, FONT_SIZE, HEIGHT};
+use super::strip::{self, Placement, INSET, TAB_CORNERS};
+use super::{Action, Bar, Drawn, Tab, HEIGHT};
 
 /// Left of a tab's label.
 const TAB_PAD: f32 = 10.0;
 /// Room for the close button on the active tab.
 const CLOSE: f32 = 26.0;
-/// The side of the pin icon before a pinned tab's title, and the gap around it.
+/// The side of the pin icon that takes the place of a pinned tab's cross.
 const PIN_ICON: f32 = 12.0;
-const PIN_GAP: f32 = 4.0;
 /// How far a tab's cross sits from the tab's right edge: it is centered in the corner of
 /// the tab, not pinned to its edge.
 const CROSS_INSET: f32 = 5.0;
+/// The close button rounds all four corners, unlike the tab it sits on.
+const CROSS_CORNERS: egui::CornerRadius = shape::radius(shape::SMALL);
 
 /// The slot a dragged tab would take from the centre of its floating rect.
 /// A tab stays inside its pinned or unpinned group, whichever it belongs to.
@@ -65,8 +69,8 @@ pub(super) fn show(
         pointer,
         right_at,
     } = layout;
-    let ui_theme = &theme.ui;
-    let font = FontId::proportional(FONT_SIZE);
+    let roles = Roles::of(theme);
+    let font = type_scale::Style::LabelLarge.font();
 
     // A drag carries the tab with the pointer. The strip's edges hold it in: the
     // logo or the window border on the left, the window buttons on the right.
@@ -118,7 +122,11 @@ pub(super) fn show(
         } else {
             &tab.title
         };
-        let number = format!("{}{}", index + 1, strings::TAB_NUMBER);
+        let number = if bar.tab_numbers {
+            format!("{}{}", index + 1, strings::TAB_NUMBER)
+        } else {
+            String::new()
+        };
         let name = format!("{number}{title}");
         let is_dragged = Some(index) == dragging;
         let rect = if let Some((_, _, left)) = target.filter(|(from, _, _)| *from == index) {
@@ -150,6 +158,8 @@ pub(super) fn show(
         // pinned tab never shows a cross. The label makes room for the cross
         // only when there is room for both.
         let closable = !tab.pinned && (hovered || tab.active) && width >= TAB_PAD * 2.0 + CLOSE;
+        // A pinned tab keeps its pin icon in the same corner where a cross sits.
+        let keeps_corner = tab.pinned || closable;
         // The cross owns its corner: the tab's own press area stops before it, so
         // a press on the cross closes the tab at once instead of choosing the tab
         // and needing a second press.
@@ -161,9 +171,10 @@ pub(super) fn show(
         } else {
             rect
         };
-        let response = ui
-            .interact(press, ui.id().with(("tab", index)), Sense::click_and_drag())
-            .on_hover_cursor(CursorIcon::PointingHand);
+        let response = paint::hand(
+            ui.interact(press, ui.id().with(("tab", index)), Sense::click_and_drag()),
+            true,
+        );
         if bar.drag.is_none() && (response.drag_started() || response.dragged()) {
             bar.drag = Some(index);
             bar.drop_at = Some(index);
@@ -178,21 +189,46 @@ pub(super) fn show(
         if right_at.is_some_and(|pos| rect.contains(pos)) {
             open_tab_menu = right_at.map(|pos| (index, pos));
         }
-        let (fill, text) = if tab.active {
-            (colour(ui_theme.accent), colour(ui_theme.accent_contrast))
-        } else if hovered {
-            (colour(ui_theme.surface_2), colour(ui_theme.text))
-        } else {
-            (Color32::TRANSPARENT, colour(ui_theme.text_muted))
-        };
-        if fill != Color32::TRANSPARENT {
-            painter.rect_filled(rect, TAB_CORNERS, fill);
+        // The pointer gives the look, but a tab keeps no focus state: a click picks it,
+        // and the next frame shows the bar with the new active tab.
+        let mut look = Look::of(&response, true);
+        if look.state == State::Focused {
+            look.state = if hovered {
+                State::Hovered
+            } else {
+                State::Enabled
+            };
         }
+        let state = if is_dragged {
+            State::Dragged
+        } else {
+            look.state
+        };
+        let (fill, text) = if tab.active {
+            (
+                paint::colour(roles::state_layer(roles.primary, roles.on_primary, state)),
+                paint::colour(roles.on_primary),
+            )
+        } else {
+            let ink = match state {
+                State::Enabled => roles.on_surface_variant,
+                _ => roles.on_surface,
+            };
+            (
+                paint::colour(roles::state_layer(
+                    roles.surface_container,
+                    roles.on_surface,
+                    state,
+                )),
+                paint::colour(ink),
+            )
+        };
+        painter.rect_filled(rect, TAB_CORNERS, fill);
         if is_dragged {
             painter.rect_stroke(
                 rect,
                 TAB_CORNERS,
-                Stroke::new(1.0_f32, colour(ui_theme.border)),
+                Stroke::new(1.0_f32, paint::colour(roles.outline)),
                 egui::StrokeKind::Inside,
             );
         }
@@ -201,7 +237,7 @@ pub(super) fn show(
             egui::pos2(rect.left() + TAB_PAD, rect.top()),
             egui::pos2(
                 rect.right()
-                    - if closable {
+                    - if keeps_corner {
                         CLOSE + CROSS_INSET
                     } else {
                         TAB_PAD
@@ -209,8 +245,8 @@ pub(super) fn show(
                 rect.bottom(),
             ),
         );
-        // The number and colon stand at the start; a pinned tab puts its pin
-        // icon after them, then the title.
+        // The number and colon stand at the start, then the title. A pinned tab keeps
+        // its pin in the corner instead of the cross.
         let number_width = ctx.fonts(|fonts| {
             fonts
                 .layout_no_wrap(number.clone(), font.clone(), text)
@@ -225,19 +261,7 @@ pub(super) fn show(
             font.clone(),
             text,
         );
-        let mut title_x = text_rect.left() + number_width;
-        let mut pin_rect = None;
-        if tab.pinned {
-            let pin = Rect::from_center_size(
-                egui::pos2(title_x + PIN_GAP + PIN_ICON / 2.0, rect.center().y),
-                Vec2::splat(PIN_ICON),
-            );
-            for shape in Icon::Pin.shapes(pin, text) {
-                clipped.add(shape);
-            }
-            pin_rect = Some(pin);
-            title_x = pin.right() + PIN_GAP;
-        }
+        let title_x = text_rect.left() + number_width;
         if title_x < text_rect.right() {
             clipped
                 .with_clip_rect(Rect::from_min_max(
@@ -252,33 +276,44 @@ pub(super) fn show(
                     text,
                 );
         }
+        let mut pin_rect = None;
+        if tab.pinned {
+            let pin = Rect::from_center_size(
+                egui::pos2(rect.right() - CROSS_INSET - CLOSE / 2.0, rect.center().y),
+                Vec2::splat(PIN_ICON),
+            );
+            painter.extend(Icon::Pin.shapes(pin, text));
+            pin_rect = Some(pin);
+        }
         if closable {
             let cross = Rect::from_center_size(
                 egui::pos2(rect.right() - CROSS_INSET - CLOSE / 2.0, rect.center().y),
                 Vec2::splat(CLOSE),
             );
-            let close = ui
-                .interact(cross, ui.id().with(("close", index)), Sense::click())
-                .on_hover_cursor(CursorIcon::PointingHand);
-            // The cross turns red under the pointer, in the danger token.
-            if close.hovered() {
-                painter.rect_filled(
-                    cross.shrink(1.0),
-                    CornerRadius::same(RADIUS - 1),
-                    colour(ui_theme.danger),
-                );
-            }
+            let close = paint::hand(
+                ui.interact(cross, ui.id().with(("close", index)), paint::sense(true)),
+                true,
+            );
+            let close_look = Look::of(&close, true);
+            // The cross turns into the error colour under the pointer.
+            let (fill, content) = button::icon_colours(theme, true, false, close_look);
+            let ink = match fill {
+                Some(fill) => {
+                    painter.rect_filled(cross.shrink(1.0), CROSS_CORNERS, paint::colour(fill));
+                    paint::colour(content)
+                }
+                None => text,
+            };
             painter.text(
                 cross.center(),
                 Align2::CENTER_CENTER,
                 strings::CLOSE_TAB.to_string(),
-                FontId::proportional(FONT_SIZE + 3.0),
-                if close.hovered() {
-                    colour(ui_theme.accent_contrast)
-                } else {
-                    text
-                },
+                type_scale::Style::TitleMedium.font(),
+                ink,
             );
+            if close.has_focus() {
+                paint::focus_ring(&painter, cross, CROSS_CORNERS, theme);
+            }
             bar.hits.push((cross, Action::CloseTab(index)));
             if close.clicked() {
                 action = Some(Action::CloseTab(index));

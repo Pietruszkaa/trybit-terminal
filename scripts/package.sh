@@ -43,6 +43,7 @@ install -m644 LICENSE "$STAGE/share/doc/trybit-terminal/LICENSE"
 install -m644 THIRD-PARTY-NOTICES.md "$STAGE/share/doc/trybit-terminal/THIRD-PARTY-NOTICES.md"
 install -m644 docs/release-notes.md "$STAGE/share/doc/trybit-terminal/RELEASE-NOTES.md"
 install -m644 LICENSES/liberation-mono-nerd-font.txt "$STAGE/share/licenses/trybit-terminal/liberation-mono-nerd-font.txt"
+install -m644 LICENSES/roboto.txt "$STAGE/share/licenses/trybit-terminal/roboto.txt"
 install -m644 LICENSES/lucide.txt "$STAGE/share/licenses/trybit-terminal/lucide.txt"
 install -m755 packaging/install.sh "$STAGE/install.sh"
 
@@ -64,6 +65,7 @@ for file in \
   usr/share/doc/trybit-terminal/LICENSE \
   usr/share/doc/trybit-terminal/THIRD-PARTY-NOTICES.md \
   usr/share/doc/trybit-terminal/RELEASE-NOTES.md \
+  usr/share/licenses/trybit-terminal/roboto.txt \
   usr/share/licenses/trybit-terminal/lucide.txt; do
   [ -e "$TMP/root/$file" ] || die "installed package is missing $file"
 done

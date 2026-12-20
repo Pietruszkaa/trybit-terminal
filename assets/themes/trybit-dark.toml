@@ -4,8 +4,9 @@
 # The interface palette is approved by the owner (2026-12-12): the logo tokens keep
 # their values from logo/trybit-theme.css (chev, led1, led2, led3), and bg,
 # surface, surface_2, text, text_muted, border and accent are a neutral ramp around
-# them. The terminal part is the XTerm palette the app already had, so this file
-# reproduces the window as it is today.
+# them. The terminal's coloured ANSI entries are Gruvbox Dark from Tabby's community
+# colour schemes, on a background a little lighter than black. Neutral text stays
+# white.
 
 name = "TryBit dark"
 
@@ -28,24 +29,24 @@ led3 = "#6EA8FF"
 
 [terminal]
 foreground = "#BCBCBC"
-background = "#000000"
+background = "#0D0D0D"
 cursor = "#52AD70"
 selection = "#806699"
 
 [ansi]
 black = "#000000"
-red = "#CC5555"
-green = "#55CC55"
-yellow = "#CDCD55"
-blue = "#5455CB"
-magenta = "#CC55CC"
-cyan = "#7ACACA"
+red = "#F73028"
+green = "#AAB01E"
+yellow = "#F7B125"
+blue = "#719586"
+magenta = "#C77089"
+cyan = "#7DB669"
 white = "#CCCCCC"
 bright_black = "#555555"
-bright_red = "#FF5555"
-bright_green = "#55FF55"
-bright_yellow = "#FFFF55"
-bright_blue = "#5555FF"
-bright_magenta = "#FF55FF"
-bright_cyan = "#55FFFF"
+bright_red = "#BE0F17"
+bright_green = "#868715"
+bright_yellow = "#CC881A"
+bright_blue = "#377375"
+bright_magenta = "#A04B73"
+bright_cyan = "#578E57"
 bright_white = "#FFFFFF"

@@ -7,11 +7,14 @@
 //! A pin whose profile is gone is shown as well, with `(gone)` after the name, so saving a
 //! snippet pinned to a missing profile does not silently drop the host it came from.
 
-use egui::{Align, Align2, Color32, Stroke, Vec2};
+use egui::{Align, Align2, Rect, Vec2};
 
 use crate::config::{Profile, Snippet};
 use crate::theme::Theme;
 
+use super::controls::{button, field, frame, paint};
+use super::material::roles::Roles;
+use super::material::type_scale;
 use super::strings;
 
 /// How wide the popup is, in logical points.
@@ -56,11 +59,14 @@ struct Form {
 #[derive(Default)]
 pub struct State {
     form: Option<Form>,
+    /// Where the popup was drawn on the last frame, while it is open.
+    rect: Option<Rect>,
 }
 
 impl State {
     /// Opens the popup for a snippet that does not exist yet.
     pub fn open_new(&mut self) {
+        self.rect = None;
         self.form = Some(Form {
             editing: None,
             name: String::new(),
@@ -75,6 +81,7 @@ impl State {
 
     /// Opens the popup on the snippet at `index`, with its values in the fields.
     pub fn open_edit(&mut self, index: usize, snippet: &Snippet) {
+        self.rect = None;
         self.form = Some(Form {
             editing: Some(index),
             name: snippet.name.clone(),
@@ -131,6 +138,12 @@ impl State {
 
     pub fn close(&mut self) {
         self.form = None;
+        self.rect = None;
+    }
+
+    /// Where the popup was drawn on the last frame, while it is open.
+    pub fn rect(&self) -> Option<Rect> {
+        self.rect
     }
 
     /// Draws the popup while it is open and answers what it was told, if anything.
@@ -145,17 +158,15 @@ impl State {
     ) -> Option<Answer> {
         let form = self.form.as_mut()?;
         let mut answer = None;
-        egui::Area::new(egui::Id::new("snippet-form"))
+        let inner = egui::Area::new(egui::Id::new("snippet-form"))
             .order(egui::Order::Foreground)
             .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
             .show(ctx, |ui| {
-                let frame = egui::Frame::popup(&ctx.style())
-                    .inner_margin(egui::Margin::same(20))
-                    .fill(colour(theme.ui.surface_2))
-                    .stroke(Stroke::new(1.0_f32, colour(theme.ui.border)));
+                let roles = Roles::of(theme);
+                let frame = frame::popup(theme).inner_margin(egui::Margin::same(20));
                 frame.show(ui, |ui| {
                     ui.set_width(WIDTH);
-                    ui.visuals_mut().override_text_color = Some(colour(theme.ui.text));
+                    ui.visuals_mut().override_text_color = Some(paint::colour(roles.on_surface));
                     ui.spacing_mut().interact_size.y = 28.0;
                     ui.spacing_mut().item_spacing = Vec2::new(GAP, GAP);
                     let title = if form.editing.is_some() {
@@ -164,16 +175,14 @@ impl State {
                         strings::SNIPPET_NEW
                     };
                     ui.horizontal(|ui| {
-                        ui.label(egui::RichText::new(title).size(20.0).strong());
+                        ui.label(
+                            egui::RichText::new(title).font(type_scale::Style::TitleMedium.font()),
+                        );
                         ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                            let close = egui::Button::new(
-                                egui::RichText::new(strings::POPUP_CLOSE)
-                                    .size(18.0)
-                                    .color(colour(theme.ui.text_muted)),
-                            )
-                            .fill(Color32::TRANSPARENT)
-                            .stroke(Stroke::NONE);
-                            if ui.add(close).clicked() {
+                            let close = button::Button::new(strings::POPUP_CLOSE)
+                                .kind(button::Kind::Text)
+                                .show(ui, theme);
+                            if close.clicked() {
                                 answer = Some(Answer::Cancel);
                             }
                         });
@@ -183,19 +192,30 @@ impl State {
                     // The first field takes the keys once, so a new snippet is typed at
                     // once. Asking every frame would take them back from the text field
                     // below, which is why the flag is read before it is set.
-                    field(
+                    ui.label(label(theme, strings::SNIPPET_FORM_NAME));
+                    let name = field::text_field(
                         ui,
                         theme,
-                        strings::SNIPPET_FORM_NAME,
+                        WIDTH,
+                        FIELD,
                         &mut form.name,
-                        !form.focused,
+                        strings::SNIPPET_FORM_NAME,
+                        true,
                     );
-                    form.focused = true;
+                    if !form.focused {
+                        name.request_focus();
+                        form.focused = true;
+                    }
+                    ui.add_space(4.0);
                     ui.label(label(theme, strings::SNIPPET_FORM_TEXT));
-                    ui.add_sized(
-                        Vec2::new(WIDTH, TEXT),
-                        egui::TextEdit::multiline(&mut form.text)
-                            .hint_text(strings::SNIPPET_FORM_TEXT),
+                    field::text_area(
+                        ui,
+                        theme,
+                        WIDTH,
+                        TEXT,
+                        &mut form.text,
+                        strings::SNIPPET_FORM_TEXT,
+                        true,
                     );
                     ui.add_space(4.0);
 
@@ -205,7 +225,16 @@ impl State {
                     ui.horizontal_wrapped(|ui| {
                         for profile in profiles {
                             let on = form.pins.contains(&profile.name);
-                            if ui.selectable_label(on, &profile.name).clicked() {
+                            let kind = if on {
+                                button::Kind::Tonal
+                            } else {
+                                button::Kind::Outlined
+                            };
+                            if button::Button::new(&profile.name)
+                                .kind(kind)
+                                .show(ui, theme)
+                                .clicked()
+                            {
                                 if on {
                                     form.pins.retain(|pin| *pin != profile.name);
                                 } else {
@@ -222,11 +251,10 @@ impl State {
                             .cloned()
                             .collect();
                         for pin in gone {
-                            if ui
-                                .selectable_label(
-                                    true,
-                                    format!("{pin} ({})", strings::SNIPPET_GONE),
-                                )
+                            let word = format!("{pin} ({})", strings::SNIPPET_GONE);
+                            if button::Button::new(&word)
+                                .kind(button::Kind::Tonal)
+                                .show(ui, theme)
                                 .clicked()
                             {
                                 form.pins.retain(|kept| *kept != pin);
@@ -235,8 +263,8 @@ impl State {
                     });
                     ui.label(
                         egui::RichText::new(strings::SNIPPET_FORM_ANY)
-                            .size(12.0)
-                            .color(colour(theme.ui.text_muted)),
+                            .font(type_scale::Style::BodySmall.font())
+                            .color(paint::colour(roles.on_surface_variant)),
                     );
                     ui.add_space(4.0);
 
@@ -253,57 +281,57 @@ impl State {
                         } else {
                             form.key.as_deref().unwrap_or(strings::SNIPPET_NO_KEY)
                         };
-                        let button = egui::Button::new(egui::RichText::new(word).size(13.0))
-                            .min_size(Vec2::new(150.0, 28.0));
-                        if ui.add(button).clicked() {
+                        if button::Button::new(word)
+                            .kind(button::Kind::Outlined)
+                            .show(ui, theme)
+                            .clicked()
+                        {
                             form.listening = !form.listening;
                             form.refused = None;
                         }
                         if form.key.is_some()
                             && !form.listening
-                            && ui.button(strings::PROFILE_KEY_CLEAR).clicked()
+                            && button::Button::new(strings::PROFILE_KEY_CLEAR)
+                                .kind(button::Kind::Text)
+                                .show(ui, theme)
+                                .clicked()
                         {
                             form.key = None;
                         }
                     });
                     if let Some(why) = &form.refused {
-                        ui.colored_label(colour(theme.ui.danger), why);
+                        ui.colored_label(paint::colour(roles.error), why);
                     }
                     ui.add_space(4.0);
 
                     let named = form.name.trim();
-                    let taken = snippets.iter().enumerate().any(|(index, snippet)| {
-                        snippet.name == named && Some(index) != form.editing
-                    });
-                    let key_taken = form.key.as_deref().is_some_and(|key| {
-                        snippets.iter().enumerate().any(|(index, snippet)| {
-                            Some(index) != form.editing
-                                && snippet
-                                    .key
-                                    .as_deref()
-                                    .is_some_and(|held| crate::keys::Chord::same(held, key))
-                                && crate::config::share_pins(&form.pins, &snippet.pins)
-                        })
-                    });
-                    let ready =
-                        !named.is_empty() && !form.text.trim().is_empty() && !taken && !key_taken;
-                    if !ready {
-                        let word = if taken {
-                            strings::SNIPPET_NAME_TAKEN
-                        } else if key_taken {
-                            strings::SNIPPET_KEY_TAKEN
-                        } else {
-                            strings::SNIPPET_NO_TEXT
-                        };
-                        ui.colored_label(colour(theme.ui.danger), word);
+                    let issue = form_issue(
+                        snippets,
+                        form.editing,
+                        named,
+                        &form.text,
+                        form.key.as_deref(),
+                        &form.pins,
+                    );
+                    let ready = issue.is_none();
+                    if let Some(word) = issue {
+                        ui.colored_label(paint::colour(roles.error), word);
                         ui.add_space(4.0);
                     }
                     ui.horizontal(|ui| {
-                        if ui.button(strings::PROFILE_CANCEL).clicked() {
+                        if button::Button::new(strings::PROFILE_CANCEL)
+                            .kind(button::Kind::Text)
+                            .show(ui, theme)
+                            .clicked()
+                        {
                             answer = Some(Answer::Cancel);
                         }
                         if let Some(index) = form.editing {
-                            if ui.button(strings::SNIPPET_DELETE).clicked() {
+                            if button::Button::new(strings::SNIPPET_DELETE)
+                                .kind(button::Kind::Danger)
+                                .show(ui, theme)
+                                .clicked()
+                            {
                                 answer = Some(Answer::Delete(index));
                             }
                         }
@@ -313,7 +341,11 @@ impl State {
                             } else {
                                 strings::PROFILE_CREATE
                             };
-                            if ui.add_enabled(ready, egui::Button::new(word)).clicked() {
+                            if button::Button::new(word)
+                                .enabled(ready)
+                                .show(ui, theme)
+                                .clicked()
+                            {
                                 answer = Some(Answer::Save {
                                     editing: form.editing,
                                     snippet: Snippet {
@@ -331,31 +363,57 @@ impl State {
 
         if answer.is_some() {
             self.form = None;
+            self.rect = None;
+        } else {
+            self.rect = Some(inner.response.rect);
         }
         answer
     }
 }
 
+/// Why a snippet form cannot be saved yet, or `None` when Save may go ahead. It checks
+/// the rules the demo shows: a unique name, some text, and a key no overlapping snippet
+/// holds. A key the window itself answers is refused when the chord is caught, with the
+/// action's name.
+pub fn form_issue(
+    snippets: &[Snippet],
+    editing: Option<usize>,
+    name: &str,
+    text: &str,
+    key: Option<&str>,
+    pins: &[String],
+) -> Option<&'static str> {
+    let named = name.trim();
+    let taken = snippets
+        .iter()
+        .enumerate()
+        .any(|(index, snippet)| snippet.name == named && Some(index) != editing);
+    if taken {
+        return Some(strings::SNIPPET_NAME_TAKEN);
+    }
+    let key_taken = key.is_some_and(|key| {
+        snippets.iter().enumerate().any(|(index, snippet)| {
+            Some(index) != editing
+                && snippet
+                    .key
+                    .as_deref()
+                    .is_some_and(|held| crate::keys::Chord::same(held, key))
+                && crate::config::share_pins(pins, &snippet.pins)
+        })
+    });
+    if key_taken {
+        return Some(strings::SNIPPET_KEY_TAKEN);
+    }
+    if named.is_empty() || text.trim().is_empty() {
+        return Some(strings::SNIPPET_NO_TEXT);
+    }
+    None
+}
+
 /// A field's name, in the size the rest of the popup uses.
 fn label(theme: &Theme, text: &str) -> egui::RichText {
+    let roles = Roles::of(theme);
     egui::RichText::new(text)
-        .size(13.0)
-        .color(colour(theme.ui.text_muted))
-}
-
-/// One labelled text field.
-fn field(ui: &mut egui::Ui, theme: &Theme, label_text: &str, value: &mut String, focus: bool) {
-    ui.label(label(theme, label_text));
-    let response = ui.add_sized(
-        Vec2::new(WIDTH, FIELD),
-        egui::TextEdit::singleline(value).hint_text(label_text),
-    );
-    if focus {
-        response.request_focus();
-    }
-    ui.add_space(4.0);
-}
-
-fn colour(colour: crate::colour::Colour) -> Color32 {
-    Color32::from_rgb(colour.r, colour.g, colour.b)
+        .font(type_scale::Style::BodySmall.font())
+        .color(paint::colour(roles.on_surface_variant))
 }

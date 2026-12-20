@@ -3,13 +3,17 @@
 
 use std::path::{Path, PathBuf};
 
-use egui::{Align, Layout, Vec2};
+use egui::{Align, Align2, Layout, Margin, Sense, Stroke, Vec2};
 
 use crate::ssh_config;
 use crate::theme::Theme;
+use crate::ui::controls::row::{ink, paint_row};
+use crate::ui::controls::{button, field as text, paint};
+use crate::ui::material::roles::Roles;
+use crate::ui::material::{shape, type_scale};
 use crate::ui::strings;
 
-use super::widgets::{colour, label};
+use super::widgets::label;
 use super::{Form, FIELD, WIDTH};
 
 impl Form {
@@ -46,112 +50,142 @@ impl Form {
     }
 }
 
-/// The identity file: the path it holds, a press to choose one, and a press to clear it.
+/// The identity file: the path it holds in a box like a field, a press to choose one,
+/// and a press to clear it.
 pub(super) fn key(ui: &mut egui::Ui, theme: &Theme, form: &mut Form) {
-    ui.label(label(theme, strings::PROFILE_FORM_KEY));
-    ui.horizontal(|ui| {
-        let empty = form.key.trim().is_empty();
-        ui.add_sized(
-            Vec2::new(WIDTH - 240.0, FIELD),
-            egui::Label::new(
-                egui::RichText::new(if empty {
-                    strings::PROFILE_FORM_KEY_HINT.to_string()
-                } else {
-                    form.key.clone()
-                })
-                .size(13.0)
-                .color(if empty {
-                    colour(theme.ui.text_muted)
-                } else {
-                    colour(theme.ui.text)
-                }),
-            ),
-        );
-        if ui
-            .add_sized(
-                Vec2::new(130.0, FIELD),
-                egui::Button::new(strings::PROFILE_PICK_FILE),
-            )
-            .clicked()
-        {
-            form.browse = form
-                .browse
-                .take()
-                .or_else(|| Some(ssh_config::key_directory()));
-        }
-        if !empty
-            && ui
-                .add_sized(
-                    Vec2::new(80.0, FIELD),
-                    egui::Button::new(strings::PROFILE_KEY_CLEAR),
-                )
+    let roles = Roles::of(theme);
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = 6.0;
+        ui.label(label(theme, strings::PROFILE_FORM_KEY));
+        ui.horizontal(|ui| {
+            let empty = form.key.trim().is_empty();
+            let boxed = WIDTH - 236.0;
+            egui::Frame::NONE
+                .fill(paint::colour(roles.surface_container))
+                .stroke(Stroke::new(1.0_f32, paint::colour(roles.outline)))
+                .corner_radius(shape::radius(shape::SMALL))
+                .inner_margin(Margin::symmetric(8, 0))
+                .show(ui, |ui| {
+                    ui.set_width(boxed - 16.0);
+                    ui.set_height(FIELD);
+                    ui.centered_and_justified(|ui| {
+                        let word = if empty {
+                            strings::PROFILE_FORM_KEY_HINT.to_string()
+                        } else {
+                            form.key.clone()
+                        };
+                        ui.add(
+                            egui::Label::new(
+                                egui::RichText::new(word)
+                                    .font(type_scale::Style::BodyMedium.font())
+                                    .color(paint::colour(if empty {
+                                        roles.on_surface_variant
+                                    } else {
+                                        roles.on_surface
+                                    })),
+                            )
+                            .truncate(),
+                        );
+                    });
+                });
+            if button::Button::new(strings::PROFILE_PICK_FILE)
+                .kind(button::Kind::Outlined)
+                .show(ui, theme)
                 .clicked()
-        {
-            form.key.clear();
-        }
+            {
+                form.browse = form
+                    .browse
+                    .take()
+                    .or_else(|| Some(ssh_config::key_directory()));
+            }
+            if !empty
+                && button::Button::new(strings::PROFILE_KEY_CLEAR)
+                    .kind(button::Kind::Text)
+                    .show(ui, theme)
+                    .clicked()
+            {
+                form.key.clear();
+            }
+        });
     });
     if let Some(dir) = form.browse.clone() {
         browser(ui, theme, form, dir);
     }
-    ui.add_space(4.0);
 }
 
 /// The password field for an SSH profile. The typed value is masked, saved only in the
 /// system keyring on Save, and never put in the profile or the config file.
 pub(super) fn password(ui: &mut egui::Ui, theme: &Theme, form: &mut Form) {
-    ui.label(label(theme, strings::PROFILE_FORM_PASSWORD));
-    let hint = form.password_hint();
-    ui.horizontal(|ui| {
-        ui.add_sized(
-            Vec2::new(WIDTH - 110.0, FIELD),
-            egui::TextEdit::singleline(&mut form.password)
-                .password(true)
-                .hint_text(hint),
-        );
-        if form.credential.is_some()
-            && ui
-                .add_sized(
-                    Vec2::new(90.0, FIELD),
-                    egui::Button::new(strings::PROFILE_FORM_FORGET),
-                )
-                .clicked()
-        {
-            form.forget();
+    let roles = Roles::of(theme);
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = 6.0;
+        ui.label(label(theme, strings::PROFILE_FORM_PASSWORD));
+        let hint = form.password_hint();
+        ui.horizontal(|ui| {
+            text::password_field(
+                ui,
+                theme,
+                WIDTH - 110.0,
+                FIELD,
+                &mut form.password,
+                hint,
+                true,
+            );
+            if form.credential.is_some()
+                && button::Button::new(strings::PROFILE_FORM_FORGET)
+                    .kind(button::Kind::Text)
+                    .show(ui, theme)
+                    .clicked()
+            {
+                form.forget();
+            }
+        });
+        if let Some((caption, entry)) = form.password_note() {
+            ui.label(
+                egui::RichText::new(format!("{caption}: {entry}"))
+                    .font(type_scale::Style::BodySmall.font())
+                    .color(paint::colour(roles.on_surface_variant)),
+            );
         }
     });
-    if let Some((caption, entry)) = form.password_note() {
-        ui.label(
-            egui::RichText::new(format!("{caption}: {entry}"))
-                .size(12.0)
-                .color(colour(theme.ui.text_muted)),
-        );
-    }
-    ui.add_space(4.0);
 }
 
 /// The files of one directory, for the identity file: a folder opens, a file is taken.
 fn browser(ui: &mut egui::Ui, theme: &Theme, form: &mut Form, dir: PathBuf) {
+    let roles = Roles::of(theme);
     let current = form.key.clone();
     let mut open = None;
     let mut picked = None;
     let mut up = None;
     let mut stop = false;
     egui::Frame::NONE
-        .fill(colour(theme.ui.surface))
+        .fill(paint::colour(roles.surface_container))
+        .stroke(Stroke::new(1.0_f32, paint::colour(roles.outline)))
+        .corner_radius(shape::radius(shape::SMALL))
         .inner_margin(egui::Margin::same(6))
         .show(ui, |ui| {
-            ui.set_width(WIDTH);
+            // The frame's inner margin takes 6 points on each side: keep the list inside
+            // the box instead of pushing past the popup's edge.
+            ui.set_width(WIDTH - 12.0);
             ui.horizontal(|ui| {
                 ui.label(
                     egui::RichText::new(tilde(&dir))
-                        .size(12.0)
-                        .color(colour(theme.ui.text_muted)),
+                        .font(type_scale::Style::BodySmall.font())
+                        .color(paint::colour(roles.on_surface_variant)),
                 );
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if ui.button(strings::PROFILE_CANCEL).clicked() {
+                    if button::Button::new(strings::PROFILE_CANCEL)
+                        .kind(button::Kind::Text)
+                        .show(ui, theme)
+                        .clicked()
+                    {
                         stop = true;
                     }
-                    if ui.button(strings::PROFILE_FOLDER_UP).clicked() {
+                    if button::Button::new(strings::PROFILE_FOLDER_UP)
+                        .kind(button::Kind::Text)
+                        .show(ui, theme)
+                        .clicked()
+                    {
                         up = dir.parent().map(Path::to_path_buf);
                     }
                 });
@@ -161,7 +195,7 @@ fn browser(ui: &mut egui::Ui, theme: &Theme, form: &mut Form, dir: PathBuf) {
                 .show(ui, |ui| {
                     for (path, name, is_dir) in entries(&dir) {
                         let chosen = !is_dir && path.to_string_lossy() == current;
-                        if ui.selectable_label(chosen, name).clicked() {
+                        if choice_row(ui, theme, &name, chosen) {
                             if is_dir {
                                 open = Some(path);
                             } else {
@@ -179,6 +213,25 @@ fn browser(ui: &mut egui::Ui, theme: &Theme, form: &mut Form, dir: PathBuf) {
     } else if let Some(next) = up.or(open) {
         form.browse = Some(next);
     }
+}
+
+/// One row of a list of choices: a hover fill, a selected fill, and a click answer.
+fn choice_row(ui: &mut egui::Ui, theme: &Theme, word: &str, chosen: bool) -> bool {
+    let width = ui.available_width();
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 24.0), Sense::click());
+    let response = paint::hand(response, true);
+    if response.hovered() || chosen {
+        paint_row(ui.painter(), theme, rect, chosen, response.hovered());
+    }
+    let tint = ink(theme, chosen);
+    ui.painter().text(
+        rect.left_center() + Vec2::new(8.0, 0.0),
+        Align2::LEFT_CENTER,
+        word,
+        type_scale::Style::BodyMedium.font(),
+        paint::colour(tint),
+    );
+    response.clicked()
 }
 
 /// One directory's entries: folders first, then files, each by name.
@@ -218,7 +271,11 @@ pub(super) fn import(ui: &mut egui::Ui, theme: &Theme, form: &mut Form) {
     } else {
         strings::PROFILE_IMPORT_SSH
     };
-    if ui.button(word).clicked() {
+    if button::Button::new(word)
+        .kind(button::Kind::Outlined)
+        .show(ui, theme)
+        .clicked()
+    {
         form.hosts = if shown {
             None
         } else {
@@ -228,7 +285,10 @@ pub(super) fn import(ui: &mut egui::Ui, theme: &Theme, form: &mut Form) {
     if !form.hosts.as_ref().is_some_and(|hosts| !hosts.is_empty()) {
         if let Some(hosts) = &form.hosts {
             if hosts.is_empty() {
-                ui.colored_label(colour(theme.ui.text_muted), strings::PROFILE_IMPORT_NONE);
+                ui.colored_label(
+                    paint::colour(Roles::of(theme).on_surface_variant),
+                    strings::PROFILE_IMPORT_NONE,
+                );
             }
         }
         return;
@@ -236,24 +296,36 @@ pub(super) fn import(ui: &mut egui::Ui, theme: &Theme, form: &mut Form) {
     let Some(hosts) = &form.hosts else {
         return;
     };
-    if ui.button(strings::PROFILE_IMPORT_ALL).clicked() {
+    if button::Button::new(strings::PROFILE_IMPORT_ALL)
+        .show(ui, theme)
+        .clicked()
+    {
         form.import_all = Some(hosts.clone());
         return;
     }
     let mut picked = None;
-    egui::ScrollArea::vertical()
-        .max_height(140.0)
+    let roles = Roles::of(theme);
+    egui::Frame::NONE
+        .fill(paint::colour(roles.surface_container))
+        .stroke(Stroke::new(1.0_f32, paint::colour(roles.outline)))
+        .corner_radius(shape::radius(shape::SMALL))
+        .inner_margin(Margin::same(4))
         .show(ui, |ui| {
-            for host in hosts {
-                let label = if host.host == host.name {
-                    host.name.clone()
-                } else {
-                    format!("{} ({})", host.name, host.host)
-                };
-                if ui.selectable_label(false, label).clicked() {
-                    picked = Some(host.clone());
-                }
-            }
+            ui.set_width(WIDTH - 8.0);
+            egui::ScrollArea::vertical()
+                .max_height(140.0)
+                .show(ui, |ui| {
+                    for host in hosts {
+                        let label = if host.host == host.name {
+                            host.name.clone()
+                        } else {
+                            format!("{} ({})", host.name, host.host)
+                        };
+                        if choice_row(ui, theme, &label, false) {
+                            picked = Some(host.clone());
+                        }
+                    }
+                });
         });
     if let Some(host) = picked {
         if form.name.trim().is_empty() {

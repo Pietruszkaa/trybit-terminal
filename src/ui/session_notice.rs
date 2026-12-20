@@ -3,10 +3,13 @@
 //! It names the file and the reason, starts the window fresh, and asks one question:
 //! delete the file, or keep it untouched. Nothing is deleted without the answer.
 
-use egui::{Align2, Color32, Rect, Stroke, Vec2};
+use egui::{Align, Align2, Layout, Rect, Vec2};
 
 use crate::theme::Theme;
 
+use super::controls::{button, frame, paint};
+use super::material::roles::Roles;
+use super::material::type_scale;
 use super::strings;
 
 const WIDTH: f32 = 440.0;
@@ -66,25 +69,22 @@ impl State {
             .anchor(Align2::CENTER_CENTER, Vec2::ZERO);
         let mut pick = None;
         let mut buttons = Vec::new();
+        let roles = Roles::of(theme);
         let inner = area.show(ctx, |ui| {
-            let frame = egui::Frame::popup(&ctx.style())
-                .inner_margin(egui::Margin::same(PAD as i8))
-                .fill(colour(theme.ui.surface_2))
-                .stroke(Stroke::new(1.0_f32, colour(theme.ui.border)));
+            let frame = frame::dialog(theme).inner_margin(egui::Margin::same(PAD as i8));
             frame.show(ui, |ui| {
                 ui.set_width(WIDTH - 2.0 * PAD);
                 ui.label(
                     egui::RichText::new(strings::SESSION_BROKEN_TITLE)
-                        .size(14.0)
-                        .strong()
-                        .color(colour(theme.ui.text)),
+                        .font(type_scale::Style::TitleMedium.font())
+                        .color(paint::colour(roles.on_surface)),
                 );
                 ui.add_space(6.0);
                 ui.add(
                     egui::Label::new(
                         egui::RichText::new(strings::SESSION_BROKEN_INFO)
-                            .size(12.0)
-                            .color(colour(theme.ui.text)),
+                            .font(type_scale::Style::BodyMedium.font())
+                            .color(paint::colour(roles.on_surface)),
                     )
                     .wrap(),
                 );
@@ -92,8 +92,8 @@ impl State {
                 ui.add(
                     egui::Label::new(
                         egui::RichText::new(&detail)
-                            .size(11.0)
-                            .color(colour(theme.ui.text_muted)),
+                            .font(type_scale::Style::BodySmall.font())
+                            .color(paint::colour(roles.on_surface_variant)),
                     )
                     .wrap(),
                 );
@@ -101,24 +101,36 @@ impl State {
                 ui.add(
                     egui::Label::new(
                         egui::RichText::new(strings::SESSION_BROKEN_KEEP_HINT)
-                            .size(11.0)
-                            .color(colour(theme.ui.text_muted)),
+                            .font(type_scale::Style::BodySmall.font())
+                            .color(paint::colour(roles.on_surface_variant)),
                     )
                     .wrap(),
                 );
                 ui.add_space(10.0);
-                ui.horizontal(|ui| {
-                    let keep = ui.button(strings::SESSION_BROKEN_KEEP);
-                    if keep.clicked() {
-                        pick = Some(Choice::Keep);
-                    }
-                    buttons.push((keep.rect, Choice::Keep));
-                    let delete = ui.button(strings::SESSION_BROKEN_DELETE);
+                let mut keep_rect = None;
+                let mut delete_rect = None;
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    let delete = button::Button::new(strings::SESSION_BROKEN_DELETE)
+                        .kind(button::Kind::Danger)
+                        .show(ui, theme);
                     if delete.clicked() {
                         pick = Some(Choice::Delete);
                     }
-                    buttons.push((delete.rect, Choice::Delete));
+                    delete_rect = Some(delete.rect);
+                    let keep = button::Button::new(strings::SESSION_BROKEN_KEEP)
+                        .kind(button::Kind::Text)
+                        .show(ui, theme);
+                    if keep.clicked() {
+                        pick = Some(Choice::Keep);
+                    }
+                    keep_rect = Some(keep.rect);
                 });
+                if let Some(rect) = keep_rect {
+                    buttons.push((rect, Choice::Keep));
+                }
+                if let Some(rect) = delete_rect {
+                    buttons.push((rect, Choice::Delete));
+                }
             });
         });
         let rect = inner.response.rect;
@@ -134,8 +146,4 @@ impl State {
         }
         None
     }
-}
-
-fn colour(colour: crate::colour::Colour) -> Color32 {
-    Color32::from_rgb(colour.r, colour.g, colour.b)
 }

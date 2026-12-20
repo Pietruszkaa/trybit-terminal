@@ -382,19 +382,12 @@ impl Painter {
                         bold: cell.bold,
                     };
                     if let Some(uv) = atlas.uv(key) {
-                        let ink = cell.fg.rgba();
-                        push_quad(&mut foreground, [x - pad, y - pad, box_w, box_h], uv, ink);
-                        if atlas.faux(key) {
-                            // Faux bold: the same glyph one pixel to the right, which
-                            // thickens every stroke without a second rasterisation. A real
-                            // bold face is drawn once, with its own shapes.
-                            push_quad(
-                                &mut foreground,
-                                [x - pad + 1.0, y - pad, box_w, box_h],
-                                uv,
-                                ink,
-                            );
-                        }
+                        push_quad(
+                            &mut foreground,
+                            [x - pad, y - pad, box_w, box_h],
+                            uv,
+                            cell.fg.rgba(),
+                        );
                     }
                 }
                 if cell.underline {

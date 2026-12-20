@@ -27,6 +27,7 @@ Status: from the owner, 2026-12-11. This is a design constraint, not a proposal.
    - A hovered profile tile grows a little and pushes nearby profile tiles away; it stays on the right edge, and its name comes out to the left. The settings, snippets and `+` tiles show icons only.
 3. **Close rule:** any click outside the settings panel closes it, and so does Escape. A click on the title bar, the sidebar or the grid all count as outside.
 4. **A snippet types its text into the active terminal.** It does not open a pane and it does not send keys. A Ctrl press during the click also presses Enter, which runs the line. Default modifier `Ctrl`, overridable in the keymap; the exact default is decided in phase 6 and written here.
+5. **The sidebar side is switchable.** The sidebar can sit on the left or the right edge of the window. The right side stays the default.
 
 ## Keys to settle in phase 6
 

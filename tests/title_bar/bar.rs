@@ -135,7 +135,15 @@ fn the_logo_can_be_hidden_and_the_tabs_move_left() {
         ..Default::default()
     };
     let _ = ctx.run(input, |ctx| {
-        show(ctx, &theme(), &tabs(), &mut bar, false, false);
+        show(
+            ctx,
+            &theme(),
+            &tabs(),
+            &mut bar,
+            false,
+            false,
+            trybit_terminal::config::SidebarSide::Right,
+        );
     });
     assert_eq!(bar.logo, Rect::NOTHING, "no logo is drawn");
     assert!(
@@ -156,7 +164,15 @@ fn the_settings_button_shows_only_when_the_sidebar_is_hidden() {
             ..Default::default()
         },
         |ctx| {
-            show(ctx, &theme(), &tabs(), &mut bar, true, true);
+            show(
+                ctx,
+                &theme(),
+                &tabs(),
+                &mut bar,
+                true,
+                true,
+                trybit_terminal::config::SidebarSide::Right,
+            );
         },
     );
     assert!(bar.settings.is_positive(), "the settings button is drawn");
@@ -175,7 +191,15 @@ fn the_settings_button_shows_only_when_the_sidebar_is_hidden() {
             ..Default::default()
         },
         |ctx| {
-            action = show(ctx, &theme(), &tabs(), &mut bar, true, true);
+            action = show(
+                ctx,
+                &theme(),
+                &tabs(),
+                &mut bar,
+                true,
+                true,
+                trybit_terminal::config::SidebarSide::Right,
+            );
         },
     );
     assert_eq!(action, Some(Action::Settings));
@@ -190,7 +214,15 @@ fn the_settings_button_shows_only_when_the_sidebar_is_hidden() {
             ..Default::default()
         },
         |ctx| {
-            show(ctx, &theme(), &tabs(), &mut bar, true, false);
+            show(
+                ctx,
+                &theme(),
+                &tabs(),
+                &mut bar,
+                true,
+                false,
+                trybit_terminal::config::SidebarSide::Right,
+            );
         },
     );
     assert_eq!(bar.settings, Rect::NOTHING);

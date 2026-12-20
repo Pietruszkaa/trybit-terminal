@@ -75,6 +75,8 @@ scrollback = 3500
 # Whether the logo is drawn at the left end of the tab bar. false moves the tabs left
 # into its place. The tab bar itself is always shown.
 logo = true
+# Whether each tab label starts with its number, as in "2:shell".
+tab_numbers = true
 # The status bar at the bottom. false takes the band away, and every switch below with it.
 status_bar = true
 # Whether a profile tab closes when its session ends by itself. A connection that is
@@ -88,9 +90,12 @@ restore_session = true
 link_key = ""
 # Profile names opened most recently, newest first, for the command palette.
 recent_profiles = []
-# The slim right sidebar rail. Names slide out on hover. false hides the rail.
+# The slim sidebar rail. Names slide out on hover. false hides the rail.
 sidebar = true
-# Whether the first-run walkthrough still shows. Skip, Finish or Escape writes false here.
+# The edge the rail sits on: "right" or "left". The grid gives the rail its room on
+# that side; the settings panel slides out from the same edge.
+sidebar_side = "right"
+# Whether the first-run walkthrough still shows. Closing it with × or Finish writes false here.
 onboarding = true
 
 # The chords the window answers. An action the table does not name keeps its chord, and

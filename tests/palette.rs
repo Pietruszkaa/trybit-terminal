@@ -78,7 +78,7 @@ fn every_window_action_is_in_the_list() {
     });
     let entries = palette::entries(&config, &tabs());
     let actions: Vec<Action> = entries.iter().map(|entry| entry.action.clone()).collect();
-    // Every chord the Keys group lists is in the palette, the palette's own chord aside.
+    // Every chord the Keybinds group lists is in the palette, the palette's own chord aside.
     // The two split keys are the four sides below, since the menu offers all four sides.
     for action in KeyAction::ALL {
         if matches!(

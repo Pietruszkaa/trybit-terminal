@@ -218,6 +218,11 @@ def build():
         "the package under `share/licenses/trybit-terminal/`."
     )
     lines.append(
+        "- **Roboto** (`assets/fonts/Roboto-Regular.ttf`, `assets/fonts/Roboto-Medium.ttf`): "
+        "the UI font of the egui shell; the Apache License 2.0 text is reproduced in "
+        "`LICENSES/roboto.txt` and in the package under `share/licenses/trybit-terminal/`."
+    )
+    lines.append(
         "- **Lucide icons** (`src/ui/icons.rs`): the ISC licence and Feather/Lucide "
         "attribution are reproduced in `LICENSES/lucide.txt` and in the package under "
         "`share/licenses/trybit-terminal/`."

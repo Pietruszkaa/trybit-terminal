@@ -38,12 +38,14 @@ export_dir = ""           # where Export to file writes; empty: beside the progr
 scrollback = 3500         # 0 to 50,000
 [ui]
 logo = true                # false hides the logo and moves the tabs left
+tab_numbers = true         # false drops the `2:` prefix from tab labels
 status_bar = true         # the off switch for the band at the bottom
 close_profile_tabs = true # close a profile tab when its session ends by itself
 restore_session = true    # false saves nothing and starts a fresh window
 link_key = ""             # empty opens on a plain click; else Ctrl, Shift, Alt or a combo
 recent_profiles = []      # names opened most recently, newest first
-sidebar = true             # false hides the slim right rail
+sidebar = true             # false hides the slim rail
+sidebar_side = "right"     # "right" or "left": the edge the rail sits on
 onboarding = true          # false never shows the walkthrough; a missing key is false
 [keys]                    # one chord per action; an action named here takes its chord
 new_tab = "Ctrl+Shift+T"
@@ -109,16 +111,24 @@ profile opens and ranks those profiles first in the command palette. Old command
 profiles in `[profiles]` still load and start; the profile form offers to turn one into a
 snippet and no longer offers a Command type.
 
-`ui.sidebar` shows or hides the slim right rail; `Ctrl+Shift+B` toggles the same switch
+`ui.tab_numbers` shows or hides the number before each tab title; the Window group has
+a switch for it. `ui.sidebar` shows or hides the slim rail; `Ctrl+Shift+B` toggles the same switch
 at runtime, and a `Settings` button appears in the title bar while the rail is hidden,
-so Settings stays available when the rail is off. The old `sidebar = "folded"|"dynamic"|
+so Settings stays available when the rail is off. `ui.sidebar_side` picks the edge the
+rail sits on: `"right"` (the default, and what a missing key means) or `"left"`. Any
+other value is refused at load with an error that names the key. A change of the side
+in the file moves the rail and the settings slide-out on the next frame, with no
+restart. The old `sidebar = "folded"|"dynamic"|
 "unfolded"` mode words and `sidebar_width` key are still read and then written back as
 the single switch. The old `[keys] sidebar_mode` chord name is read as `[keys] sidebar`.
 The Settings panel has no sidebar switch. `ui.onboarding` records the first-run
-walkthrough: the newly written default file sets it true, and Skip, Finish or Escape
-writes false so it shows once. A file that lacks the key defaults to false, so an
-existing config never sees the walkthrough after an upgrade. The User interface group
-has a `Show again` button that opens the walkthrough at once without changing the key.
+walkthrough: the newly written default file sets it true, and the close button (`×`) or
+`Finish` on the last step of the first-run walkthrough writes false so it shows once. A file that lacks the key defaults to false, so an
+existing config never sees the walkthrough after an upgrade. The Window group has an
+`Open walkthrough` button that opens the walkthrough at once without changing the key.
+The shared snackbar reports profile and snippet saves and deletes, the count after an
+SSH config import, and a config or keyring write failure as an error; settings changes
+apply at once and save quietly, so they show no `Settings saved` message.
 The scrollback limit is 0 to 50,000 lines; a larger value is refused at load.
 `language` is checked against the supported list; English (`"en"`) is the only code
 until translations arrive.
@@ -171,11 +181,12 @@ tried next, so `Literation Mono Nerd Font Mono` finds the `LiterationMono Nerd F
 family inside the file. That matters because a family that silently falls back looks
 exactly like a font setting that does nothing.
 
-Bold text asks the family for a face at `font_bold_weight` (`font_bold_family` when it is
-set). When that family has a bold cut, the bold glyphs are the ones the face drew. When
-it has none, or a character is missing from it, the painter draws the normal glyph twice,
-one pixel apart: the faux bold every terminal falls back to. The log names the bold face,
-so a doubled shape is never mistaken for a real one.
+Normal text asks the family for a face at `font_weight`; bold text asks for
+`font_bold_weight` (`font_bold_family` when it is set). When the family has a face at that
+weight, its glyphs are drawn. When the chosen face is a variable font, its `wght` axis
+takes the weight. When it is a single-cut face, a heavier weight thickens the outline; a
+lighter weight than the face's own cut stays as it is. The log names the bold face, so a
+real bold cut is never mistaken for a thickened one.
 
 `margin` is the empty border the grid keeps from every edge of the window, in logical
 pixels. It is taken off the grid before the rows and columns are counted, so a margin
@@ -246,4 +257,6 @@ The interface tokens that the style guide's CSS has values for (`chev`, `led1`, 
 them) are a neutral ramp around the logo colours. The palette is no longer provisional.
 `tests/theme.rs` keeps it readable: text on `bg` and on `surface` stays above 7:1, muted
 text and the label on the accent stay above 4.5:1, and the border stays visible against
-the background.
+the background. The dark terminal's coloured ANSI entries are Gruvbox Dark from Tabby's
+community colour schemes, on a `#0d0d0d` dark-grey grid background; neutral text stays
+white.

@@ -13,6 +13,14 @@ pub const BUNDLED: &[u8] = include_bytes!("../assets/fonts/LiterationMonoNerdFon
 /// The family name inside that file, which is what `font_family` names by default.
 pub const BUNDLED_FAMILY: &str = "LiterationMono Nerd Font Mono";
 
+/// The regular cut of Roboto, the egui shell's UI face, under the Apache 2.0 licence in
+/// `LICENSES/roboto.txt`.
+pub const ROBOTO_REGULAR: &[u8] = include_bytes!("../assets/fonts/Roboto-Regular.ttf");
+/// The medium cut of Roboto, for titles, labels and buttons.
+pub const ROBOTO_MEDIUM: &[u8] = include_bytes!("../assets/fonts/Roboto-Medium.ttf");
+/// The UI family name the shell reports as its face.
+pub const ROBOTO_FAMILY: &str = "Roboto";
+
 /// What the config asks the font layer for: the family and weight of normal text, and the
 /// family and weight of bold text. Tabby names the same four things, so a config that
 /// comes from it needs no translation.

@@ -14,10 +14,9 @@
 //! are not drawn: only outline glyphs are used here.
 //!
 //! Italic text uses its own rasterisation, slanted by `ITALIC_DEGREES`. Bold text is
-//! rasterised from the face the config names for it, at its own weight, so a family with
-//! a real bold cut shows that cut. A family without one, or a character the bold face
-//! lacks, is drawn as the upright glyph twice, one pixel apart: the same faux bold every
-//! terminal falls back to.
+//! rasterised from the face the config names for it, so a family with a real bold cut
+//! shows that cut. A weight the chosen face does not have is taken from the font's
+//! weight axis when it has one, else the outline is thickened to the asked weight.
 
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
@@ -87,6 +86,9 @@ const COLUMNS: u32 = 16;
 const PAD: u32 = 4;
 /// How far the top of a slanted glyph leans from the bottom, in degrees.
 const ITALIC_DEGREES: f32 = 14.0;
+/// How far each 100 of weight above the face's own cut thickens the outline, as a
+/// share of the font size.
+const EMBOLDEN_PER_WEIGHT: f32 = 0.0001;
 /// Rows added when the atlas is full.
 const GROW_ROWS: u32 = 8;
 /// How many faces the chain tries for one character.
@@ -179,12 +181,6 @@ impl Atlas {
     /// The font database behind this atlas, shared with the shell's faces.
     pub fn database(&self) -> &fontdb::Database {
         self.faces.database()
-    }
-
-    /// True when this bold glyph has no bold face behind it, so the painter must draw it
-    /// twice to thicken it.
-    pub fn faux(&self, key: impl Into<GlyphKey>) -> bool {
-        self.slot(key.into()).is_some_and(|slot| slot.faux)
     }
 
     /// The centre of the solid white box, for backgrounds, underlines and the cursor.
@@ -450,13 +446,15 @@ impl Atlas {
     /// the next face is asked.
     fn draw(&mut self, key: GlyphKey, index: usize) -> Option<Step> {
         let id = self.faces.id(index);
-        let glyph = self
-            .faces
-            .render(id, key.ch, self.font_size, key.italic, self.box_w)?;
-        // Bold drawn by any face but the bold one has no thick strokes of its own, so the
-        // painter adds a second pass one pixel over.
-        let faux = key.bold && Some(index) != self.faces.bold;
-        if self.place(key, index, glyph, faux) {
+        let weight = if key.bold {
+            self.faces.bold_weight
+        } else {
+            self.faces.weight
+        };
+        let glyph =
+            self.faces
+                .render(id, key.ch, self.font_size, key.italic, self.box_w, weight)?;
+        if self.place(key, index, glyph) {
             Some(Step::Drawn)
         } else {
             // The atlas is full, so nothing more can be drawn.
@@ -466,7 +464,7 @@ impl Atlas {
 
     /// Puts a rasterised glyph into the next free box and remembers where it is. False
     /// when the atlas is full and the glyph did not fit.
-    fn place(&mut self, key: GlyphKey, face: usize, glyph: Glyph, faux: bool) -> bool {
+    fn place(&mut self, key: GlyphKey, face: usize, glyph: Glyph) -> bool {
         if self.glyphs >= MAX_GLYPHS {
             return false;
         }
@@ -493,11 +491,7 @@ impl Atlas {
             glyph.height,
             &glyph.data,
         );
-        let placed = Slot {
-            index: slot,
-            face,
-            faux,
-        };
+        let placed = Slot { index: slot, face };
         if let Some(index) = fast_index(key) {
             self.fast_slots[index] = Some(placed);
         } else {
@@ -539,8 +533,6 @@ struct Slot {
     index: u32,
     /// The face in the chain, so a test can see the chain at work.
     face: usize,
-    /// A bold glyph whose face has no bold cut: the painter draws it twice.
-    faux: bool,
 }
 
 /// A glyph as pixels, ready to blit. The rasteriser's image borrows its scaler, so the
@@ -584,6 +576,9 @@ struct Chain {
     bold: Option<usize>,
     /// The bold face as a sentence, for the log.
     bold_face: Option<String>,
+    /// The weight normal text asks for, and the weight bold text asks for.
+    weight: u16,
+    bold_weight: u16,
     /// Moves on every lookup, to say which face was used least recently.
     clock: u64,
     /// How many times a face had to be read from the system, which is the slow part.
@@ -716,6 +711,8 @@ impl Chain {
                 description,
                 bold: bold_index,
                 bold_face,
+                weight: fonts.weight.clamp(1, 1000),
+                bold_weight: fonts.bold_weight.clamp(1, 1000),
                 clock: 0,
                 reads: 0,
             },
@@ -954,8 +951,8 @@ impl Chain {
             .count()
     }
 
-    /// Rasterises `ch` from the face. A glyph wider than the cell is drawn smaller, so
-    /// a wide fallback stays inside its box instead of being cropped.
+    /// Rasterises `ch` from the face at `weight`. A glyph wider than the cell is drawn
+    /// smaller, so a wide fallback stays inside its box instead of being cropped.
     fn render(
         &mut self,
         id: fontdb::ID,
@@ -963,7 +960,9 @@ impl Chain {
         size: f32,
         italic: bool,
         box_w: u32,
+        weight: u16,
     ) -> Option<Glyph> {
+        let native = i32::from(self.db.face(id).map(|face| face.weight.0).unwrap_or(400));
         self.with_face(id, |data, index| {
             let font = FontRef::from_index(data, index as usize)?;
             let glyph = font.charmap().map(ch);
@@ -977,11 +976,21 @@ impl Chain {
                     Angle::from_degrees(ITALIC_DEGREES),
                 )));
             }
+            let wght = swash::tag_from_bytes(b"wght");
+            let variable = font.variations().find_by_tag(wght).is_some();
+            if !variable {
+                let delta = (i32::from(weight) - native).max(0) as f32;
+                render.embolden(delta * EMBOLDEN_PER_WEIGHT * size);
+            }
             let fit = box_w.saturating_sub(2 * PAD) as f32;
             let mut scale = size;
             let mut ctx = ScaleContext::new();
             for _ in 0..3 {
-                let mut scaler = ctx.builder(font).size(scale).hint(false).build();
+                let mut builder = ctx.builder(font).size(scale).hint(false);
+                if variable {
+                    builder = builder.variations(&[("wght", f32::from(weight))]);
+                }
+                let mut scaler = builder.build();
                 let image = render.render(&mut scaler, glyph)?;
                 let width = image.placement.width;
                 if width as f32 <= fit || scale <= 1.0 {

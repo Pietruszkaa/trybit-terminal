@@ -1,15 +1,17 @@
 //! The tabs themselves: colours, hover, clicks, the close cross and their labels.
 
 use egui::{pos2, Event, Modifiers, PointerButton};
+use trybit_terminal::ui::material::roles::{self, State};
 use trybit_terminal::ui::title_bar::{Action, Bar, Tab, HEIGHT};
 
 use super::{centre, context, frame_with, press, run, tabs, theme};
 
 #[test]
-fn the_active_tab_carries_the_accent_and_the_others_stay_plain() {
+fn the_active_tab_carries_the_accent_and_the_others_take_the_secondary_surface() {
     let ctx = context();
     let drawn = frame_with(&ctx, &tabs(), vec![], 800.0);
     let theme = theme();
+    let roles = roles::Roles::of(&theme);
     let first = &drawn.bar.tabs[0];
     let second = &drawn.bar.tabs[1];
     assert_eq!(
@@ -25,7 +27,19 @@ fn the_active_tab_carries_the_accent_and_the_others_stay_plain() {
             theme.ui.accent_contrast.b
         )
     );
-    assert_eq!(first.fill, egui::Color32::TRANSPARENT);
+    assert_eq!(
+        first.fill,
+        egui::Color32::from_rgb(
+            roles.surface_container.r,
+            roles.surface_container.g,
+            roles.surface_container.b
+        ),
+        "an inactive tab takes the secondary surface, not the bar's own fill"
+    );
+    assert_ne!(
+        first.fill,
+        egui::Color32::from_rgb(theme.ui.surface.r, theme.ui.surface.g, theme.ui.surface.b)
+    );
     assert_eq!(
         first.text,
         egui::Color32::from_rgb(
@@ -45,14 +59,12 @@ fn hovering_a_tab_lights_it() {
     let theme = theme();
     assert!(!plain.bar.tabs[0].hovered);
     assert!(hovered.bar.tabs[0].hovered, "the pointer is over the tab");
+    let roles = roles::Roles::of(&theme);
+    let expected = roles::state_layer(roles.surface_container, roles.on_surface, State::Hovered);
     assert_eq!(
         hovered.bar.tabs[0].fill,
-        egui::Color32::from_rgb(
-            theme.ui.surface_2.r,
-            theme.ui.surface_2.g,
-            theme.ui.surface_2.b
-        ),
-        "a hovered tab takes the raised surface token"
+        egui::Color32::from_rgb(expected.r, expected.g, expected.b),
+        "a hovered tab layers the surface ink over the bar"
     );
 }
 

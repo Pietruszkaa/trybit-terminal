@@ -4,13 +4,16 @@
 //! It is drawn like the command palette: a search field, then the matching snippets with
 //! their text. Enter or a press on a row types the snippet into the focused pane.
 
-use egui::{Align2, Color32, Key, Modifiers, Rect, Sense, Stroke, Vec2};
+use egui::{Align2, Key, Modifiers, Rect, Sense, Vec2};
 
 use crate::theme::Theme;
 
+use super::controls::row::{ink, paint_row};
+use super::controls::{field, frame, paint};
+use super::material::roles::Roles;
+use super::material::type_scale;
 use super::snippet_list::Row;
 use super::strings;
-use super::style;
 
 const WIDTH: f32 = 560.0;
 const FIELD: f32 = 32.0;
@@ -96,12 +99,10 @@ impl State {
             return index;
         }
 
-        let font = egui::FontId::proportional(14.0);
-        let small = egui::FontId::proportional(12.0);
-        let frame = egui::Frame::popup(&ctx.style())
-            .inner_margin(egui::Margin::same(MARGIN as i8))
-            .fill(colour(theme.ui.surface))
-            .stroke(Stroke::new(1.0_f32, colour(theme.ui.border)));
+        let roles = Roles::of(theme);
+        let font = type_scale::Style::BodyMedium.font();
+        let small = type_scale::Style::BodySmall.font();
+        let frame = frame::popup(theme).inner_margin(egui::Margin::same(MARGIN as i8));
         let mut chosen = None;
         let output = egui::Area::new(egui::Id::new("snippet-palette"))
             .order(egui::Order::Foreground)
@@ -110,11 +111,16 @@ impl State {
                 frame.show(ui, |ui| {
                     ui.set_width(WIDTH);
                     let before = self.query.clone();
-                    let response = ui.add_sized(
-                        Vec2::new(WIDTH, FIELD),
-                        egui::TextEdit::singleline(&mut self.query)
-                            .id(egui::Id::new("snippet-palette-query"))
-                            .hint_text(strings::SNIPPET_GROUP_TITLE),
+                    let response = field::text_field_id(
+                        ui,
+                        theme,
+                        egui::Id::new("snippet-palette-query"),
+                        WIDTH,
+                        FIELD,
+                        &mut self.query,
+                        strings::SNIPPET_GROUP_TITLE,
+                        true,
+                        false,
                     );
                     if self.focus {
                         response.request_focus();
@@ -131,8 +137,8 @@ impl State {
                         ui.add_space(6.0);
                         ui.label(
                             egui::RichText::new(strings::SNIPPET_GROUP_NONE)
-                                .size(13.0)
-                                .color(colour(theme.ui.text_muted)),
+                                .font(type_scale::Style::BodyMedium.font())
+                                .color(paint::colour(roles.on_surface_variant)),
                         );
                         ui.add_space(6.0);
                     } else {
@@ -172,34 +178,37 @@ impl State {
                                 egui::pos2(outer.left(), y),
                                 Vec2::new(WIDTH, ROW),
                             );
-                            let response = ui.interact(
-                                rect,
-                                egui::Id::new(("snippet-palette-row", index)),
-                                Sense::click(),
+                            let response = paint::hand(
+                                ui.interact(
+                                    rect,
+                                    egui::Id::new(("snippet-palette-row", index)),
+                                    Sense::click(),
+                                ),
+                                true,
                             );
                             let selected = index == self.selected;
                             if response.hovered() && !selected {
                                 self.selected = index;
                             }
-                            style::row(ui.painter(), theme, rect, selected, response.hovered());
-                            let ink = style::row_ink(theme, selected);
+                            paint_row(ui.painter(), theme, rect, selected, response.hovered());
                             ui.painter().text(
                                 egui::pos2(rect.left() + PAD, rect.center().y),
                                 Align2::LEFT_CENTER,
                                 row.name,
                                 font.clone(),
-                                colour(ink),
+                                paint::colour(ink(theme, selected)),
                             );
+                            let text_ink = if selected {
+                                roles.on_primary
+                            } else {
+                                roles.on_surface_variant
+                            };
                             ui.painter().text(
                                 egui::pos2(rect.right() - PAD, rect.center().y),
                                 Align2::RIGHT_CENTER,
                                 cut(row.text),
                                 small.clone(),
-                                colour(if selected {
-                                    theme.ui.accent_contrast
-                                } else {
-                                    theme.ui.text_muted
-                                }),
+                                paint::colour(text_ink),
                             );
                             if response.clicked() {
                                 chosen = Some(row.index);
@@ -248,8 +257,4 @@ fn cut(text: &str) -> String {
         out.push('…');
     }
     out
-}
-
-fn colour(colour: crate::colour::Colour) -> Color32 {
-    Color32::from_rgb(colour.r, colour.g, colour.b)
 }
