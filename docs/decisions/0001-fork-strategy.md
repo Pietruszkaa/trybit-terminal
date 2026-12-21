@@ -120,6 +120,34 @@ Checked 2026-12-21 against the pinned rev and `Cargo.lock`.
   keep the bump and only carry this change while the lock still resolves 0.16.4. Until
   then, keep the "no `pop` on the image cache" condition in the release security check.
 
+## Known unmaintained crates: `adler`, `paste` and `ttf-parser`
+
+Checked 2026-12-21 with `cargo audit --no-fetch` and `cargo tree --offline --locked -i`
+against the pinned rev and `Cargo.lock`. All three are unmaintained warnings, not known
+vulnerabilities, and none has a fixed upgrade.
+
+- **`adler` 1.0.2 (RUSTSEC-2025-0056): runtime crate, not reachable in TryBit today.**
+  The only path is `wezterm-term` -> `miniz_oxide` 0.7.4 -> `adler`. `miniz_oxide` is
+  called in one place, `term/src/terminalstate/kitty.rs`, to inflate zlib Kitty
+  graphics payloads. `TerminalConfiguration::enable_kitty_graphics()` defaults to
+  `false`, and TryBit's `AdapterConfig` does not override it, so the Kitty path
+  returns early before decompression. Keep Kitty graphics off, or check this path
+  again, if image support is enabled. When `wezterm-term` is vendored (TASK-018), move
+  to a newer `miniz_oxide` that uses `adler2` if its API still fits.
+- **`paste` 1.0.15 (RUSTSEC-2024-0436): build-time only.** It is a proc-macro used by
+  `rav1e` when `ravif` and `image` (with the `avif` feature) compile. Proc-macro code
+  runs only at build time and is not linked into the app. No runtime mitigation is
+  needed; the warning clears when `image` or `rav1e` moves to a maintained
+  replacement such as `pastey`.
+- **`ttf-parser` 0.25.1 (RUSTSEC-2026-0192): reachable at runtime.** The path is
+  `egui` -> `epaint` -> `ab_glyph` -> `owned_ttf_parser` -> `ttf-parser`. It parses
+  fonts for the egui shell at runtime; the terminal grid uses `swash` instead. Today
+  the only font bytes are bundled and fixed in the binary: `src/font.rs::database()`
+  loads the bundled LiterationMono face, and the shell gives egui the bundled Roboto
+  and terminal faces. Keep system font loading off until this is rechecked. When
+  `egui` or `ab_glyph` moves to a maintained font parser such as `skrifa`, take that
+  update at the next rev or dependency bump.
+
 ## Revision 2026-12-11: the owner's intent, and what "fix the biggest issues" means
 
 The owner said: WezTerm is the base because it is Rust, a fork was never the idea, and the stale release leaves room to update things, read the issues and fix the biggest ones.
