@@ -220,6 +220,25 @@ Notes on the release run:
 - The input-latency row pairs the final TryBit run with the upstream first-paint baseline from phase 8: `./scripts/bench.sh all` measures TryBit only, and the patched upstream latency binary was not kept. The upstream figure is from the same pinned rev, machine, toolchain and injector. The private 60 Hz rig gave 200 TryBit key samples and 191 `presented` samples; the 2-frame limit at 60 Hz is 33.33 ms, so p95 16.745 ms (1.00 frames) is met. The owner's 180 Hz display was not re-measured for this build.
 - The size and memory rows are from windows started by the harness on the desktop; idle RSS was read after 60 s, full-scrollback RSS after `seq 1 2000000` and 12 s.
 
+## 1.1.0 release measurements (2026-12-20)
+
+Measured on the same machine and pinned upstream rev `0182152` with the 1.1.0 release build. `./scripts/bench.sh all` with `BENCH_ALLOW_WINDOW=1`; the latency step ran the private 60 Hz rig under `bwrap` and was scored with `LATENCY_REFRESH_HZ=60`. The upstream latency binary was built with the microsecond log patch, measured once, and the baseline source and binaries were restored unpatched afterwards.
+
+| Metric | Upstream | TryBit | Ratio | Verdict |
+|---|---|---|---|---|
+| Binary, stripped | 29,282,624 B | 17,539,464 B | 0.599 | met (at most 0.60) |
+| Idle RSS | 122,356 kB | 37,740 kB | 0.308 | met (at most 0.70) |
+| Full-scrollback RSS | 120,000 kB | 43,004 kB | 0.358 | met (at most 0.70) |
+| Cold start, median of 3 | 69 ms (126, 69, 47) | 35 ms (49, 35, 34) | 0.507 | met (at most 1.00) |
+| Throughput, 200 MB | 8,332 ms, 24 MB/s | 6,748 ms, 29 MB/s | 1.21 (speed) | met (at least 1.00) |
+| Input latency, private 60 Hz, 200 keys | painted p50 0.443 ms, p95 0.582 ms | drawn p50 0.581 ms, p95 0.748 ms; presented p50 10.559 ms, p95 17.252 ms (1.04 frames) | parity 1.31 at p50, 1.29 at p95; 1.04 frames | parity missed; 2-frame limit met |
+
+Notes on the run:
+
+- The latency parity limit is missed in this session. A second TryBit run gave drawn p50 0.591 ms, p95 0.735 ms, and a third with shell timing gave p50 0.579 ms, p95 0.696 ms. The installed 1.0.0 binary measured p50 0.602 ms, p95 0.724 ms in the same session, so 1.1.0 did not regress against 1.0.0; the difference from the 1.0.0 release table is the session, not this release. The 2-frame limit at 60 Hz is 33.33 ms, so p95 17.252 ms (1.04 frames) is met.
+- The size ratio is 0.599, just under the 0.60 limit. The added Roboto UI fonts and Material controls account for the growth from the 1.0.0 binary.
+- The idle and full-scrollback upstream readings differ from the 1.0.0 table because the baseline process measured higher memory in this session; both ratios stay well under 0.70.
+
 ## Comparison rule
 
 - Every metric is reported as a pair: upstream value, TryBit value, ratio.
@@ -230,7 +249,7 @@ Notes on the release run:
 ## v1 budgets
 Frozen on 2026-12-11 against the baseline above. A change to a budget needs the owner's approval. One change has been made: the input-latency budget, by the owner on 2026-12-12 ("Budget change" above).
 
-Targets, all relative to the phase 1 baseline. Measured on the final 1.0.0 build on 2026-12-17; see "V1 release measurements" above. All six targets are met.
+Targets, all relative to the phase 1 baseline. Measured on the final 1.0.0 build on 2026-12-17; see "V1 release measurements" above. All six targets were met on 1.0.0. The 1.1.0 run met five of six and missed latency parity in its session; see "1.1.0 release measurements" above.
 
 | Metric | v1 target |
 |---|---|

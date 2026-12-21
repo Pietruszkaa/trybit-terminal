@@ -54,4 +54,7 @@ Released 2026-12-20. This release brings the Material UI pass, a live walkthroug
   Tabby-compatible configuration or WezTerm Lua files, telemetry, accounts and cloud sync.
 - The by-hand UI checklist in `docs/manual-verification.md` records what has and has not been
   checked by eye on a real desktop. The performance numbers and their measurement method are
-  in `docs/perf/README.md`.
+  in `docs/perf/README.md`. The 1.1.0 run met the size, memory, start, throughput and 2-frame
+  latency limits, but missed the latency parity limit against upstream in that session
+  (drawn p50 0.581 ms against 0.443 ms; the 1.0.0 binary measured 0.602 ms in the same
+  session).
