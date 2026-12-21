@@ -116,6 +116,13 @@ impl Node {
         }
     }
 
+    fn leaf_count(&self) -> usize {
+        match self {
+            Node::Leaf(_) => 1,
+            Node::Split { first, second, .. } => first.leaf_count() + second.leaf_count(),
+        }
+    }
+
     fn rects(&self, area: Rect, out: &mut Vec<(PaneId, Rect)>) {
         match self {
             Node::Leaf(id) => out.push((*id, area)),
@@ -207,6 +214,11 @@ impl Tab {
         let mut out = Vec::new();
         self.root.leaves(&mut out);
         out
+    }
+
+    /// How many panes the tab holds, without building a list for it.
+    pub fn pane_count(&self) -> usize {
+        self.root.leaf_count()
     }
 
     pub fn rects(&self, area: Rect) -> Vec<(PaneId, Rect)> {

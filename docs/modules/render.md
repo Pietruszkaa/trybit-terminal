@@ -27,6 +27,12 @@ puts their pixels on a surface.
 - Row pitch on a readback is a multiple of 256 bytes.
 - `tests/golden.rs` compares the 80x24 frame with `tests/golden/grid-80x24.png` byte for
   byte; `TRYBIT_UPDATE_GOLDEN=1` accepts a new one on purpose.
+- Cells arrive with colours already resolved. The emulator builds one palette lookup
+  table per cell fill for indexed colours and default foreground/background; the renderer
+  does no colour resolution.
+- The draw path reuses cell grids through `Emulator::fill_visible_cells` and
+  `compose_with_cursor_into`; the allocating `compose` wrappers remain for tests and rare
+  paths.
 
 ## Pitfalls
 

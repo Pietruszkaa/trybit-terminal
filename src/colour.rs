@@ -5,7 +5,7 @@
 //! `emulator` because the theme must not depend on the adapter.
 
 /// One colour, 8 bits per channel, sRGB.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Colour {
     pub r: u8,
     pub g: u8,

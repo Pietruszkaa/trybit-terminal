@@ -51,13 +51,24 @@ pub fn hosts() -> Vec<Host> {
     hosts_at(&path)
 }
 
+/// One `Key value` directive from a config line, with its comment and padding gone.
+fn directive(line: &str) -> Option<(&str, &str)> {
+    let line = line.trim();
+    if line.is_empty() || line.starts_with('#') {
+        return None;
+    }
+    let (key, value) = line
+        .split_once(char::is_whitespace)
+        .or_else(|| line.split_once('='))?;
+    Some((key, value.trim().trim_start_matches('=').trim()))
+}
+
 /// The hosts in the config file at `path`, resolved through the system `ssh`.
 pub fn hosts_at(path: &Path) -> Vec<Host> {
-    let aliases = aliases_at(path);
-    let explicit = explicit_keys(path);
+    let Scan { aliases, keys } = scan_at(path);
     aliases
         .into_iter()
-        .filter_map(|alias| resolve(path, &alias, &explicit))
+        .filter_map(|alias| resolve(path, &alias, &keys))
         .collect()
 }
 
@@ -67,90 +78,79 @@ pub fn parse(text: &str) -> Vec<Host> {
     let mut hosts: Vec<Host> = Vec::new();
     let mut current: Vec<Host> = Vec::new();
     for line in text.lines() {
-        let line = line.trim();
-        if line.is_empty() || line.starts_with('#') {
+        let Some((key, value)) = directive(line) else {
             continue;
-        }
-        let (key, value) = match line.split_once(char::is_whitespace) {
-            Some((key, value)) => (key, value.trim()),
-            None => match line.split_once('=') {
-                Some((key, value)) => (key, value.trim()),
-                None => continue,
-            },
         };
-        let value = value.trim_start_matches('=').trim();
-        match key.to_lowercase().as_str() {
-            "host" => {
-                hosts.append(&mut current);
-                for name in value.split_whitespace() {
-                    if name.is_empty() || name.contains(['*', '?', '!']) {
-                        continue;
-                    }
-                    current.push(Host {
-                        name: name.to_string(),
-                        host: name.to_string(),
-                        user: String::new(),
-                        port: 22,
-                        hops: Vec::new(),
-                        key: None,
-                    });
+        if key.eq_ignore_ascii_case("host") {
+            hosts.append(&mut current);
+            for name in value.split_whitespace() {
+                if name.is_empty() || name.contains(['*', '?', '!']) {
+                    continue;
+                }
+                current.push(Host {
+                    name: name.to_string(),
+                    host: name.to_string(),
+                    user: String::new(),
+                    port: 22,
+                    hops: Vec::new(),
+                    key: None,
+                });
+            }
+        } else if key.eq_ignore_ascii_case("match") {
+            hosts.append(&mut current);
+        } else if key.eq_ignore_ascii_case("hostname") {
+            for host in &mut current {
+                if !value.is_empty() {
+                    host.host = value.to_string();
                 }
             }
-            "match" => {
-                hosts.append(&mut current);
+        } else if key.eq_ignore_ascii_case("user") {
+            for host in &mut current {
+                host.user = value.to_string();
             }
-            "hostname" => {
-                for host in &mut current {
-                    if !value.is_empty() {
-                        host.host = value.to_string();
-                    }
+        } else if key.eq_ignore_ascii_case("port") {
+            for host in &mut current {
+                if let Ok(port) = value.parse() {
+                    host.port = port;
                 }
             }
-            "user" => {
-                for host in &mut current {
-                    host.user = value.to_string();
+        } else if key.eq_ignore_ascii_case("proxyjump") {
+            for host in &mut current {
+                host.hops = value
+                    .split(',')
+                    .map(str::trim)
+                    .filter(|hop| !hop.is_empty() && *hop != "none")
+                    .map(str::to_string)
+                    .collect();
+            }
+        } else if key.eq_ignore_ascii_case("identityfile") {
+            for host in &mut current {
+                if host.key.is_none() && !value.is_empty() {
+                    host.key = Some(value.to_string());
                 }
             }
-            "port" => {
-                for host in &mut current {
-                    if let Ok(port) = value.parse() {
-                        host.port = port;
-                    }
-                }
-            }
-            "proxyjump" => {
-                for host in &mut current {
-                    host.hops = value
-                        .split(',')
-                        .map(str::trim)
-                        .filter(|hop| !hop.is_empty() && *hop != "none")
-                        .map(str::to_string)
-                        .collect();
-                }
-            }
-            "identityfile" => {
-                for host in &mut current {
-                    if host.key.is_none() && !value.is_empty() {
-                        host.key = Some(value.to_string());
-                    }
-                }
-            }
-            _ => {}
         }
     }
     hosts.append(&mut current);
     hosts
 }
 
-/// Every literal `Host` alias in `path` and the files it includes, in file order.
-fn aliases_at(path: &Path) -> Vec<String> {
-    let mut seen = Vec::new();
-    let mut aliases = Vec::new();
-    collect_aliases(path, &mut seen, &mut aliases);
-    aliases
+/// The aliases and explicit identity files that one walk of `path` and its includes
+/// finds, in file order.
+#[derive(Default)]
+struct Scan {
+    aliases: Vec<String>,
+    keys: Vec<(String, PathBuf)>,
 }
 
-fn collect_aliases(path: &Path, seen: &mut Vec<PathBuf>, aliases: &mut Vec<String>) {
+fn scan_at(path: &Path) -> Scan {
+    let mut seen = Vec::new();
+    let mut scan = Scan::default();
+    collect(path, &mut seen, &mut scan);
+    scan
+}
+
+fn collect(path: &Path, seen: &mut Vec<PathBuf>, scan: &mut Scan) {
     let key = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
     if seen.contains(&key) {
         return;
@@ -161,85 +161,28 @@ fn collect_aliases(path: &Path, seen: &mut Vec<PathBuf>, aliases: &mut Vec<Strin
     };
     let base = path.parent().unwrap_or_else(|| Path::new("."));
     for line in text.lines() {
-        let line = line.trim();
-        if line.is_empty() || line.starts_with('#') {
+        let Some((key, value)) = directive(line) else {
             continue;
-        }
-        let (key, value) = match line.split_once(char::is_whitespace) {
-            Some((key, value)) => (key, value.trim()),
-            None => match line.split_once('=') {
-                Some((key, value)) => (key, value.trim()),
-                None => continue,
-            },
         };
-        let value = value.trim_start_matches('=').trim();
-        match key.to_lowercase().as_str() {
-            "include" => {
-                for pattern in value.split_whitespace() {
-                    for included in expand_include(base, pattern) {
-                        collect_aliases(&included, seen, aliases);
-                    }
+        if key.eq_ignore_ascii_case("include") {
+            for pattern in value.split_whitespace() {
+                for included in expand_include(base, pattern) {
+                    collect(&included, seen, scan);
                 }
             }
-            "host" => {
-                for name in value.split_whitespace() {
-                    if !name.is_empty()
-                        && !name.contains(['*', '?', '!'])
-                        && !aliases.iter().any(|alias| alias == name)
-                    {
-                        aliases.push(name.to_string());
-                    }
+        } else if key.eq_ignore_ascii_case("host") {
+            for name in value.split_whitespace() {
+                if !name.is_empty()
+                    && !name.contains(['*', '?', '!'])
+                    && !scan.aliases.iter().any(|alias| alias == name)
+                {
+                    scan.aliases.push(name.to_string());
                 }
             }
-            _ => {}
-        }
-    }
-}
-
-/// Every explicit `IdentityFile` value in `path` and its includes, with the directory
-/// of the file that names it so relative paths and tokens resolve from there.
-fn explicit_keys(path: &Path) -> Vec<(String, PathBuf)> {
-    let mut seen = Vec::new();
-    let mut keys = Vec::new();
-    collect_keys(path, &mut seen, &mut keys);
-    keys
-}
-
-fn collect_keys(path: &Path, seen: &mut Vec<PathBuf>, keys: &mut Vec<(String, PathBuf)>) {
-    let key = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-    if seen.contains(&key) {
-        return;
-    }
-    seen.push(key);
-    let Ok(text) = std::fs::read_to_string(path) else {
-        return;
-    };
-    let base = path.parent().unwrap_or_else(|| Path::new("."));
-    for line in text.lines() {
-        let line = line.trim();
-        if line.is_empty() || line.starts_with('#') {
-            continue;
-        }
-        let (key, value) = match line.split_once(char::is_whitespace) {
-            Some((key, value)) => (key, value.trim()),
-            None => match line.split_once('=') {
-                Some((key, value)) => (key, value.trim()),
-                None => continue,
-            },
-        };
-        let value = value.trim_start_matches('=').trim();
-        match key.to_lowercase().as_str() {
-            "include" => {
-                for pattern in value.split_whitespace() {
-                    for included in expand_include(base, pattern) {
-                        collect_keys(&included, seen, keys);
-                    }
-                }
-            }
-            "identityfile" if !value.is_empty() => {
-                keys.push((value.to_string(), base.to_path_buf()));
-            }
-            _ => {}
+        } else if key.eq_ignore_ascii_case("identityfile") && !value.is_empty() {
+            // The directory of the file that names the key, so relative paths and
+            // tokens resolve from there.
+            scan.keys.push((value.to_string(), base.to_path_buf()));
         }
     }
 }
@@ -335,29 +278,27 @@ fn resolve(path: &Path, alias: &str, explicit: &[(String, PathBuf)]) -> Option<H
     let mut hostname = alias.to_string();
     let mut identities: Vec<String> = Vec::new();
     for line in text.lines() {
-        let Some((key, value)) = line.split_once(' ') else {
+        let Some((key, value)) = directive(line) else {
             continue;
         };
-        let value = value.trim();
-        match key.to_lowercase().as_str() {
-            // The alias stays the profile host so system `ssh` reads the config again.
-            "hostname" => hostname = value.to_string(),
-            "user" => host.user = value.to_string(),
-            "port" => {
-                if let Ok(port) = value.parse() {
-                    host.port = port;
-                }
+        // The alias stays the profile host so system `ssh` reads the config again.
+        if key.eq_ignore_ascii_case("hostname") {
+            hostname = value.to_string();
+        } else if key.eq_ignore_ascii_case("user") {
+            host.user = value.to_string();
+        } else if key.eq_ignore_ascii_case("port") {
+            if let Ok(port) = value.parse() {
+                host.port = port;
             }
-            "proxyjump" => {
-                host.hops = value
-                    .split(',')
-                    .map(str::trim)
-                    .filter(|hop| !hop.is_empty() && *hop != "none")
-                    .map(str::to_string)
-                    .collect();
-            }
-            "identityfile" => identities.push(value.to_string()),
-            _ => {}
+        } else if key.eq_ignore_ascii_case("proxyjump") {
+            host.hops = value
+                .split(',')
+                .map(str::trim)
+                .filter(|hop| !hop.is_empty() && *hop != "none")
+                .map(str::to_string)
+                .collect();
+        } else if key.eq_ignore_ascii_case("identityfile") {
+            identities.push(value.to_string());
         }
     }
     let base = path.parent().unwrap_or_else(|| Path::new("."));
@@ -508,7 +449,7 @@ mod tests {
             "Host included\n  HostName box.example.org\n",
         )
         .expect("include");
-        let aliases = aliases_at(&dir.join("config"));
+        let aliases = scan_at(&dir.join("config")).aliases;
         assert_eq!(aliases, ["included", "direct"]);
         let _ = std::fs::remove_dir_all(&dir);
     }

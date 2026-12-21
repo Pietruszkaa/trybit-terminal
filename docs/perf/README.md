@@ -239,6 +239,45 @@ Notes on the run:
 - The size ratio is 0.599, just under the 0.60 limit. The added Roboto UI fonts and Material controls account for the growth from the 1.0.0 binary.
 - The idle and full-scrollback upstream readings differ from the 1.0.0 table because the baseline process measured higher memory in this session; both ratios stay well under 0.70.
 
+## Post-1.1.0 cleanup measurements (2026-12-21)
+
+Measured on the same machine and pinned upstream rev `0182152` with the post-1.1.0
+cleanup build. `CARGO_NET_OFFLINE=true BENCH_ALLOW_WINDOW=1 LATENCY_REFRESH_HZ=60 ./scripts/bench.sh all`;
+the latency step ran the private 60 Hz rig under `bwrap`. Raw run:
+`docs/perf/runs/20261221T182951-all.txt`. Machine: AMD Ryzen 5 5500, 12 threads, 15 GB
+RAM, Linux 7.3.9-arch1-1, Intel Arc B580, KDE Plasma Wayland. Toolchain:
+`rustc 1.100.1 (20ddd0171 2026-11-25)`, `cargo 1.100.1`. Upstream rev:
+`01821526971234923bc13a67bb3296556b56260f`.
+
+| Metric | Upstream | TryBit | Ratio | Verdict |
+|---|---|---|---|---|
+| Binary, stripped | 29,288,336 B | 13,737,264 B | 0.469 | met (at most 0.60; 0.55 target met) |
+| Idle RSS | 111,532 kB | 35,760 kB | 0.321 | met (at most 0.70) |
+| Full-scrollback RSS | 119,852 kB | 44,360 kB | 0.370 | met (at most 0.70) |
+| Cold start, median of 3 | 49 ms (57, 49, 49) | 13 ms (13, 18, 12) | 0.265 | met (at most 1.00) |
+| Throughput, 200 MB | 8,359 ms, 23 MB/s | 7,281 ms, 27 MB/s | 1.15 (speed) | met (at least 1.00) |
+| Input latency, private 60 Hz, 200 keys | painted p50 0.443 ms, p95 0.582 ms (1.1.0 session baseline) | drawn p50 0.422 ms, p95 0.575 ms; presented p50 9.530 ms, p95 16.896 ms (1.01 frames) | parity 0.95 at p50, 0.99 at p95; 1.01 frames | met |
+
+Notes on the run:
+
+- The first cleanup build (release profile default `opt-level`, with `winit`'s unused
+  `wayland-csd-adwaita` feature disabled) was 17,214,184 B stripped, ratio 0.588, above the
+  0.55 target. The `opt-level = "s"` experiment from TASK-019 gave 13,737,264 B, ratio
+  0.469; it is kept because all six budgets pass. The earlier default-`opt-level` benchmark
+  run measured 6,849 ms (29 MB/s) throughput and drawn p95 0.533 ms; `opt-level = "s"`
+  throughput is 6% slower and drawn p95 8% higher, both differences are under the 10% re-run
+  threshold and still meet the budgets. `wezterm-term` vendoring (TASK-018) was not started because the size
+  target is met without it.
+- `./scripts/bench.sh all` measures TryBit only. The upstream latency row is the
+  first-paint baseline from the 1.1.0 session on the same pinned rev, machine, toolchain and
+  injector, as in the 1.1.0 table; the 2-frame limit at 60 Hz is 33.33 ms, so p95 16.896 ms
+  (1.01 frames) is met.
+- Compared with the 1.1.0 record (`20261220T220026-all.txt`), the stripped binary fell from
+  17,539,464 B (0.599) to 13,737,264 B (0.469); idle RSS fell from 37,740 kB to 35,760 kB,
+  full-scrollback RSS was 43,004 kB then and 44,360 kB now, cold start was 35 ms then and
+  13 ms now, throughput was 6,748 ms then and 7,281 ms now, and drawn p95 latency was
+  0.748 ms then and 0.575 ms now. Parity was missed in the 1.1.0 session and is met here.
+
 ## Comparison rule
 
 - Every metric is reported as a pair: upstream value, TryBit value, ratio.

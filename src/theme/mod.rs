@@ -60,7 +60,7 @@ pub const ANSI_NAMES: [&str; 16] = [
 ];
 
 /// One theme: a name, the interface tokens, the terminal's colours.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Theme {
     pub name: String,
     pub ui: Ui,
@@ -70,7 +70,7 @@ pub struct Theme {
 }
 
 /// The interface tokens of `logo/trybit-theme.css` and the style guide's table.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Ui {
     pub bg: Colour,
     pub surface: Colour,
@@ -90,7 +90,7 @@ pub struct Ui {
 }
 
 /// The terminal's own four colours; the 16 palette entries are beside them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Terminal {
     pub foreground: Colour,
     pub background: Colour,

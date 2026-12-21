@@ -4,10 +4,11 @@
 //! It takes our `Geometry` and `Policy`, keeps the `Terminal` private, and hands
 //! back strings and numbers. See ADR 0004.
 
-use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, RwLock};
 
 use crate::theme::Theme;
-use wezterm_term::color::{ColorPalette, RgbColor, SrgbaTuple};
+use wezterm_term::color::{ColorAttribute, ColorPalette, RgbColor, SrgbaTuple};
 use wezterm_term::input::{KeyCode, KeyModifiers};
 use wezterm_term::{Intensity, Terminal, TerminalConfiguration, TerminalSize, Underline};
 
@@ -67,15 +68,44 @@ impl Default for Policy {
     }
 }
 
-/// The upstream configuration trait, satisfied with the defaults we chose in ADR 0004.
+/// The upstream configuration trait. The palette is shared behind a lock so a theme
+/// switch reaches upstream's own color queries and its palette fork, and the generation
+/// tells upstream that cached config values must be read again.
 #[derive(Debug)]
 struct AdapterConfig {
     policy: Policy,
+    palette: RwLock<ColorPalette>,
+    generation: AtomicUsize,
+}
+
+impl AdapterConfig {
+    fn new(policy: Policy) -> Self {
+        Self {
+            policy,
+            palette: RwLock::new(ColorPalette::default()),
+            generation: AtomicUsize::new(0),
+        }
+    }
+
+    fn set_palette(&self, palette: ColorPalette) {
+        match self.palette.write() {
+            Ok(mut stored) => *stored = palette,
+            Err(poisoned) => *poisoned.into_inner() = palette,
+        }
+        self.generation.fetch_add(1, Ordering::Release);
+    }
 }
 
 impl TerminalConfiguration for AdapterConfig {
     fn color_palette(&self) -> ColorPalette {
-        ColorPalette::default()
+        match self.palette.read() {
+            Ok(palette) => palette.clone(),
+            Err(poisoned) => poisoned.into_inner().clone(),
+        }
+    }
+
+    fn generation(&self) -> usize {
+        self.generation.load(Ordering::Acquire)
     }
 
     fn scrollback_size(&self) -> usize {
@@ -236,10 +266,31 @@ fn palette_from(theme: &Theme) -> ColorPalette {
     palette
 }
 
+/// Visits the lines in `start..end` by index from `start`, without cloning them.
+///
+/// Upstream's `Screen::lines_in_phys_range` clones every `Line`, and
+/// `Screen::with_phys_lines` has a slice-index bug when the `VecDeque` wraps, so this
+/// adapter borrows each line through `for_each_phys_line` instead.
+fn for_lines_in_range(
+    screen: &wezterm_term::Screen,
+    start: usize,
+    end: usize,
+    mut f: impl FnMut(usize, &wezterm_term::Line),
+) {
+    if start >= end {
+        return;
+    }
+    screen.for_each_phys_line(|idx, line| {
+        if idx >= start && idx < end {
+            f(idx - start, line);
+        }
+    });
+}
+
 /// One terminal: the emulator, fed bytes, read back as text and as cells.
 pub struct Emulator {
     term: Terminal,
-    palette: ColorPalette,
+    config: Arc<AdapterConfig>,
     /// How far above the newest line the view sits, in rows: 0 is the newest line.
     scroll: usize,
 }
@@ -262,18 +313,17 @@ impl Emulator {
             pixel_height: geometry.rows * geometry.cell_height_px,
             dpi: geometry.dpi,
         };
-        let config = AdapterConfig { policy };
-        let palette = config.color_palette();
+        let config = Arc::new(AdapterConfig::new(policy));
         let term = Terminal::new(
             size,
-            Arc::new(config),
+            config.clone(),
             "TryBitTerminal",
             env!("CARGO_PKG_VERSION"),
             writer,
         );
         Self {
             term,
-            palette,
+            config,
             scroll: 0,
         }
     }
@@ -330,29 +380,36 @@ impl Emulator {
     /// The OSC 8 hyperlink on the visible cell at `row` and `col`, when one is there.
     pub fn hyperlink_at(&self, row: usize, col: usize) -> Option<String> {
         let screen = self.term.screen();
+        if row >= screen.physical_rows {
+            return None;
+        }
         let start = screen.phys_row(0).saturating_sub(self.scroll);
         let end = start + screen.physical_rows;
-        let lines = screen.lines_in_phys_range(start..end);
-        let line = lines.get(row)?;
-        for cell in line.visible_cells() {
-            if cell.cell_index() == col {
-                return cell.attrs().hyperlink().map(|link| link.uri().to_string());
+        let mut link = None;
+        for_lines_in_range(screen, start, end, |slot, line| {
+            if slot == row && link.is_none() {
+                if let Some(cell) = line.get_cell(col) {
+                    link = cell.attrs().hyperlink().map(|link| link.uri().to_string());
+                }
             }
-        }
-        None
+        });
+        link
     }
 
     /// Takes the colours from `theme`: the ANSI 16, the default pair, the cursor and
-    /// the selection. The emulator keeps its own copy, so a theme change is one call.
+    /// the selection. The shared config gets the new palette, and upstream reads it
+    /// again for color queries and palette forks.
     pub fn set_theme(&mut self, theme: &Theme) {
-        self.palette = palette_from(theme);
+        self.config.set_palette(palette_from(theme));
+        self.term.set_config(self.config.clone());
     }
 
     /// The default foreground and background, before any attribute applies.
     pub fn default_colours(&self) -> (Colour, Colour) {
+        let palette = self.term.palette();
         (
-            from_srgba(self.palette.foreground.into()),
-            from_srgba(self.palette.background.into()),
+            from_srgba(palette.foreground.into()),
+            from_srgba(palette.background.into()),
         )
     }
 
@@ -368,7 +425,36 @@ impl Emulator {
     /// The adapter resolves palette indices and true colour here, and swaps the
     /// pair for reverse video, so the renderer never sees an upstream colour type.
     pub fn visible_cells(&self) -> Vec<Vec<Cell>> {
-        let (default_fg, default_bg) = self.default_colours();
+        let mut out = Vec::new();
+        self.fill_visible_cells(&mut out);
+        out
+    }
+
+    /// Fills `out` with the visible rows, reusing the row buffers it already holds.
+    /// The palette comes from `Terminal::palette()`, so a program's dynamic color
+    /// change and the active theme both show here.
+    pub fn fill_visible_cells(&self, out: &mut Vec<Vec<Cell>>) {
+        let palette = self.term.palette();
+        let mut lut = [Colour { r: 0, g: 0, b: 0 }; 256];
+        for (slot, colour) in lut.iter_mut().zip(palette.colors.0.iter()) {
+            *slot = from_srgba((*colour).into());
+        }
+        let default_fg = from_srgba(palette.foreground.into());
+        let default_bg = from_srgba(palette.background.into());
+        let resolve_fg = |attribute: ColorAttribute| -> Colour {
+            match attribute {
+                ColorAttribute::Default => default_fg,
+                ColorAttribute::PaletteIndex(index) => lut[index as usize],
+                other => from_srgba(palette.resolve_fg(other).into()),
+            }
+        };
+        let resolve_bg = |attribute: ColorAttribute| -> Colour {
+            match attribute {
+                ColorAttribute::Default => default_bg,
+                ColorAttribute::PaletteIndex(index) => lut[index as usize],
+                other => from_srgba(palette.resolve_bg(other).into()),
+            }
+        };
         let blank = Cell {
             ch: ' ',
             fg: default_fg,
@@ -383,45 +469,53 @@ impl Emulator {
         let start = screen.phys_row(0).saturating_sub(self.scroll);
         let end = start + screen.physical_rows;
         let cols = screen.physical_cols;
-        screen
-            .lines_in_phys_range(start..end)
-            .iter()
-            .map(|line| {
-                let mut row = vec![blank; cols];
-                for cell in line.visible_cells() {
-                    let index = cell.cell_index();
-                    if index >= cols {
-                        continue;
-                    }
-                    let attrs = cell.attrs();
-                    let mut fg = from_srgba(self.palette.resolve_fg(attrs.foreground()).into());
-                    let mut bg = from_srgba(self.palette.resolve_bg(attrs.background()).into());
-                    if attrs.reverse() {
-                        std::mem::swap(&mut fg, &mut bg);
-                    }
-                    row[index] = Cell {
-                        ch: cell.str().chars().next().unwrap_or(' '),
-                        fg,
-                        bg,
-                        bold: attrs.intensity() == Intensity::Bold,
-                        italic: attrs.italic(),
-                        underline: attrs.underline() != Underline::None,
-                        cursor: None,
-                    };
+        out.resize_with(screen.physical_rows, Vec::new);
+        let mut count = 0usize;
+        for_lines_in_range(screen, start, end, |slot, line| {
+            let row = &mut out[slot];
+            row.clear();
+            row.resize(cols, blank);
+            for cell in line.visible_cells() {
+                let index = cell.cell_index();
+                if index >= cols {
+                    continue;
                 }
-                row
-            })
-            .collect()
+                let attrs = cell.attrs();
+                let mut fg = resolve_fg(attrs.foreground());
+                let mut bg = resolve_bg(attrs.background());
+                if attrs.reverse() {
+                    std::mem::swap(&mut fg, &mut bg);
+                }
+                row[index] = Cell {
+                    ch: cell.str().chars().next().unwrap_or(' '),
+                    fg,
+                    bg,
+                    bold: attrs.intensity() == Intensity::Bold,
+                    italic: attrs.italic(),
+                    underline: attrs.underline() != Underline::None,
+                    cursor: None,
+                };
+            }
+            count = count.max(slot + 1);
+        });
+        out.truncate(count);
     }
 
     /// The text of one visible row, without allocating the whole screen for it.
     pub fn visible_row_text(&self, row: usize) -> Option<String> {
         let screen = self.term.screen();
+        if row >= screen.physical_rows {
+            return None;
+        }
         let start = screen.phys_row(0).saturating_sub(self.scroll);
         let end = start + screen.physical_rows;
-        let lines = screen.lines_in_phys_range(start..end);
-        let line = lines.get(row)?;
-        Some(line.as_str().chars().collect())
+        let mut text = None;
+        for_lines_in_range(screen, start, end, |slot, line| {
+            if slot == row {
+                text = Some(line.as_str().into_owned());
+            }
+        });
+        text
     }
 
     /// Feed program output. A chunk may end in the middle of an escape sequence.
@@ -434,11 +528,10 @@ impl Emulator {
     pub fn history_lines(&self) -> Vec<String> {
         let screen = self.term.screen();
         let total = screen.scrollback_rows();
-        let mut lines: Vec<String> = screen
-            .lines_in_phys_range(0..total)
-            .iter()
-            .map(|line| line.as_str().trim_end().to_string())
-            .collect();
+        let mut lines = Vec::new();
+        for_lines_in_range(screen, 0, total, |_slot, line| {
+            lines.push(line.as_str().trim_end().to_string());
+        });
         while lines.last().is_some_and(|line| line.is_empty()) {
             lines.pop();
         }
@@ -468,18 +561,17 @@ impl Emulator {
 
     /// The visible rows, trailing spaces removed, one string per row.
     ///
-    /// `Screen::visible_lines` is `#[cfg(test)]` upstream, so the adapter reads
-    /// the physical range of the visible area instead: the screen exposes
-    /// `physical_rows`, `phys_row` and `lines_in_phys_range`.
+    /// `Screen::visible_lines` is `#[cfg(test)]` upstream, so the adapter borrows the
+    /// physical range of the visible area through `for_each_phys_line` instead.
     pub fn visible_lines(&self) -> Vec<String> {
         let screen = self.term.screen();
         let start = screen.phys_row(0);
         let end = start + screen.physical_rows;
-        screen
-            .lines_in_phys_range(start..end)
-            .iter()
-            .map(|line| line.as_str().trim_end().to_string())
-            .collect()
+        let mut lines = Vec::with_capacity(screen.physical_rows);
+        for_lines_in_range(screen, start, end, |_slot, line| {
+            lines.push(line.as_str().trim_end().to_string());
+        });
+        lines
     }
 
     /// Rows that scrolled out of the visible area and are still kept.

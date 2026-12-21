@@ -12,7 +12,7 @@
 use egui::{Color32, Pos2, Rect, Shape, Stroke, StrokeKind, Vec2};
 
 /// The icons the shell uses.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Icon {
     /// A processor: a chip with its pins.
     Cpu,

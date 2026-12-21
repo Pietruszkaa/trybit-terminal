@@ -23,7 +23,7 @@ pub const MAX_WIDTH: f32 = 480.0;
 const MAX_CHARS: usize = 100;
 
 /// The kind of a message.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Kind {
     Info,
     Error,
@@ -40,7 +40,7 @@ impl Kind {
 }
 
 /// One message: its words and its kind.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Message {
     pub text: String,
     pub kind: Kind,

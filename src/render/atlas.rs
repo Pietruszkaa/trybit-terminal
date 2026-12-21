@@ -678,18 +678,13 @@ impl Chain {
         // Monospaced faces first, because a fallback from one fits a cell better, then by
         // family name: the database hands its faces over in no order, and a glyph that the
         // primary face lacks must come from the same fallback on every run.
-        rest.sort_by(|a, b| {
-            let a = db.face(*a);
-            let b = db.face(*b);
-            let monospaced =
-                |face: Option<&fontdb::FaceInfo>| !face.is_some_and(|face| face.monospaced);
-            let name = |face: Option<&fontdb::FaceInfo>| {
-                face.and_then(|face| face.families.first().map(|(name, _)| name.clone()))
-                    .unwrap_or_default()
-            };
-            monospaced(a)
-                .cmp(&monospaced(b))
-                .then_with(|| name(a).cmp(&name(b)))
+        rest.sort_by_cached_key(|id| {
+            let face = db.face(*id);
+            let monospaced = !face.is_some_and(|face| face.monospaced);
+            let name = face
+                .and_then(|face| face.families.first().map(|(name, _)| name.clone()))
+                .unwrap_or_default();
+            (monospaced, name)
         });
         let mut candidates = Vec::with_capacity(rest.len() + 2);
         candidates.push(primary);
@@ -741,7 +736,10 @@ impl Chain {
     /// `Err` means the time slice ran out before every face in the list was asked, so the
     /// caller asks the list again from the start.
     fn recent_face(&mut self, ch: char, deadline: Instant) -> Result<Option<usize>, ()> {
-        for index in self.recent.clone() {
+        let mut recent = [0usize; RECENT_FACES];
+        let count = self.recent.len();
+        recent[..count].copy_from_slice(&self.recent);
+        for index in recent[..count].iter().copied() {
             if Instant::now() >= deadline {
                 return Err(());
             }

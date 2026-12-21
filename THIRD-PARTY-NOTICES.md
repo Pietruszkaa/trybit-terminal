@@ -13,7 +13,7 @@ WezTerm is used as the pinned crate `wezterm-term`; its MIT notice is included i
 - **Liberation Mono Nerd Font Mono** (`assets/fonts/LiterationMonoNerdFontMono-Regular.ttf`): the font's licence is reproduced in `LICENSES/liberation-mono-nerd-font.txt` and in the package under `share/licenses/trybit-terminal/`.
 - **Roboto** (`assets/fonts/Roboto-Regular.ttf`, `assets/fonts/Roboto-Medium.ttf`): the UI font of the egui shell; the Apache License 2.0 text is reproduced in `LICENSES/roboto.txt` and in the package under `share/licenses/trybit-terminal/`.
 - **Lucide icons** (`src/ui/icons.rs`): the ISC licence and Feather/Lucide attribution are reproduced in `LICENSES/lucide.txt` and in the package under `share/licenses/trybit-terminal/`.
-- **Tabby** (product design reference only; no Tabby code is used): MIT notice in [273](#notice-273).
+- **Tabby** (product design reference only; no Tabby code is used): MIT notice in [269](#notice-269).
 
 ## Dependency packages
 
@@ -38,466 +38,461 @@ Every package in the cargo metadata graph (including platform-specific crates) i
 | `arbitrary` | 1.5.0 | MIT OR Apache-2.0 | [5](#notice-5), [19](#notice-19) |
 | `arboard` | 3.7.0 | MIT OR Apache-2.0 | [1](#notice-1), [20](#notice-20) |
 | `arg_enum_proc_macro` | 0.3.4 | MIT | [21](#notice-21) |
-| `arrayref` | 0.3.9 | BSD-2-Clause | [22](#notice-22) |
-| `arrayvec` | 0.7.9 | MIT OR Apache-2.0 | [5](#notice-5), [23](#notice-23) |
-| `as-raw-xcb-connection` | 1.0.1 | MIT OR Apache-2.0 | [24](#notice-24), [25](#notice-25) |
-| `as-slice` | 0.2.1 | MIT OR Apache-2.0 | [5](#notice-5), [26](#notice-26) |
-| `ash` | 0.38.0+1.3.281 | MIT OR Apache-2.0 | [27](#notice-27), [28](#notice-28) |
-| `atomic-waker` | 1.1.2 | Apache-2.0 OR MIT | [5](#notice-5), [4](#notice-4), [29](#notice-29) |
-| `autocfg` | 1.5.1 | Apache-2.0 OR MIT | [5](#notice-5), [30](#notice-30) |
-| `av-scenechange` | 0.14.1 | MIT | [31](#notice-31) |
-| `av1-grain` | 0.2.5 | BSD-2-Clause | [32](#notice-32) |
-| `avif-serialize` | 0.8.9 | BSD-3-Clause | [33](#notice-33) |
-| `base64` | 0.22.1 | MIT OR Apache-2.0 | [5](#notice-5), [34](#notice-34) |
-| `bit-set` | 0.8.0 | Apache-2.0 OR MIT | [35](#notice-35), [36](#notice-36) |
-| `bit-vec` | 0.8.0 | Apache-2.0 OR MIT | [35](#notice-35), [36](#notice-36) |
-| `bit_field` | 0.10.4 | MIT OR Apache-2.0 | [37](#notice-37), [38](#notice-38) |
-| `bitflags` | 1.3.2 | MIT/Apache-2.0 | [5](#notice-5), [39](#notice-39) |
-| `bitflags` | 2.13.2 | MIT OR Apache-2.0 | [5](#notice-5), [39](#notice-39) |
-| `bitstream-io` | 4.10.0 | MIT/Apache-2.0 | [5](#notice-5), [40](#notice-40) |
-| `block` | 0.1.6 | MIT | [41](#notice-41) (standard text) |
-| `block-buffer` | 0.10.4 | MIT OR Apache-2.0 | [42](#notice-42), [43](#notice-43) |
-| `block2` | 0.5.1 | MIT | [44](#notice-44) (standard text) |
-| `built` | 0.8.1 | MIT | [45](#notice-45) |
-| `bumpalo` | 3.20.4 | MIT OR Apache-2.0 | [5](#notice-5), [46](#notice-46) |
-| `bytemuck` | 1.25.2 | Zlib OR Apache-2.0 OR MIT | [47](#notice-47), [48](#notice-48), [49](#notice-49) |
-| `bytemuck_derive` | 1.12.1 | Zlib OR Apache-2.0 OR MIT | [47](#notice-47), [48](#notice-48), [49](#notice-49) |
+| `arrayvec` | 0.7.9 | MIT OR Apache-2.0 | [5](#notice-5), [22](#notice-22) |
+| `as-raw-xcb-connection` | 1.0.1 | MIT OR Apache-2.0 | [23](#notice-23), [24](#notice-24) |
+| `as-slice` | 0.2.1 | MIT OR Apache-2.0 | [5](#notice-5), [25](#notice-25) |
+| `ash` | 0.38.0+1.3.281 | MIT OR Apache-2.0 | [26](#notice-26), [27](#notice-27) |
+| `atomic-waker` | 1.1.2 | Apache-2.0 OR MIT | [5](#notice-5), [4](#notice-4), [28](#notice-28) |
+| `autocfg` | 1.5.1 | Apache-2.0 OR MIT | [5](#notice-5), [29](#notice-29) |
+| `av-scenechange` | 0.14.1 | MIT | [30](#notice-30) |
+| `av1-grain` | 0.2.5 | BSD-2-Clause | [31](#notice-31) |
+| `avif-serialize` | 0.8.9 | BSD-3-Clause | [32](#notice-32) |
+| `base64` | 0.22.1 | MIT OR Apache-2.0 | [5](#notice-5), [33](#notice-33) |
+| `bit-set` | 0.8.0 | Apache-2.0 OR MIT | [34](#notice-34), [35](#notice-35) |
+| `bit-vec` | 0.8.0 | Apache-2.0 OR MIT | [34](#notice-34), [35](#notice-35) |
+| `bit_field` | 0.10.4 | MIT OR Apache-2.0 | [36](#notice-36), [37](#notice-37) |
+| `bitflags` | 1.3.2 | MIT/Apache-2.0 | [5](#notice-5), [38](#notice-38) |
+| `bitflags` | 2.13.2 | MIT OR Apache-2.0 | [5](#notice-5), [38](#notice-38) |
+| `bitstream-io` | 4.10.0 | MIT/Apache-2.0 | [5](#notice-5), [39](#notice-39) |
+| `block` | 0.1.6 | MIT | [40](#notice-40) (standard text) |
+| `block-buffer` | 0.10.4 | MIT OR Apache-2.0 | [41](#notice-41), [42](#notice-42) |
+| `block2` | 0.5.1 | MIT | [43](#notice-43) (standard text) |
+| `built` | 0.8.1 | MIT | [44](#notice-44) |
+| `bumpalo` | 3.20.4 | MIT OR Apache-2.0 | [5](#notice-5), [45](#notice-45) |
+| `bytemuck` | 1.25.2 | Zlib OR Apache-2.0 OR MIT | [46](#notice-46), [47](#notice-47), [48](#notice-48) |
+| `bytemuck_derive` | 1.12.1 | Zlib OR Apache-2.0 OR MIT | [46](#notice-46), [47](#notice-47), [48](#notice-48) |
 | `byteorder-lite` | 0.1.0 | Unlicense OR MIT | [8](#notice-8), [9](#notice-9) |
-| `bytes` | 1.12.2 | MIT | [50](#notice-50) |
-| `calloop` | 0.13.0 | MIT | [51](#notice-51) |
-| `calloop-wayland-source` | 0.3.0 | MIT | [52](#notice-52) |
-| `cc` | 1.14.0 | MIT OR Apache-2.0 | [5](#notice-5), [53](#notice-53) |
-| `cfg-if` | 1.0.5 | MIT OR Apache-2.0 | [5](#notice-5), [53](#notice-53) |
-| `cfg_aliases` | 0.1.1 | MIT | [54](#notice-54), [55](#notice-55) |
-| `cfg_aliases` | 0.2.2 | MIT | [54](#notice-54), [55](#notice-55) |
-| `clipboard-win` | 5.5.0 | BSL-1.0 | [56](#notice-56) (standard text) |
-| `codespan-reporting` | 0.12.0 | Apache-2.0 | [24](#notice-24) |
-| `color_quant` | 1.1.0 | MIT | [57](#notice-57) |
-| `combine` | 4.6.10 | MIT | [58](#notice-58) |
+| `bytes` | 1.12.2 | MIT | [49](#notice-49) |
+| `calloop` | 0.13.0 | MIT | [50](#notice-50) |
+| `calloop-wayland-source` | 0.3.0 | MIT | [51](#notice-51) |
+| `cc` | 1.14.0 | MIT OR Apache-2.0 | [5](#notice-5), [52](#notice-52) |
+| `cfg-if` | 1.0.5 | MIT OR Apache-2.0 | [5](#notice-5), [52](#notice-52) |
+| `cfg_aliases` | 0.1.1 | MIT | [53](#notice-53), [54](#notice-54) |
+| `cfg_aliases` | 0.2.2 | MIT | [53](#notice-53), [54](#notice-54) |
+| `clipboard-win` | 5.5.0 | BSL-1.0 | [55](#notice-55) (standard text) |
+| `codespan-reporting` | 0.12.0 | Apache-2.0 | [23](#notice-23) |
+| `color_quant` | 1.1.0 | MIT | [56](#notice-56) |
+| `combine` | 4.6.10 | MIT | [57](#notice-57) |
 | `concurrent-queue` | 2.5.0 | Apache-2.0 OR MIT | [5](#notice-5), [4](#notice-4) |
-| `core-foundation` | 0.9.4 | MIT OR Apache-2.0 | [5](#notice-5), [59](#notice-59) |
-| `core-foundation-sys` | 0.8.7 | MIT OR Apache-2.0 | [5](#notice-5), [59](#notice-59) |
-| `core-graphics` | 0.23.2 | MIT OR Apache-2.0 | [5](#notice-5), [59](#notice-59) |
-| `core-graphics-types` | 0.1.3 | MIT OR Apache-2.0 | [5](#notice-5), [59](#notice-59) |
-| `cpufeatures` | 0.2.17 | MIT OR Apache-2.0 | [42](#notice-42), [60](#notice-60) |
-| `crc32fast` | 1.5.6 | MIT OR Apache-2.0 | [37](#notice-37), [61](#notice-61) |
-| `crossbeam-deque` | 0.8.8 | MIT OR Apache-2.0 | [5](#notice-5), [62](#notice-62) |
-| `crossbeam-epoch` | 0.9.21 | MIT OR Apache-2.0 | [5](#notice-5), [62](#notice-62) |
-| `crossbeam-utils` | 0.8.23 | MIT OR Apache-2.0 | [5](#notice-5), [62](#notice-62) |
-| `crunchy` | 0.2.4 | MIT | [63](#notice-63) |
-| `crypto-common` | 0.1.7 | MIT OR Apache-2.0 | [42](#notice-42), [64](#notice-64) |
-| `csscolorparser` | 0.6.2 | MIT OR Apache-2.0 | [65](#notice-65), [66](#notice-66) |
-| `cursor-icon` | 1.2.0 | MIT OR Apache-2.0 OR Zlib | [67](#notice-67), [68](#notice-68), [69](#notice-69) |
-| `deltae` | 0.3.2 | MIT | [70](#notice-70) |
-| `digest` | 0.10.7 | MIT OR Apache-2.0 | [42](#notice-42), [71](#notice-71) |
-| `dispatch` | 0.2.0 | MIT | [41](#notice-41) (standard text) |
-| `dispatch2` | 0.3.1 | Zlib OR Apache-2.0 OR MIT | [72](#notice-72), [1](#notice-1), [73](#notice-73) (standard text) |
+| `core-foundation` | 0.9.4 | MIT OR Apache-2.0 | [5](#notice-5), [58](#notice-58) |
+| `core-foundation-sys` | 0.8.7 | MIT OR Apache-2.0 | [5](#notice-5), [58](#notice-58) |
+| `core-graphics` | 0.23.2 | MIT OR Apache-2.0 | [5](#notice-5), [58](#notice-58) |
+| `core-graphics-types` | 0.1.3 | MIT OR Apache-2.0 | [5](#notice-5), [58](#notice-58) |
+| `cpufeatures` | 0.2.17 | MIT OR Apache-2.0 | [41](#notice-41), [59](#notice-59) |
+| `crc32fast` | 1.5.6 | MIT OR Apache-2.0 | [36](#notice-36), [60](#notice-60) |
+| `crossbeam-deque` | 0.8.8 | MIT OR Apache-2.0 | [5](#notice-5), [61](#notice-61) |
+| `crossbeam-epoch` | 0.9.21 | MIT OR Apache-2.0 | [5](#notice-5), [61](#notice-61) |
+| `crossbeam-utils` | 0.8.23 | MIT OR Apache-2.0 | [5](#notice-5), [61](#notice-61) |
+| `crunchy` | 0.2.4 | MIT | [62](#notice-62) |
+| `crypto-common` | 0.1.7 | MIT OR Apache-2.0 | [41](#notice-41), [63](#notice-63) |
+| `csscolorparser` | 0.6.2 | MIT OR Apache-2.0 | [64](#notice-64), [65](#notice-65) |
+| `cursor-icon` | 1.2.0 | MIT OR Apache-2.0 OR Zlib | [66](#notice-66), [67](#notice-67), [68](#notice-68) |
+| `deltae` | 0.3.2 | MIT | [69](#notice-69) |
+| `digest` | 0.10.7 | MIT OR Apache-2.0 | [41](#notice-41), [70](#notice-70) |
+| `dispatch` | 0.2.0 | MIT | [40](#notice-40) (standard text) |
+| `dispatch2` | 0.3.1 | Zlib OR Apache-2.0 OR MIT | [71](#notice-71), [1](#notice-1), [72](#notice-72) (standard text) |
 | `displaydoc` | 0.2.7 | MIT OR Apache-2.0 | [5](#notice-5), [4](#notice-4) |
-| `dlib` | 0.5.3 | MIT | [74](#notice-74) |
-| `document-features` | 0.2.12 | MIT OR Apache-2.0 | [75](#notice-75), [76](#notice-76) |
-| `downcast-rs` | 1.2.1 | MIT/Apache-2.0 | [35](#notice-35), [77](#notice-77) |
-| `dpi` | 0.1.2 | Apache-2.0 AND MIT | [37](#notice-37), [78](#notice-78) |
-| `ecolor` | 0.32.3 | MIT OR Apache-2.0 | [79](#notice-79), [1](#notice-1) (standard text) |
-| `egui` | 0.32.3 | MIT OR Apache-2.0 | [80](#notice-80), [1](#notice-1) (standard text) |
-| `egui-wgpu` | 0.32.3 | MIT OR Apache-2.0 | [81](#notice-81), [1](#notice-1) (standard text) |
-| `egui-winit` | 0.32.3 | MIT OR Apache-2.0 | [80](#notice-80), [1](#notice-1) (standard text) |
-| `either` | 1.19.0 | MIT OR Apache-2.0 | [5](#notice-5), [82](#notice-82) |
-| `emath` | 0.32.3 | MIT OR Apache-2.0 | [80](#notice-80), [1](#notice-1) (standard text) |
-| `epaint` | 0.32.3 | MIT OR Apache-2.0 | [80](#notice-80), [1](#notice-1) (standard text) |
-| `equator` | 0.4.2 | MIT | [83](#notice-83) |
-| `equator-macro` | 0.4.2 | MIT | [83](#notice-83) |
-| `equivalent` | 1.0.3 | Apache-2.0 OR MIT | [5](#notice-5), [84](#notice-84) |
-| `errno` | 0.3.15 | MIT OR Apache-2.0 | [5](#notice-5), [85](#notice-85) |
-| `error-code` | 3.4.0 | BSL-1.0 | [56](#notice-56) |
-| `euclid` | 0.22.14 | MIT OR Apache-2.0 | [5](#notice-5), [59](#notice-59) |
-| `exr` | 1.74.3 | BSD-3-Clause | [86](#notice-86) |
-| `fancy-regex` | 0.14.0 | MIT | [87](#notice-87) |
-| `fax` | 0.2.7 | MIT | [88](#notice-88) |
-| `fdeflate` | 0.3.7 | MIT OR Apache-2.0 | [1](#notice-1), [89](#notice-89) |
-| `filedescriptor` | 0.8.3 | MIT | [90](#notice-90) |
-| `filedescriptor` | 0.8.3 | MIT | [90](#notice-90) |
-| `find-msvc-tools` | 0.1.18 | MIT OR Apache-2.0 | [5](#notice-5), [53](#notice-53) |
-| `finl_unicode` | 1.3.0 | (MIT OR Apache-2.0) AND Unicode-DFS-2016 | [12](#notice-12), [4](#notice-4), [91](#notice-91) |
-| `fixedbitset` | 0.4.2 | MIT/Apache-2.0 | [5](#notice-5), [92](#notice-92) |
-| `fixedbitset` | 0.5.9 | MIT OR Apache-2.0 | [5](#notice-5), [92](#notice-92) |
-| `flate2` | 1.1.11 | MIT OR Apache-2.0 | [5](#notice-5), [93](#notice-93) |
-| `fnv` | 1.0.7 | Apache-2.0 / MIT | [5](#notice-5), [94](#notice-94) |
-| `foldhash` | 0.1.5 | Zlib | [95](#notice-95) |
-| `foldhash` | 0.2.0 | Zlib | [95](#notice-95) |
-| `font-types` | 0.12.7 | MIT OR Apache-2.0 | [96](#notice-96), [97](#notice-97) |
-| `fontconfig-parser` | 0.5.9 | MIT | [98](#notice-98) |
-| `fontdb` | 0.24.0 | MIT | [99](#notice-99) |
-| `foreign-types` | 0.5.0 | MIT/Apache-2.0 | [37](#notice-37), [100](#notice-100) |
-| `foreign-types-macros` | 0.2.4 | MIT/Apache-2.0 | [37](#notice-37), [100](#notice-100) |
-| `foreign-types-shared` | 0.3.1 | MIT/Apache-2.0 | [37](#notice-37), [100](#notice-100) |
-| `form_urlencoded` | 1.2.3 | MIT OR Apache-2.0 | [5](#notice-5), [101](#notice-101) |
-| `futures-core` | 0.3.34 | MIT OR Apache-2.0 | [102](#notice-102), [103](#notice-103) |
-| `futures-task` | 0.3.34 | MIT OR Apache-2.0 | [102](#notice-102), [103](#notice-103) |
-| `futures-util` | 0.3.34 | MIT OR Apache-2.0 | [102](#notice-102), [103](#notice-103) |
-| `generic-array` | 0.14.7 | MIT | [104](#notice-104) |
+| `dlib` | 0.5.3 | MIT | [73](#notice-73) |
+| `document-features` | 0.2.12 | MIT OR Apache-2.0 | [74](#notice-74), [75](#notice-75) |
+| `downcast-rs` | 1.2.1 | MIT/Apache-2.0 | [34](#notice-34), [76](#notice-76) |
+| `dpi` | 0.1.2 | Apache-2.0 AND MIT | [36](#notice-36), [77](#notice-77) |
+| `ecolor` | 0.32.3 | MIT OR Apache-2.0 | [78](#notice-78), [1](#notice-1) (standard text) |
+| `egui` | 0.32.3 | MIT OR Apache-2.0 | [79](#notice-79), [1](#notice-1) (standard text) |
+| `egui-wgpu` | 0.32.3 | MIT OR Apache-2.0 | [80](#notice-80), [1](#notice-1) (standard text) |
+| `egui-winit` | 0.32.3 | MIT OR Apache-2.0 | [79](#notice-79), [1](#notice-1) (standard text) |
+| `either` | 1.19.0 | MIT OR Apache-2.0 | [5](#notice-5), [81](#notice-81) |
+| `emath` | 0.32.3 | MIT OR Apache-2.0 | [79](#notice-79), [1](#notice-1) (standard text) |
+| `epaint` | 0.32.3 | MIT OR Apache-2.0 | [79](#notice-79), [1](#notice-1) (standard text) |
+| `equator` | 0.4.2 | MIT | [82](#notice-82) |
+| `equator-macro` | 0.4.2 | MIT | [82](#notice-82) |
+| `equivalent` | 1.0.3 | Apache-2.0 OR MIT | [5](#notice-5), [83](#notice-83) |
+| `errno` | 0.3.15 | MIT OR Apache-2.0 | [5](#notice-5), [84](#notice-84) |
+| `error-code` | 3.4.0 | BSL-1.0 | [55](#notice-55) |
+| `euclid` | 0.22.14 | MIT OR Apache-2.0 | [5](#notice-5), [58](#notice-58) |
+| `exr` | 1.74.3 | BSD-3-Clause | [85](#notice-85) |
+| `fancy-regex` | 0.14.0 | MIT | [86](#notice-86) |
+| `fax` | 0.2.7 | MIT | [87](#notice-87) |
+| `fdeflate` | 0.3.7 | MIT OR Apache-2.0 | [1](#notice-1), [88](#notice-88) |
+| `filedescriptor` | 0.8.3 | MIT | [89](#notice-89) |
+| `filedescriptor` | 0.8.3 | MIT | [89](#notice-89) |
+| `find-msvc-tools` | 0.1.18 | MIT OR Apache-2.0 | [5](#notice-5), [52](#notice-52) |
+| `finl_unicode` | 1.3.0 | (MIT OR Apache-2.0) AND Unicode-DFS-2016 | [12](#notice-12), [4](#notice-4), [90](#notice-90) |
+| `fixedbitset` | 0.4.2 | MIT/Apache-2.0 | [5](#notice-5), [91](#notice-91) |
+| `fixedbitset` | 0.5.9 | MIT OR Apache-2.0 | [5](#notice-5), [91](#notice-91) |
+| `flate2` | 1.1.11 | MIT OR Apache-2.0 | [5](#notice-5), [92](#notice-92) |
+| `fnv` | 1.0.7 | Apache-2.0 / MIT | [5](#notice-5), [93](#notice-93) |
+| `foldhash` | 0.1.5 | Zlib | [94](#notice-94) |
+| `foldhash` | 0.2.0 | Zlib | [94](#notice-94) |
+| `font-types` | 0.12.7 | MIT OR Apache-2.0 | [95](#notice-95), [96](#notice-96) |
+| `fontconfig-parser` | 0.5.9 | MIT | [97](#notice-97) |
+| `fontdb` | 0.24.0 | MIT | [98](#notice-98) |
+| `foreign-types` | 0.5.0 | MIT/Apache-2.0 | [36](#notice-36), [99](#notice-99) |
+| `foreign-types-macros` | 0.2.4 | MIT/Apache-2.0 | [36](#notice-36), [99](#notice-99) |
+| `foreign-types-shared` | 0.3.1 | MIT/Apache-2.0 | [36](#notice-36), [99](#notice-99) |
+| `form_urlencoded` | 1.2.3 | MIT OR Apache-2.0 | [5](#notice-5), [100](#notice-100) |
+| `futures-core` | 0.3.34 | MIT OR Apache-2.0 | [101](#notice-101), [102](#notice-102) |
+| `futures-task` | 0.3.34 | MIT OR Apache-2.0 | [101](#notice-101), [102](#notice-102) |
+| `futures-util` | 0.3.34 | MIT OR Apache-2.0 | [101](#notice-101), [102](#notice-102) |
+| `generic-array` | 0.14.7 | MIT | [103](#notice-103) |
 | `gethostname` | 1.1.0 | Apache-2.0 | [5](#notice-5) |
-| `getrandom` | 0.3.4 | MIT OR Apache-2.0 | [105](#notice-105), [106](#notice-106) |
-| `getrandom` | 0.4.4 | MIT OR Apache-2.0 | [105](#notice-105), [107](#notice-107) |
-| `gif` | 0.14.2 | MIT OR Apache-2.0 | [5](#notice-5), [108](#notice-108) |
+| `getrandom` | 0.3.4 | MIT OR Apache-2.0 | [104](#notice-104), [105](#notice-105) |
+| `getrandom` | 0.4.4 | MIT OR Apache-2.0 | [104](#notice-104), [106](#notice-106) |
+| `gif` | 0.14.2 | MIT OR Apache-2.0 | [5](#notice-5), [107](#notice-107) |
 | `gl_generator` | 0.14.0 | Apache-2.0 | [1](#notice-1) (standard text) |
-| `glow` | 0.16.0 | MIT OR Apache-2.0 OR Zlib | [5](#notice-5), [4](#notice-4), [72](#notice-72) |
-| `glutin_wgl_sys` | 0.6.1 | Apache-2.0 | [109](#notice-109) |
-| `gpu-alloc` | 0.6.2 | MIT OR Apache-2.0 | [110](#notice-110), [1](#notice-1) (standard text) |
-| `gpu-alloc-types` | 0.3.1 | MIT OR Apache-2.0 | [110](#notice-110), [1](#notice-1) (standard text) |
-| `gpu-allocator` | 0.27.0 | MIT OR Apache-2.0 | [111](#notice-111), [112](#notice-112) |
-| `gpu-descriptor` | 0.3.2 | MIT OR Apache-2.0 | [113](#notice-113), [1](#notice-1) (standard text) |
-| `gpu-descriptor-types` | 0.2.0 | MIT OR Apache-2.0 | [113](#notice-113), [1](#notice-1) (standard text) |
+| `glow` | 0.16.0 | MIT OR Apache-2.0 OR Zlib | [5](#notice-5), [4](#notice-4), [71](#notice-71) |
+| `glutin_wgl_sys` | 0.6.1 | Apache-2.0 | [108](#notice-108) |
+| `gpu-alloc` | 0.6.2 | MIT OR Apache-2.0 | [109](#notice-109), [1](#notice-1) (standard text) |
+| `gpu-alloc-types` | 0.3.1 | MIT OR Apache-2.0 | [109](#notice-109), [1](#notice-1) (standard text) |
+| `gpu-allocator` | 0.27.0 | MIT OR Apache-2.0 | [110](#notice-110), [111](#notice-111) |
+| `gpu-descriptor` | 0.3.2 | MIT OR Apache-2.0 | [112](#notice-112), [1](#notice-1) (standard text) |
+| `gpu-descriptor-types` | 0.2.0 | MIT OR Apache-2.0 | [112](#notice-112), [1](#notice-1) (standard text) |
 | `half` | 2.7.1 | MIT OR Apache-2.0 | [1](#notice-1), [14](#notice-14) |
-| `hashbrown` | 0.15.5 | MIT OR Apache-2.0 | [5](#notice-5), [114](#notice-114) |
-| `hashbrown` | 0.16.1 | MIT OR Apache-2.0 | [5](#notice-5), [114](#notice-114) |
-| `hashbrown` | 0.17.2 | MIT OR Apache-2.0 | [5](#notice-5), [114](#notice-114) |
-| `heck` | 0.5.0 | MIT OR Apache-2.0 | [5](#notice-5), [115](#notice-115) |
+| `hashbrown` | 0.15.5 | MIT OR Apache-2.0 | [5](#notice-5), [113](#notice-113) |
+| `hashbrown` | 0.16.1 | MIT OR Apache-2.0 | [5](#notice-5), [113](#notice-113) |
+| `hashbrown` | 0.17.2 | MIT OR Apache-2.0 | [5](#notice-5), [113](#notice-113) |
+| `heck` | 0.5.0 | MIT OR Apache-2.0 | [5](#notice-5), [114](#notice-114) |
 | `hermit-abi` | 0.5.3 | MIT OR Apache-2.0 | [5](#notice-5), [4](#notice-4) |
-| `hex` | 0.4.3 | MIT OR Apache-2.0 | [37](#notice-37), [116](#notice-116) |
-| `hexf-parse` | 0.2.1 | CC0-1.0 | [117](#notice-117) (standard text) |
-| `humansize` | 2.1.3 | MIT/Apache-2.0 | [5](#notice-5), [53](#notice-53) |
-| `icu_collections` | 2.4.0 | Unicode-3.0 | [118](#notice-118) |
-| `icu_locale_core` | 2.4.0 | Unicode-3.0 | [118](#notice-118) |
-| `icu_normalizer` | 2.4.0 | Unicode-3.0 | [118](#notice-118) |
-| `icu_normalizer_data` | 2.4.0 | Unicode-3.0 | [118](#notice-118) |
-| `icu_properties` | 2.4.0 | Unicode-3.0 | [118](#notice-118) |
-| `icu_properties_data` | 2.4.0 | Unicode-3.0 | [118](#notice-118) |
-| `icu_provider` | 2.4.0 | Unicode-3.0 | [118](#notice-118) |
-| `idna` | 1.1.0 | MIT OR Apache-2.0 | [5](#notice-5), [119](#notice-119) |
-| `idna_adapter` | 1.2.2 | Apache-2.0 OR MIT | [5](#notice-5), [120](#notice-120) |
-| `image` | 0.25.10 | MIT OR Apache-2.0 | [1](#notice-1), [89](#notice-89) |
-| `image-webp` | 0.2.5 | MIT OR Apache-2.0 | [1](#notice-1), [89](#notice-89) |
-| `imgref` | 1.12.3 | CC0-1.0 OR Apache-2.0 | [24](#notice-24), [117](#notice-117) |
-| `indexmap` | 2.14.2 | Apache-2.0 OR MIT | [5](#notice-5), [121](#notice-121) |
+| `hex` | 0.4.3 | MIT OR Apache-2.0 | [36](#notice-36), [115](#notice-115) |
+| `hexf-parse` | 0.2.1 | CC0-1.0 | [116](#notice-116) (standard text) |
+| `humansize` | 2.1.3 | MIT/Apache-2.0 | [5](#notice-5), [52](#notice-52) |
+| `icu_collections` | 2.4.0 | Unicode-3.0 | [117](#notice-117) |
+| `icu_locale_core` | 2.4.0 | Unicode-3.0 | [117](#notice-117) |
+| `icu_normalizer` | 2.4.0 | Unicode-3.0 | [117](#notice-117) |
+| `icu_normalizer_data` | 2.4.0 | Unicode-3.0 | [117](#notice-117) |
+| `icu_properties` | 2.4.0 | Unicode-3.0 | [117](#notice-117) |
+| `icu_properties_data` | 2.4.0 | Unicode-3.0 | [117](#notice-117) |
+| `icu_provider` | 2.4.0 | Unicode-3.0 | [117](#notice-117) |
+| `idna` | 1.1.0 | MIT OR Apache-2.0 | [5](#notice-5), [118](#notice-118) |
+| `idna_adapter` | 1.2.2 | Apache-2.0 OR MIT | [5](#notice-5), [119](#notice-119) |
+| `image` | 0.25.10 | MIT OR Apache-2.0 | [1](#notice-1), [88](#notice-88) |
+| `image-webp` | 0.2.5 | MIT OR Apache-2.0 | [1](#notice-1), [88](#notice-88) |
+| `imgref` | 1.12.3 | CC0-1.0 OR Apache-2.0 | [23](#notice-23), [116](#notice-116) |
+| `indexmap` | 2.14.2 | Apache-2.0 OR MIT | [5](#notice-5), [120](#notice-120) |
 | `interpolate_name` | 0.2.4 | MIT | [21](#notice-21) |
-| `itertools` | 0.14.0 | MIT OR Apache-2.0 | [5](#notice-5), [82](#notice-82) |
-| `jni` | 0.22.4 | MIT OR Apache-2.0 | [122](#notice-122), [1](#notice-1) (standard text) |
-| `jni-macros` | 0.22.4 | MIT OR Apache-2.0 | [123](#notice-123), [1](#notice-1) (standard text) |
-| `jni-sys` | 0.3.1 | MIT OR Apache-2.0 | [37](#notice-37), [124](#notice-124) |
-| `jni-sys` | 0.4.1 | MIT OR Apache-2.0 | [37](#notice-37), [124](#notice-124) |
-| `jni-sys-macros` | 0.4.1 | MIT OR Apache-2.0 | [125](#notice-125), [1](#notice-1) (standard text) |
-| `jobserver` | 0.1.35 | MIT OR Apache-2.0 | [5](#notice-5), [53](#notice-53) |
-| `js-sys` | 0.3.107 | MIT OR Apache-2.0 | [5](#notice-5), [53](#notice-53) |
+| `itertools` | 0.14.0 | MIT OR Apache-2.0 | [5](#notice-5), [81](#notice-81) |
+| `jni` | 0.22.4 | MIT OR Apache-2.0 | [121](#notice-121), [1](#notice-1) (standard text) |
+| `jni-macros` | 0.22.4 | MIT OR Apache-2.0 | [122](#notice-122), [1](#notice-1) (standard text) |
+| `jni-sys` | 0.3.1 | MIT OR Apache-2.0 | [36](#notice-36), [123](#notice-123) |
+| `jni-sys` | 0.4.1 | MIT OR Apache-2.0 | [36](#notice-36), [123](#notice-123) |
+| `jni-sys-macros` | 0.4.1 | MIT OR Apache-2.0 | [124](#notice-124), [1](#notice-1) (standard text) |
+| `jobserver` | 0.1.35 | MIT OR Apache-2.0 | [5](#notice-5), [52](#notice-52) |
+| `js-sys` | 0.3.107 | MIT OR Apache-2.0 | [5](#notice-5), [52](#notice-52) |
 | `khronos-egl` | 6.0.0 | MIT/Apache-2.0 | [5](#notice-5), [4](#notice-4) |
 | `khronos_api` | 3.1.0 | Apache-2.0 | [1](#notice-1) (standard text) |
-| `lab` | 0.11.0 | MIT | [126](#notice-126) |
+| `lab` | 0.11.0 | MIT | [125](#notice-125) |
 | `lazy_static` | 1.5.1 | MIT OR Apache-2.0 | [5](#notice-5), [4](#notice-4) |
-| `lebe` | 0.5.3 | BSD-3-Clause | [127](#notice-127) |
-| `libc` | 0.2.191 | MIT OR Apache-2.0 | [12](#notice-12), [128](#notice-128) |
-| `libfuzzer-sys` | 0.4.13 | (MIT OR Apache-2.0) AND NCSA | [5](#notice-5), [129](#notice-129) |
-| `libloading` | 0.8.9 | ISC | [130](#notice-130) |
-| `libm` | 0.2.16 | MIT | [131](#notice-131) |
-| `libredox` | 0.1.25 | MIT | [132](#notice-132) |
-| `linux-raw-sys` | 0.12.1 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | [5](#notice-5), [133](#notice-133), [4](#notice-4) |
-| `linux-raw-sys` | 0.4.15 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | [5](#notice-5), [133](#notice-133), [4](#notice-4) |
-| `litemap` | 0.8.3 | Unicode-3.0 | [118](#notice-118) |
-| `litrs` | 1.1.0 | MIT OR Apache-2.0 | [12](#notice-12), [134](#notice-134) |
-| `lock_api` | 0.4.14 | MIT OR Apache-2.0 | [5](#notice-5), [135](#notice-135) |
-| `log` | 0.4.35 | MIT OR Apache-2.0 | [5](#notice-5), [39](#notice-39) |
-| `loop9` | 0.1.5 | MIT | [136](#notice-136) |
-| `lru` | 0.16.4 | MIT | [137](#notice-137) |
-| `malloc_buf` | 0.0.6 | MIT | [41](#notice-41) (standard text) |
-| `maybe-rayon` | 0.1.1 | MIT | [138](#notice-138) |
+| `lebe` | 0.5.3 | BSD-3-Clause | [126](#notice-126) |
+| `libc` | 0.2.191 | MIT OR Apache-2.0 | [12](#notice-12), [127](#notice-127) |
+| `libfuzzer-sys` | 0.4.13 | (MIT OR Apache-2.0) AND NCSA | [5](#notice-5), [128](#notice-128) |
+| `libloading` | 0.8.9 | ISC | [129](#notice-129) |
+| `libm` | 0.2.16 | MIT | [130](#notice-130) |
+| `libredox` | 0.1.25 | MIT | [131](#notice-131) |
+| `linux-raw-sys` | 0.12.1 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | [5](#notice-5), [132](#notice-132), [4](#notice-4) |
+| `linux-raw-sys` | 0.4.15 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | [5](#notice-5), [132](#notice-132), [4](#notice-4) |
+| `litemap` | 0.8.3 | Unicode-3.0 | [117](#notice-117) |
+| `litrs` | 1.1.0 | MIT OR Apache-2.0 | [12](#notice-12), [133](#notice-133) |
+| `lock_api` | 0.4.14 | MIT OR Apache-2.0 | [5](#notice-5), [134](#notice-134) |
+| `log` | 0.4.35 | MIT OR Apache-2.0 | [5](#notice-5), [38](#notice-38) |
+| `loop9` | 0.1.5 | MIT | [135](#notice-135) |
+| `lru` | 0.16.4 | MIT | [136](#notice-136) |
+| `malloc_buf` | 0.0.6 | MIT | [40](#notice-40) (standard text) |
+| `maybe-rayon` | 0.1.1 | MIT | [137](#notice-137) |
 | `memchr` | 2.8.4 | Unlicense OR MIT | [7](#notice-7), [8](#notice-8), [9](#notice-9) |
-| `memmap2` | 0.9.12 | MIT OR Apache-2.0 | [139](#notice-139), [140](#notice-140) |
-| `memmem` | 0.1.1 | MIT/Apache-2.0 | [5](#notice-5), [39](#notice-39) |
-| `metal` | 0.31.0 | MIT OR Apache-2.0 | [5](#notice-5), [129](#notice-129) |
-| `minimal-lexical` | 0.2.1 | MIT/Apache-2.0 | [35](#notice-35), [4](#notice-4), [141](#notice-141) |
-| `miniz_oxide` | 0.7.4 | MIT OR Zlib OR Apache-2.0 | [142](#notice-142), [1](#notice-1), [142](#notice-142), [143](#notice-143) |
-| `miniz_oxide` | 0.8.9 | MIT OR Zlib OR Apache-2.0 | [144](#notice-144), [1](#notice-1), [145](#notice-145), [146](#notice-146) |
-| `miniz_oxide` | 0.9.1 | MIT OR Zlib OR Apache-2.0 | [144](#notice-144), [1](#notice-1), [145](#notice-145), [146](#notice-146) |
-| `moxcms` | 0.8.2 | BSD-3-Clause OR Apache-2.0 | [147](#notice-147), [148](#notice-148) |
-| `multiversion` | 0.8.1 | MIT OR Apache-2.0 | [24](#notice-24), [149](#notice-149) |
-| `multiversion-macros` | 0.8.1 | MIT OR Apache-2.0 | [24](#notice-24), [149](#notice-149) |
-| `naga` | 25.0.1 | MIT OR Apache-2.0 | [150](#notice-150), [1](#notice-1) (standard text) |
-| `ndk` | 0.9.0 | MIT OR Apache-2.0 | [151](#notice-151), [1](#notice-1) (standard text) |
-| `ndk-context` | 0.1.1 | MIT OR Apache-2.0 | [152](#notice-152), [1](#notice-1) (standard text) |
-| `ndk-sys` | 0.5.0+25.2.9519653 | MIT OR Apache-2.0 | [152](#notice-152), [1](#notice-1) (standard text) |
-| `ndk-sys` | 0.6.0+11769913 | MIT OR Apache-2.0 | [152](#notice-152), [1](#notice-1) (standard text) |
-| `new_debug_unreachable` | 1.0.6 | MIT | [153](#notice-153) |
-| `nix` | 0.28.0 | MIT | [154](#notice-154) |
-| `nix` | 0.29.0 | MIT | [154](#notice-154) |
-| `no_std_io2` | 0.9.4 | Apache-2.0 OR MIT | [37](#notice-37), [155](#notice-155) |
-| `nohash-hasher` | 0.2.0 | Apache-2.0 OR MIT | [24](#notice-24), [156](#notice-156) |
-| `nom` | 7.1.3 | MIT | [157](#notice-157) |
-| `nom` | 8.0.0 | MIT | [157](#notice-157) |
-| `noop_proc_macro` | 0.3.0 | MIT | [158](#notice-158) |
-| `num-bigint` | 0.4.8 | MIT OR Apache-2.0 | [5](#notice-5), [39](#notice-39) |
-| `num-derive` | 0.4.2 | MIT OR Apache-2.0 | [5](#notice-5), [39](#notice-39) |
-| `num-integer` | 0.1.47 | MIT OR Apache-2.0 | [5](#notice-5), [39](#notice-39) |
-| `num-rational` | 0.4.2 | MIT OR Apache-2.0 | [5](#notice-5), [39](#notice-39) |
-| `num-traits` | 0.2.19 | MIT OR Apache-2.0 | [5](#notice-5), [39](#notice-39) |
-| `num_enum` | 0.7.6 | BSD-3-Clause OR MIT OR Apache-2.0 | [12](#notice-12), [159](#notice-159), [4](#notice-4) |
-| `num_enum_derive` | 0.7.6 | BSD-3-Clause OR MIT OR Apache-2.0 | [12](#notice-12), [159](#notice-159), [4](#notice-4) |
-| `objc` | 0.2.7 | MIT | [41](#notice-41) |
-| `objc-sys` | 0.3.5 | MIT | [160](#notice-160) (standard text) |
-| `objc2` | 0.5.3 | MIT | [44](#notice-44) (standard text) |
-| `objc2` | 0.6.5 | MIT | [160](#notice-160) (standard text) |
-| `objc2-app-kit` | 0.2.2 | MIT | [123](#notice-123) (standard text) |
-| `objc2-app-kit` | 0.3.2 | Zlib OR Apache-2.0 OR MIT | [72](#notice-72), [1](#notice-1), [123](#notice-123) (standard text) |
-| `objc2-cloud-kit` | 0.2.2 | MIT | [123](#notice-123) (standard text) |
-| `objc2-contacts` | 0.2.2 | MIT | [123](#notice-123) (standard text) |
-| `objc2-core-data` | 0.2.2 | MIT | [123](#notice-123) (standard text) |
-| `objc2-core-foundation` | 0.3.2 | Zlib OR Apache-2.0 OR MIT | [72](#notice-72), [1](#notice-1), [123](#notice-123) (standard text) |
-| `objc2-core-graphics` | 0.3.2 | Zlib OR Apache-2.0 OR MIT | [72](#notice-72), [1](#notice-1), [123](#notice-123) (standard text) |
-| `objc2-core-image` | 0.2.2 | MIT | [123](#notice-123) (standard text) |
-| `objc2-core-location` | 0.2.2 | MIT | [123](#notice-123) (standard text) |
-| `objc2-encode` | 4.1.0 | MIT | [160](#notice-160) (standard text) |
-| `objc2-foundation` | 0.2.2 | MIT | [123](#notice-123) (standard text) |
-| `objc2-foundation` | 0.3.2 | MIT | [123](#notice-123) (standard text) |
-| `objc2-io-surface` | 0.3.2 | Zlib OR Apache-2.0 OR MIT | [72](#notice-72), [1](#notice-1), [123](#notice-123) (standard text) |
-| `objc2-link-presentation` | 0.2.2 | MIT | [123](#notice-123) (standard text) |
-| `objc2-metal` | 0.2.2 | MIT | [123](#notice-123) (standard text) |
-| `objc2-quartz-core` | 0.2.2 | MIT | [123](#notice-123) (standard text) |
-| `objc2-symbols` | 0.2.2 | MIT | [123](#notice-123) (standard text) |
-| `objc2-ui-kit` | 0.2.2 | MIT | [123](#notice-123) (standard text) |
-| `objc2-uniform-type-identifiers` | 0.2.2 | MIT | [123](#notice-123) (standard text) |
-| `objc2-user-notifications` | 0.2.2 | MIT | [123](#notice-123) (standard text) |
-| `object` | 0.39.1 | Apache-2.0 OR MIT | [5](#notice-5), [161](#notice-161) |
+| `memmap2` | 0.9.12 | MIT OR Apache-2.0 | [138](#notice-138), [139](#notice-139) |
+| `memmem` | 0.1.1 | MIT/Apache-2.0 | [5](#notice-5), [38](#notice-38) |
+| `metal` | 0.31.0 | MIT OR Apache-2.0 | [5](#notice-5), [128](#notice-128) |
+| `minimal-lexical` | 0.2.1 | MIT/Apache-2.0 | [34](#notice-34), [4](#notice-4), [140](#notice-140) |
+| `miniz_oxide` | 0.7.4 | MIT OR Zlib OR Apache-2.0 | [141](#notice-141), [1](#notice-1), [141](#notice-141), [142](#notice-142) |
+| `miniz_oxide` | 0.8.9 | MIT OR Zlib OR Apache-2.0 | [143](#notice-143), [1](#notice-1), [144](#notice-144), [145](#notice-145) |
+| `miniz_oxide` | 0.9.1 | MIT OR Zlib OR Apache-2.0 | [143](#notice-143), [1](#notice-1), [144](#notice-144), [145](#notice-145) |
+| `moxcms` | 0.8.2 | BSD-3-Clause OR Apache-2.0 | [146](#notice-146), [147](#notice-147) |
+| `multiversion` | 0.8.1 | MIT OR Apache-2.0 | [23](#notice-23), [148](#notice-148) |
+| `multiversion-macros` | 0.8.1 | MIT OR Apache-2.0 | [23](#notice-23), [148](#notice-148) |
+| `naga` | 25.0.1 | MIT OR Apache-2.0 | [149](#notice-149), [1](#notice-1) (standard text) |
+| `ndk` | 0.9.0 | MIT OR Apache-2.0 | [150](#notice-150), [1](#notice-1) (standard text) |
+| `ndk-context` | 0.1.1 | MIT OR Apache-2.0 | [151](#notice-151), [1](#notice-1) (standard text) |
+| `ndk-sys` | 0.5.0+25.2.9519653 | MIT OR Apache-2.0 | [151](#notice-151), [1](#notice-1) (standard text) |
+| `ndk-sys` | 0.6.0+11769913 | MIT OR Apache-2.0 | [151](#notice-151), [1](#notice-1) (standard text) |
+| `new_debug_unreachable` | 1.0.6 | MIT | [152](#notice-152) |
+| `nix` | 0.28.0 | MIT | [153](#notice-153) |
+| `nix` | 0.29.0 | MIT | [153](#notice-153) |
+| `no_std_io2` | 0.9.4 | Apache-2.0 OR MIT | [36](#notice-36), [154](#notice-154) |
+| `nohash-hasher` | 0.2.0 | Apache-2.0 OR MIT | [23](#notice-23), [155](#notice-155) |
+| `nom` | 7.1.3 | MIT | [156](#notice-156) |
+| `nom` | 8.0.0 | MIT | [156](#notice-156) |
+| `noop_proc_macro` | 0.3.0 | MIT | [157](#notice-157) |
+| `num-bigint` | 0.4.8 | MIT OR Apache-2.0 | [5](#notice-5), [38](#notice-38) |
+| `num-derive` | 0.4.2 | MIT OR Apache-2.0 | [5](#notice-5), [38](#notice-38) |
+| `num-integer` | 0.1.47 | MIT OR Apache-2.0 | [5](#notice-5), [38](#notice-38) |
+| `num-rational` | 0.4.2 | MIT OR Apache-2.0 | [5](#notice-5), [38](#notice-38) |
+| `num-traits` | 0.2.19 | MIT OR Apache-2.0 | [5](#notice-5), [38](#notice-38) |
+| `num_enum` | 0.7.6 | BSD-3-Clause OR MIT OR Apache-2.0 | [12](#notice-12), [158](#notice-158), [4](#notice-4) |
+| `num_enum_derive` | 0.7.6 | BSD-3-Clause OR MIT OR Apache-2.0 | [12](#notice-12), [158](#notice-158), [4](#notice-4) |
+| `objc` | 0.2.7 | MIT | [40](#notice-40) |
+| `objc-sys` | 0.3.5 | MIT | [159](#notice-159) (standard text) |
+| `objc2` | 0.5.3 | MIT | [43](#notice-43) (standard text) |
+| `objc2` | 0.6.5 | MIT | [159](#notice-159) (standard text) |
+| `objc2-app-kit` | 0.2.2 | MIT | [122](#notice-122) (standard text) |
+| `objc2-app-kit` | 0.3.2 | Zlib OR Apache-2.0 OR MIT | [71](#notice-71), [1](#notice-1), [122](#notice-122) (standard text) |
+| `objc2-cloud-kit` | 0.2.2 | MIT | [122](#notice-122) (standard text) |
+| `objc2-contacts` | 0.2.2 | MIT | [122](#notice-122) (standard text) |
+| `objc2-core-data` | 0.2.2 | MIT | [122](#notice-122) (standard text) |
+| `objc2-core-foundation` | 0.3.2 | Zlib OR Apache-2.0 OR MIT | [71](#notice-71), [1](#notice-1), [122](#notice-122) (standard text) |
+| `objc2-core-graphics` | 0.3.2 | Zlib OR Apache-2.0 OR MIT | [71](#notice-71), [1](#notice-1), [122](#notice-122) (standard text) |
+| `objc2-core-image` | 0.2.2 | MIT | [122](#notice-122) (standard text) |
+| `objc2-core-location` | 0.2.2 | MIT | [122](#notice-122) (standard text) |
+| `objc2-encode` | 4.1.0 | MIT | [159](#notice-159) (standard text) |
+| `objc2-foundation` | 0.2.2 | MIT | [122](#notice-122) (standard text) |
+| `objc2-foundation` | 0.3.2 | MIT | [122](#notice-122) (standard text) |
+| `objc2-io-surface` | 0.3.2 | Zlib OR Apache-2.0 OR MIT | [71](#notice-71), [1](#notice-1), [122](#notice-122) (standard text) |
+| `objc2-link-presentation` | 0.2.2 | MIT | [122](#notice-122) (standard text) |
+| `objc2-metal` | 0.2.2 | MIT | [122](#notice-122) (standard text) |
+| `objc2-quartz-core` | 0.2.2 | MIT | [122](#notice-122) (standard text) |
+| `objc2-symbols` | 0.2.2 | MIT | [122](#notice-122) (standard text) |
+| `objc2-ui-kit` | 0.2.2 | MIT | [122](#notice-122) (standard text) |
+| `objc2-uniform-type-identifiers` | 0.2.2 | MIT | [122](#notice-122) (standard text) |
+| `objc2-user-notifications` | 0.2.2 | MIT | [122](#notice-122) (standard text) |
+| `object` | 0.39.1 | Apache-2.0 OR MIT | [5](#notice-5), [160](#notice-160) |
 | `once_cell` | 1.21.4 | MIT OR Apache-2.0 | [5](#notice-5), [4](#notice-4) |
-| `orbclient` | 0.3.55 | MIT | [162](#notice-162) |
-| `ordered-float` | 4.6.0 | MIT | [153](#notice-153) |
-| `os_pipe` | 1.2.4 | MIT | [163](#notice-163) |
+| `orbclient` | 0.3.55 | MIT | [161](#notice-161) |
+| `ordered-float` | 4.6.0 | MIT | [152](#notice-152) |
+| `os_pipe` | 1.2.4 | MIT | [162](#notice-162) |
 | `owned_ttf_parser` | 0.25.3 | Apache-2.0 | [1](#notice-1) |
-| `parking_lot` | 0.12.5 | MIT OR Apache-2.0 | [5](#notice-5), [135](#notice-135) |
-| `parking_lot_core` | 0.9.12 | MIT OR Apache-2.0 | [5](#notice-5), [135](#notice-135) |
+| `parking_lot` | 0.12.5 | MIT OR Apache-2.0 | [5](#notice-5), [134](#notice-134) |
+| `parking_lot_core` | 0.9.12 | MIT OR Apache-2.0 | [5](#notice-5), [134](#notice-134) |
 | `paste` | 1.0.15 | MIT OR Apache-2.0 | [12](#notice-12), [4](#notice-4) |
 | `pastey` | 0.1.1 | MIT OR Apache-2.0 | [12](#notice-12), [4](#notice-4) |
-| `percent-encoding` | 2.3.2 | MIT OR Apache-2.0 | [5](#notice-5), [119](#notice-119) |
+| `percent-encoding` | 2.3.2 | MIT OR Apache-2.0 | [5](#notice-5), [118](#notice-118) |
 | `pest` | 2.9.7 | MIT OR Apache-2.0 | [5](#notice-5), [4](#notice-4) |
 | `pest_derive` | 2.9.7 | MIT OR Apache-2.0 | [5](#notice-5), [4](#notice-4) |
 | `pest_generator` | 2.9.7 | MIT OR Apache-2.0 | [5](#notice-5), [4](#notice-4) |
 | `pest_meta` | 2.9.7 | MIT OR Apache-2.0 | [5](#notice-5), [4](#notice-4) |
-| `pest_stack_guard` | 1.0.1 | MIT OR Apache-2.0 | [164](#notice-164), [4](#notice-4) |
-| `petgraph` | 0.8.3 | MIT OR Apache-2.0 | [5](#notice-5), [82](#notice-82) |
-| `phf` | 0.11.3 | MIT | [165](#notice-165) |
-| `phf_codegen` | 0.11.3 | MIT | [165](#notice-165) |
-| `phf_generator` | 0.11.3 | MIT | [165](#notice-165) |
-| `phf_macros` | 0.11.3 | MIT | [165](#notice-165) |
-| `phf_shared` | 0.11.3 | MIT | [165](#notice-165) |
+| `pest_stack_guard` | 1.0.1 | MIT OR Apache-2.0 | [163](#notice-163), [4](#notice-4) |
+| `petgraph` | 0.8.3 | MIT OR Apache-2.0 | [5](#notice-5), [81](#notice-81) |
+| `phf` | 0.11.3 | MIT | [164](#notice-164) |
+| `phf_codegen` | 0.11.3 | MIT | [164](#notice-164) |
+| `phf_generator` | 0.11.3 | MIT | [164](#notice-164) |
+| `phf_macros` | 0.11.3 | MIT | [164](#notice-164) |
+| `phf_shared` | 0.11.3 | MIT | [164](#notice-164) |
 | `pin-project` | 1.2.0 | Apache-2.0 OR MIT | [1](#notice-1), [4](#notice-4) |
 | `pin-project-internal` | 1.2.0 | Apache-2.0 OR MIT | [1](#notice-1), [4](#notice-4) |
 | `pin-project-lite` | 0.2.19 | Apache-2.0 OR MIT | [1](#notice-1), [4](#notice-4) |
-| `pkg-config` | 0.3.34 | MIT OR Apache-2.0 | [5](#notice-5), [53](#notice-53) |
-| `plain` | 0.2.3 | MIT/Apache-2.0 | [5](#notice-5), [166](#notice-166) |
-| `png` | 0.18.1 | MIT OR Apache-2.0 | [5](#notice-5), [167](#notice-167) |
+| `pkg-config` | 0.3.34 | MIT OR Apache-2.0 | [5](#notice-5), [52](#notice-52) |
+| `plain` | 0.2.3 | MIT/Apache-2.0 | [5](#notice-5), [165](#notice-165) |
+| `png` | 0.18.1 | MIT OR Apache-2.0 | [5](#notice-5), [166](#notice-166) |
 | `polling` | 3.12.0 | Apache-2.0 OR MIT | [5](#notice-5), [4](#notice-4) |
-| `pollster` | 1.0.3 | MIT OR Apache-2.0 | [5](#notice-5), [168](#notice-168) |
+| `pollster` | 1.0.3 | MIT OR Apache-2.0 | [5](#notice-5), [167](#notice-167) |
 | `portable-atomic` | 1.15.0 | Apache-2.0 OR MIT | [1](#notice-1), [4](#notice-4) |
-| `portable-pty` | 0.9.0 | MIT | [90](#notice-90) |
-| `potential_utf` | 0.1.6 | Unicode-3.0 | [118](#notice-118) |
-| `ppv-lite86` | 0.2.21 | MIT OR Apache-2.0 | [169](#notice-169), [170](#notice-170) |
-| `presser` | 0.3.1 | MIT OR Apache-2.0 | [35](#notice-35), [171](#notice-171) |
+| `portable-pty` | 0.9.0 | MIT | [89](#notice-89) |
+| `potential_utf` | 0.1.6 | Unicode-3.0 | [117](#notice-117) |
+| `ppv-lite86` | 0.2.21 | MIT OR Apache-2.0 | [168](#notice-168), [169](#notice-169) |
+| `presser` | 0.3.1 | MIT OR Apache-2.0 | [34](#notice-34), [170](#notice-170) |
 | `proc-macro-crate` | 3.5.0 | MIT OR Apache-2.0 | [3](#notice-3), [4](#notice-4) |
 | `proc-macro2` | 1.0.107 | MIT OR Apache-2.0 | [12](#notice-12), [4](#notice-4) |
-| `profiling` | 1.0.18 | MIT OR Apache-2.0 | [172](#notice-172), [1](#notice-1) (standard text) |
-| `profiling-procmacros` | 1.0.18 | MIT OR Apache-2.0 | [172](#notice-172), [1](#notice-1) (standard text) |
-| `psm` | 0.1.32 | MIT OR Apache-2.0 | [173](#notice-173), [174](#notice-174) |
-| `pxfm` | 0.2.1 | BSD-3-Clause OR Apache-2.0 | [147](#notice-147), [148](#notice-148) |
-| `qoi` | 0.4.1 | MIT/Apache-2.0 | [35](#notice-35), [175](#notice-175) |
-| `quick-error` | 2.0.1 | MIT/Apache-2.0 | [37](#notice-37), [176](#notice-176) |
-| `quick-xml` | 0.41.0 | MIT | [177](#notice-177) |
+| `profiling` | 1.0.18 | MIT OR Apache-2.0 | [171](#notice-171), [1](#notice-1) (standard text) |
+| `profiling-procmacros` | 1.0.18 | MIT OR Apache-2.0 | [171](#notice-171), [1](#notice-1) (standard text) |
+| `psm` | 0.1.32 | MIT OR Apache-2.0 | [172](#notice-172), [173](#notice-173) |
+| `pxfm` | 0.2.1 | BSD-3-Clause OR Apache-2.0 | [146](#notice-146), [147](#notice-147) |
+| `qoi` | 0.4.1 | MIT/Apache-2.0 | [34](#notice-34), [174](#notice-174) |
+| `quick-error` | 2.0.1 | MIT/Apache-2.0 | [36](#notice-36), [175](#notice-175) |
+| `quick-xml` | 0.41.0 | MIT | [176](#notice-176) |
 | `quote` | 1.0.47 | MIT OR Apache-2.0 | [12](#notice-12), [4](#notice-4) |
-| `r-efi` | 5.3.0 | MIT OR Apache-2.0 OR LGPL-2.1-or-later | [123](#notice-123), [1](#notice-1) (standard text) |
-| `r-efi` | 7.2.0 | MIT OR Apache-2.0 OR LGPL-2.1-or-later | [123](#notice-123), [1](#notice-1) (standard text) |
-| `rand` | 0.8.8 | MIT OR Apache-2.0 | [178](#notice-178), [179](#notice-179) |
-| `rand` | 0.9.5 | MIT OR Apache-2.0 | [178](#notice-178), [179](#notice-179) |
-| `rand_chacha` | 0.9.0 | MIT OR Apache-2.0 | [178](#notice-178), [179](#notice-179) |
-| `rand_core` | 0.6.4 | MIT OR Apache-2.0 | [180](#notice-180), [179](#notice-179) |
-| `rand_core` | 0.9.5 | MIT OR Apache-2.0 | [180](#notice-180), [179](#notice-179) |
-| `range-alloc` | 0.1.5 | MIT OR Apache-2.0 | [1](#notice-1), [181](#notice-181) |
-| `rav1e` | 0.8.1 | BSD-2-Clause | [182](#notice-182) |
-| `ravif` | 0.13.0 | BSD-3-Clause | [183](#notice-183) |
-| `raw-window-handle` | 0.6.2 | MIT OR Apache-2.0 OR Zlib | [1](#notice-1), [184](#notice-184), [185](#notice-185) |
-| `rayon` | 1.12.0 | MIT OR Apache-2.0 | [5](#notice-5), [129](#notice-129) |
-| `rayon-core` | 1.13.0 | MIT OR Apache-2.0 | [5](#notice-5), [129](#notice-129) |
-| `read-fonts` | 0.41.0 | MIT OR Apache-2.0 | [96](#notice-96), [97](#notice-97) |
-| `redox_syscall` | 0.4.1 | MIT | [186](#notice-186) |
-| `redox_syscall` | 0.5.18 | MIT | [186](#notice-186) |
-| `redox_syscall` | 0.9.5 | MIT | [186](#notice-186) |
-| `regex-automata` | 0.4.19 | MIT OR Apache-2.0 | [5](#notice-5), [39](#notice-39) |
-| `regex-syntax` | 0.8.12 | MIT OR Apache-2.0 | [5](#notice-5), [39](#notice-39) |
-| `renderdoc-sys` | 1.1.0 | MIT OR Apache-2.0 | [5](#notice-5), [187](#notice-187) |
-| `rgb` | 0.8.53 | MIT | [188](#notice-188) |
-| `roxmltree` | 0.21.3 | MIT OR Apache-2.0 | [5](#notice-5), [189](#notice-189) |
+| `r-efi` | 5.3.0 | MIT OR Apache-2.0 OR LGPL-2.1-or-later | [122](#notice-122), [1](#notice-1) (standard text) |
+| `r-efi` | 7.2.0 | MIT OR Apache-2.0 OR LGPL-2.1-or-later | [122](#notice-122), [1](#notice-1) (standard text) |
+| `rand` | 0.8.8 | MIT OR Apache-2.0 | [177](#notice-177), [178](#notice-178) |
+| `rand` | 0.9.5 | MIT OR Apache-2.0 | [177](#notice-177), [178](#notice-178) |
+| `rand_chacha` | 0.9.0 | MIT OR Apache-2.0 | [177](#notice-177), [178](#notice-178) |
+| `rand_core` | 0.6.4 | MIT OR Apache-2.0 | [179](#notice-179), [178](#notice-178) |
+| `rand_core` | 0.9.5 | MIT OR Apache-2.0 | [179](#notice-179), [178](#notice-178) |
+| `range-alloc` | 0.1.5 | MIT OR Apache-2.0 | [1](#notice-1), [180](#notice-180) |
+| `rav1e` | 0.8.1 | BSD-2-Clause | [181](#notice-181) |
+| `ravif` | 0.13.0 | BSD-3-Clause | [182](#notice-182) |
+| `raw-window-handle` | 0.6.2 | MIT OR Apache-2.0 OR Zlib | [1](#notice-1), [183](#notice-183), [184](#notice-184) |
+| `rayon` | 1.12.0 | MIT OR Apache-2.0 | [5](#notice-5), [128](#notice-128) |
+| `rayon-core` | 1.13.0 | MIT OR Apache-2.0 | [5](#notice-5), [128](#notice-128) |
+| `read-fonts` | 0.41.0 | MIT OR Apache-2.0 | [95](#notice-95), [96](#notice-96) |
+| `redox_syscall` | 0.4.1 | MIT | [185](#notice-185) |
+| `redox_syscall` | 0.5.18 | MIT | [185](#notice-185) |
+| `redox_syscall` | 0.9.5 | MIT | [185](#notice-185) |
+| `regex-automata` | 0.4.19 | MIT OR Apache-2.0 | [5](#notice-5), [38](#notice-38) |
+| `regex-syntax` | 0.8.12 | MIT OR Apache-2.0 | [5](#notice-5), [38](#notice-38) |
+| `renderdoc-sys` | 1.1.0 | MIT OR Apache-2.0 | [5](#notice-5), [186](#notice-186) |
+| `rgb` | 0.8.53 | MIT | [187](#notice-187) |
+| `roxmltree` | 0.21.3 | MIT OR Apache-2.0 | [5](#notice-5), [188](#notice-188) |
 | `rustc-hash` | 1.1.0 | Apache-2.0/MIT | [5](#notice-5), [4](#notice-4) |
 | `rustc-hash` | 2.1.4 | Apache-2.0 OR MIT | [12](#notice-12), [4](#notice-4) |
-| `rustc_version` | 0.4.1 | MIT OR Apache-2.0 | [5](#notice-5), [135](#notice-135) |
-| `rustix` | 0.38.44 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | [5](#notice-5), [133](#notice-133), [4](#notice-4) |
-| `rustix` | 1.1.6 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | [5](#notice-5), [133](#notice-133), [4](#notice-4) |
+| `rustc_version` | 0.4.1 | MIT OR Apache-2.0 | [5](#notice-5), [134](#notice-134) |
+| `rustix` | 0.38.44 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | [5](#notice-5), [132](#notice-132), [4](#notice-4) |
+| `rustix` | 1.1.6 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | [5](#notice-5), [132](#notice-132), [4](#notice-4) |
 | `rustversion` | 1.0.23 | MIT OR Apache-2.0 | [12](#notice-12), [4](#notice-4) |
-| `same-file` | 1.0.6 | Unlicense/MIT | [7](#notice-7), [190](#notice-190), [9](#notice-9) |
-| `scoped-tls` | 1.0.1 | MIT/Apache-2.0 | [5](#notice-5), [53](#notice-53) |
-| `scopeguard` | 1.2.0 | MIT OR Apache-2.0 | [5](#notice-5), [191](#notice-191) |
-| `sctk-adwaita` | 0.10.1 | MIT | [192](#notice-192) |
+| `same-file` | 1.0.6 | Unlicense/MIT | [7](#notice-7), [189](#notice-189), [9](#notice-9) |
+| `scoped-tls` | 1.0.1 | MIT/Apache-2.0 | [5](#notice-5), [52](#notice-52) |
+| `scopeguard` | 1.2.0 | MIT OR Apache-2.0 | [5](#notice-5), [190](#notice-190) |
 | `semver` | 1.0.28 | MIT OR Apache-2.0 | [12](#notice-12), [4](#notice-4) |
 | `serde` | 1.0.230 | MIT OR Apache-2.0 | [12](#notice-12), [4](#notice-4) |
 | `serde_core` | 1.0.230 | MIT OR Apache-2.0 | [12](#notice-12), [4](#notice-4) |
 | `serde_derive` | 1.0.230 | MIT OR Apache-2.0 | [12](#notice-12), [4](#notice-4) |
-| `serde_spanned` | 1.1.3 | MIT OR Apache-2.0 | [193](#notice-193), [194](#notice-194) |
-| `serial2` | 0.2.40 | BSD-2-Clause OR Apache-2.0 | [195](#notice-195), [196](#notice-196) |
-| `sha2` | 0.10.9 | MIT OR Apache-2.0 | [42](#notice-42), [197](#notice-197) |
-| `shared_library` | 0.1.9 | Apache-2.0/MIT | [35](#notice-35), [198](#notice-198) |
-| `shell-words` | 1.1.1 | MIT/Apache-2.0 | [199](#notice-199), [200](#notice-200) |
-| `shlex` | 2.0.1 | MIT OR Apache-2.0 | [201](#notice-201), [202](#notice-202) |
-| `signal-hook` | 0.3.18 | Apache-2.0/MIT | [5](#notice-5), [203](#notice-203) |
-| `signal-hook-registry` | 1.4.9 | MIT OR Apache-2.0 | [5](#notice-5), [203](#notice-203) |
-| `simd-adler32` | 0.3.10 | MIT | [204](#notice-204) |
+| `serde_spanned` | 1.1.3 | MIT OR Apache-2.0 | [191](#notice-191), [192](#notice-192) |
+| `serial2` | 0.2.40 | BSD-2-Clause OR Apache-2.0 | [193](#notice-193), [194](#notice-194) |
+| `sha2` | 0.10.9 | MIT OR Apache-2.0 | [41](#notice-41), [195](#notice-195) |
+| `shared_library` | 0.1.9 | Apache-2.0/MIT | [34](#notice-34), [196](#notice-196) |
+| `shell-words` | 1.1.1 | MIT/Apache-2.0 | [197](#notice-197), [198](#notice-198) |
+| `shlex` | 2.0.1 | MIT OR Apache-2.0 | [199](#notice-199), [200](#notice-200) |
+| `signal-hook` | 0.3.18 | Apache-2.0/MIT | [5](#notice-5), [201](#notice-201) |
+| `signal-hook-registry` | 1.4.9 | MIT OR Apache-2.0 | [5](#notice-5), [201](#notice-201) |
+| `simd-adler32` | 0.3.10 | MIT | [202](#notice-202) |
 | `simd_cesu8` | 1.2.1 | Apache-2.0 OR MIT | [5](#notice-5), [4](#notice-4) |
-| `simd_helpers` | 0.1.1 | MIT | [205](#notice-205) |
+| `simd_helpers` | 0.1.1 | MIT | [203](#notice-203) |
 | `simdutf8` | 0.1.5 | MIT OR Apache-2.0 | [1](#notice-1), [14](#notice-14) |
-| `siphasher` | 1.0.5 | MIT OR Apache-2.0 | [206](#notice-206), [24](#notice-24), [207](#notice-207) |
-| `skrifa` | 0.44.0 | MIT OR Apache-2.0 | [96](#notice-96), [97](#notice-97) |
-| `slab` | 0.4.12 | MIT | [208](#notice-208) |
-| `slotmap` | 1.1.1 | Zlib | [209](#notice-209) |
-| `smallvec` | 1.16.6 | MIT OR Apache-2.0 | [5](#notice-5), [210](#notice-210) |
-| `smithay-client-toolkit` | 0.19.2 | MIT | [51](#notice-51) |
+| `siphasher` | 1.0.5 | MIT OR Apache-2.0 | [204](#notice-204), [23](#notice-23), [205](#notice-205) |
+| `skrifa` | 0.44.0 | MIT OR Apache-2.0 | [95](#notice-95), [96](#notice-96) |
+| `slab` | 0.4.12 | MIT | [206](#notice-206) |
+| `slotmap` | 1.1.1 | Zlib | [207](#notice-207) |
+| `smallvec` | 1.16.6 | MIT OR Apache-2.0 | [5](#notice-5), [208](#notice-208) |
+| `smithay-client-toolkit` | 0.19.2 | MIT | [50](#notice-50) |
 | `smol_str` | 0.2.2 | MIT OR Apache-2.0 | [5](#notice-5), [4](#notice-4) |
 | `spirv` | 0.3.0+sdk-1.3.268.0 | Apache-2.0 | [1](#notice-1) (standard text) |
-| `stable_deref_trait` | 1.2.1 | MIT OR Apache-2.0 | [5](#notice-5), [211](#notice-211) |
-| `stacker` | 0.1.25 | MIT OR Apache-2.0 | [5](#notice-5), [53](#notice-53) |
-| `static_assertions` | 1.1.0 | MIT OR Apache-2.0 | [24](#notice-24), [212](#notice-212) |
-| `strict-num` | 0.1.1 | MIT | [213](#notice-213) |
-| `strsim` | 0.11.1 | MIT | [214](#notice-214) |
-| `strum` | 0.26.3 | MIT | [215](#notice-215) |
-| `strum_macros` | 0.26.4 | MIT | [215](#notice-215) |
-| `swash` | 0.2.10 | Apache-2.0 OR MIT | [5](#notice-5), [216](#notice-216) |
+| `stable_deref_trait` | 1.2.1 | MIT OR Apache-2.0 | [5](#notice-5), [209](#notice-209) |
+| `stacker` | 0.1.25 | MIT OR Apache-2.0 | [5](#notice-5), [52](#notice-52) |
+| `static_assertions` | 1.1.0 | MIT OR Apache-2.0 | [23](#notice-23), [210](#notice-210) |
+| `strsim` | 0.11.1 | MIT | [211](#notice-211) |
+| `strum` | 0.26.3 | MIT | [212](#notice-212) |
+| `strum_macros` | 0.26.4 | MIT | [212](#notice-212) |
+| `swash` | 0.2.10 | Apache-2.0 OR MIT | [5](#notice-5), [213](#notice-213) |
 | `syn` | 1.0.109 | MIT OR Apache-2.0 | [5](#notice-5), [4](#notice-4) |
 | `syn` | 2.0.119 | MIT OR Apache-2.0 | [12](#notice-12), [4](#notice-4) |
 | `syn` | 3.0.10 | MIT OR Apache-2.0 | [12](#notice-12), [4](#notice-4) |
-| `synstructure` | 0.14.0 | MIT | [217](#notice-217) |
-| `target-features` | 0.1.6 | MIT OR Apache-2.0 | [24](#notice-24), [218](#notice-218) |
+| `synstructure` | 0.14.0 | MIT | [214](#notice-214) |
+| `target-features` | 0.1.6 | MIT OR Apache-2.0 | [23](#notice-23), [215](#notice-215) |
 | `termcolor` | 1.4.1 | Unlicense OR MIT | [7](#notice-7), [8](#notice-8), [9](#notice-9) |
-| `terminfo` | 0.9.0 | WTFPL | [219](#notice-219) |
-| `termios` | 0.3.3 | MIT | [220](#notice-220) |
-| `termwiz` | 0.24.0 | MIT | [90](#notice-90) |
+| `terminfo` | 0.9.0 | WTFPL | [216](#notice-216) |
+| `termios` | 0.3.3 | MIT | [217](#notice-217) |
+| `termwiz` | 0.24.0 | MIT | [89](#notice-89) |
 | `thiserror` | 1.0.69 | MIT OR Apache-2.0 | [12](#notice-12), [4](#notice-4) |
 | `thiserror` | 2.0.21 | MIT OR Apache-2.0 | [12](#notice-12), [4](#notice-4) |
 | `thiserror-impl` | 1.0.69 | MIT OR Apache-2.0 | [12](#notice-12), [4](#notice-4) |
 | `thiserror-impl` | 2.0.21 | MIT OR Apache-2.0 | [12](#notice-12), [4](#notice-4) |
-| `tiff` | 0.11.3 | MIT | [221](#notice-221) |
-| `tiny-skia` | 0.11.4 | BSD-3-Clause | [222](#notice-222) |
-| `tiny-skia-path` | 0.11.4 | BSD-3-Clause | [222](#notice-222) |
-| `tinystr` | 0.8.5 | Unicode-3.0 | [118](#notice-118) |
-| `tinyvec` | 1.13.3 | Zlib OR Apache-2.0 OR MIT | [24](#notice-24), [223](#notice-223), [49](#notice-49) |
-| `tokio` | 1.54.2 | MIT | [224](#notice-224) |
-| `toml` | 0.9.12+spec-1.1.0 | MIT OR Apache-2.0 | [37](#notice-37), [194](#notice-194) |
-| `toml_datetime` | 0.7.5+spec-1.1.0 | MIT OR Apache-2.0 | [37](#notice-37), [194](#notice-194) |
-| `toml_datetime` | 1.1.3+spec-1.1.0 | MIT OR Apache-2.0 | [193](#notice-193), [194](#notice-194) |
-| `toml_edit` | 0.25.21+spec-1.1.0 | MIT OR Apache-2.0 | [193](#notice-193), [194](#notice-194) |
-| `toml_parser` | 1.1.7+spec-1.1.0 | MIT OR Apache-2.0 | [193](#notice-193), [194](#notice-194) |
-| `toml_writer` | 1.2.0+spec-1.1.0 | MIT OR Apache-2.0 | [193](#notice-193), [194](#notice-194) |
-| `tracing` | 0.1.44 | MIT | [225](#notice-225) |
-| `tracing-core` | 0.1.37 | MIT | [225](#notice-225) |
-| `tree_magic_mini` | 3.2.2 | MIT | [226](#notice-226) |
-| `ttf-parser` | 0.25.1 | MIT OR Apache-2.0 | [5](#notice-5), [227](#notice-227) |
-| `type-map` | 0.5.1 | MIT/Apache-2.0 | [228](#notice-228), [229](#notice-229) |
-| `typenum` | 1.20.1 | MIT OR Apache-2.0 | [230](#notice-230), [231](#notice-231), [232](#notice-232) |
+| `tiff` | 0.11.3 | MIT | [218](#notice-218) |
+| `tinystr` | 0.8.5 | Unicode-3.0 | [117](#notice-117) |
+| `tinyvec` | 1.13.3 | Zlib OR Apache-2.0 OR MIT | [23](#notice-23), [219](#notice-219), [48](#notice-48) |
+| `tokio` | 1.54.2 | MIT | [220](#notice-220) |
+| `toml` | 0.9.12+spec-1.1.0 | MIT OR Apache-2.0 | [36](#notice-36), [192](#notice-192) |
+| `toml_datetime` | 0.7.5+spec-1.1.0 | MIT OR Apache-2.0 | [36](#notice-36), [192](#notice-192) |
+| `toml_datetime` | 1.1.3+spec-1.1.0 | MIT OR Apache-2.0 | [191](#notice-191), [192](#notice-192) |
+| `toml_edit` | 0.25.21+spec-1.1.0 | MIT OR Apache-2.0 | [191](#notice-191), [192](#notice-192) |
+| `toml_parser` | 1.1.7+spec-1.1.0 | MIT OR Apache-2.0 | [191](#notice-191), [192](#notice-192) |
+| `toml_writer` | 1.2.0+spec-1.1.0 | MIT OR Apache-2.0 | [191](#notice-191), [192](#notice-192) |
+| `tracing` | 0.1.44 | MIT | [221](#notice-221) |
+| `tracing-core` | 0.1.37 | MIT | [221](#notice-221) |
+| `tree_magic_mini` | 3.2.2 | MIT | [222](#notice-222) |
+| `ttf-parser` | 0.25.1 | MIT OR Apache-2.0 | [5](#notice-5), [223](#notice-223) |
+| `type-map` | 0.5.1 | MIT/Apache-2.0 | [224](#notice-224), [225](#notice-225) |
+| `typenum` | 1.20.1 | MIT OR Apache-2.0 | [226](#notice-226), [227](#notice-227), [228](#notice-228) |
 | `ucd-trie` | 0.1.8 | MIT OR Apache-2.0 | [5](#notice-5), [8](#notice-8) |
-| `unicode-ident` | 1.0.27 | (MIT OR Apache-2.0) AND Unicode-3.0 | [12](#notice-12), [4](#notice-4), [91](#notice-91) |
-| `unicode-normalization` | 0.1.26 | (MIT OR Apache-2.0) AND Unicode-3.0 | [5](#notice-5), [115](#notice-115), [91](#notice-91) |
-| `unicode-segmentation` | 1.14.0 | MIT OR Apache-2.0 | [5](#notice-5), [115](#notice-115) |
-| `unicode-width` | 0.2.3 | MIT OR Apache-2.0 | [5](#notice-5), [115](#notice-115) |
-| `url` | 2.5.9 | MIT OR Apache-2.0 | [5](#notice-5), [119](#notice-119) |
-| `utf8_iter` | 1.1.0 | Apache-2.0 OR MIT | [24](#notice-24), [233](#notice-233) |
-| `utf8parse` | 0.2.2 | Apache-2.0 OR MIT | [12](#notice-12), [234](#notice-234) |
-| `utf_types` | 1.0.0 | Apache-2.0 OR MIT | [24](#notice-24), [233](#notice-233) |
-| `uuid` | 1.29.3 | Apache-2.0 OR MIT | [5](#notice-5), [235](#notice-235) |
-| `v_frame` | 0.3.9 | BSD-2-Clause | [236](#notice-236) |
-| `version_check` | 0.9.5 | MIT/Apache-2.0 | [5](#notice-5), [237](#notice-237) |
-| `vtparse` | 0.7.0 | MIT | [90](#notice-90) |
+| `unicode-ident` | 1.0.27 | (MIT OR Apache-2.0) AND Unicode-3.0 | [12](#notice-12), [4](#notice-4), [90](#notice-90) |
+| `unicode-normalization` | 0.1.26 | (MIT OR Apache-2.0) AND Unicode-3.0 | [5](#notice-5), [114](#notice-114), [90](#notice-90) |
+| `unicode-segmentation` | 1.14.0 | MIT OR Apache-2.0 | [5](#notice-5), [114](#notice-114) |
+| `unicode-width` | 0.2.3 | MIT OR Apache-2.0 | [5](#notice-5), [114](#notice-114) |
+| `url` | 2.5.9 | MIT OR Apache-2.0 | [5](#notice-5), [118](#notice-118) |
+| `utf8_iter` | 1.1.0 | Apache-2.0 OR MIT | [23](#notice-23), [229](#notice-229) |
+| `utf8parse` | 0.2.2 | Apache-2.0 OR MIT | [12](#notice-12), [230](#notice-230) |
+| `utf_types` | 1.0.0 | Apache-2.0 OR MIT | [23](#notice-23), [229](#notice-229) |
+| `uuid` | 1.29.3 | Apache-2.0 OR MIT | [5](#notice-5), [231](#notice-231) |
+| `v_frame` | 0.3.9 | BSD-2-Clause | [232](#notice-232) |
+| `version_check` | 0.9.5 | MIT/Apache-2.0 | [5](#notice-5), [233](#notice-233) |
+| `vtparse` | 0.7.0 | MIT | [89](#notice-89) |
 | `walkdir` | 2.5.1 | Unlicense/MIT | [7](#notice-7), [8](#notice-8), [9](#notice-9) |
-| `wasip2` | 1.0.4+wasi-0.2.12 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | [5](#notice-5), [133](#notice-133), [4](#notice-4) |
-| `wasm-bindgen` | 0.2.130 | MIT OR Apache-2.0 | [5](#notice-5), [53](#notice-53) |
-| `wasm-bindgen-futures` | 0.4.80 | MIT OR Apache-2.0 | [5](#notice-5), [53](#notice-53) |
-| `wasm-bindgen-macro` | 0.2.130 | MIT OR Apache-2.0 | [5](#notice-5), [53](#notice-53) |
-| `wasm-bindgen-macro-support` | 0.2.130 | MIT OR Apache-2.0 | [5](#notice-5), [53](#notice-53) |
-| `wasm-bindgen-shared` | 0.2.130 | MIT OR Apache-2.0 | [5](#notice-5), [53](#notice-53) |
-| `wayland-backend` | 0.3.17 | MIT | [238](#notice-238) |
-| `wayland-client` | 0.31.15 | MIT | [238](#notice-238) |
-| `wayland-csd-frame` | 0.3.0 | MIT | [68](#notice-68) |
-| `wayland-cursor` | 0.31.14 | MIT | [238](#notice-238) |
-| `wayland-protocols` | 0.32.13 | MIT | [238](#notice-238) |
-| `wayland-protocols-plasma` | 0.3.12 | MIT | [238](#notice-238) |
-| `wayland-protocols-wlr` | 0.3.12 | MIT | [238](#notice-238) |
-| `wayland-scanner` | 0.31.11 | MIT | [238](#notice-238) |
-| `wayland-sys` | 0.31.11 | MIT | [238](#notice-238) |
-| `web-sys` | 0.3.107 | MIT OR Apache-2.0 | [5](#notice-5), [53](#notice-53) |
-| `web-time` | 1.1.0 | MIT OR Apache-2.0 | [239](#notice-239), [240](#notice-240) |
-| `weezl` | 0.1.12 | MIT OR Apache-2.0 | [5](#notice-5), [241](#notice-241) |
-| `wezterm-bidi` | 0.2.3 | MIT AND Unicode-DFS-2016 | [242](#notice-242) |
-| `wezterm-blob-leases` | 0.1.1 | MIT | [243](#notice-243) |
-| `wezterm-cell` | 0.1.0 | MIT | [244](#notice-244) |
-| `wezterm-char-props` | 0.1.3 | MIT | [244](#notice-244) |
-| `wezterm-color-types` | 0.3.0 | MIT | [245](#notice-245) |
-| `wezterm-dynamic` | 0.2.1 | MIT | [246](#notice-246) |
-| `wezterm-dynamic-derive` | 0.1.1 | MIT | [90](#notice-90) |
-| `wezterm-escape-parser` | 0.1.0 | MIT | [244](#notice-244) |
-| `wezterm-input-types` | 0.1.0 | MIT | [247](#notice-247) |
-| `wezterm-surface` | 0.1.0 | MIT | [244](#notice-244) |
-| `wezterm-term` | 0.1.0 | MIT | [90](#notice-90) |
-| `wgpu` | 25.0.2 | MIT OR Apache-2.0 | [1](#notice-1), [248](#notice-248) |
-| `wgpu-core` | 25.0.2 | MIT OR Apache-2.0 | [1](#notice-1), [248](#notice-248) |
-| `wgpu-core-deps-apple` | 25.0.0 | MIT OR Apache-2.0 | [150](#notice-150), [1](#notice-1) (standard text) |
-| `wgpu-core-deps-emscripten` | 25.0.0 | MIT OR Apache-2.0 | [150](#notice-150), [1](#notice-1) (standard text) |
-| `wgpu-core-deps-windows-linux-android` | 25.0.0 | MIT OR Apache-2.0 | [150](#notice-150), [1](#notice-1) (standard text) |
-| `wgpu-hal` | 25.0.2 | MIT OR Apache-2.0 | [1](#notice-1), [248](#notice-248) |
-| `wgpu-types` | 25.0.0 | MIT OR Apache-2.0 | [249](#notice-249), [250](#notice-250) |
-| `winapi` | 0.3.9 | MIT/Apache-2.0 | [37](#notice-37), [251](#notice-251) |
-| `winapi-i686-pc-windows-gnu` | 0.4.0 | MIT/Apache-2.0 | [252](#notice-252), [1](#notice-1) (standard text) |
-| `winapi-util` | 0.1.11 | Unlicense OR MIT | [7](#notice-7), [190](#notice-190), [9](#notice-9) |
-| `winapi-x86_64-pc-windows-gnu` | 0.4.0 | MIT/Apache-2.0 | [252](#notice-252), [1](#notice-1) (standard text) |
-| `windows` | 0.58.0 | MIT OR Apache-2.0 | [253](#notice-253), [254](#notice-254) |
-| `windows-core` | 0.58.0 | MIT OR Apache-2.0 | [253](#notice-253), [254](#notice-254) |
-| `windows-implement` | 0.58.0 | MIT OR Apache-2.0 | [253](#notice-253), [254](#notice-254) |
-| `windows-interface` | 0.58.0 | MIT OR Apache-2.0 | [253](#notice-253), [254](#notice-254) |
-| `windows-link` | 0.101.0 | MIT OR Apache-2.0 | [253](#notice-253), [254](#notice-254) |
-| `windows-link` | 0.2.1 | MIT OR Apache-2.0 | [253](#notice-253), [254](#notice-254) |
-| `windows-result` | 0.2.0 | MIT OR Apache-2.0 | [253](#notice-253), [254](#notice-254) |
-| `windows-strings` | 0.1.0 | MIT OR Apache-2.0 | [253](#notice-253), [254](#notice-254) |
-| `windows-sys` | 0.101.0 | MIT OR Apache-2.0 | [253](#notice-253), [254](#notice-254) |
-| `windows-sys` | 0.52.0 | MIT OR Apache-2.0 | [253](#notice-253), [254](#notice-254) |
-| `windows-sys` | 0.59.0 | MIT OR Apache-2.0 | [253](#notice-253), [254](#notice-254) |
-| `windows-sys` | 0.61.2 | MIT OR Apache-2.0 | [253](#notice-253), [254](#notice-254) |
-| `windows-targets` | 0.52.6 | MIT OR Apache-2.0 | [253](#notice-253), [254](#notice-254) |
-| `windows_aarch64_gnullvm` | 0.52.6 | MIT OR Apache-2.0 | [253](#notice-253), [254](#notice-254) |
-| `windows_aarch64_msvc` | 0.52.6 | MIT OR Apache-2.0 | [253](#notice-253), [254](#notice-254) |
-| `windows_i686_gnu` | 0.52.6 | MIT OR Apache-2.0 | [253](#notice-253), [254](#notice-254) |
-| `windows_i686_gnullvm` | 0.52.6 | MIT OR Apache-2.0 | [253](#notice-253), [254](#notice-254) |
-| `windows_i686_msvc` | 0.52.6 | MIT OR Apache-2.0 | [253](#notice-253), [254](#notice-254) |
-| `windows_x86_64_gnu` | 0.52.6 | MIT OR Apache-2.0 | [253](#notice-253), [254](#notice-254) |
-| `windows_x86_64_gnullvm` | 0.52.6 | MIT OR Apache-2.0 | [253](#notice-253), [254](#notice-254) |
-| `windows_x86_64_msvc` | 0.52.6 | MIT OR Apache-2.0 | [253](#notice-253), [254](#notice-254) |
-| `winit` | 0.30.13 | Apache-2.0 | [37](#notice-37) |
-| `winnow` | 0.7.15 | MIT | [255](#notice-255) |
-| `winnow` | 1.0.5 | MIT | [255](#notice-255) |
-| `winreg` | 0.10.1 | MIT | [256](#notice-256) |
-| `wit-bindgen` | 0.57.1 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | [5](#notice-5), [133](#notice-133), [4](#notice-4) |
-| `wl-clipboard-rs` | 0.9.5 | MIT OR Apache-2.0 | [5](#notice-5), [257](#notice-257) |
-| `writeable` | 0.6.4 | Unicode-3.0 | [118](#notice-118) |
+| `wasip2` | 1.0.4+wasi-0.2.12 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | [5](#notice-5), [132](#notice-132), [4](#notice-4) |
+| `wasm-bindgen` | 0.2.130 | MIT OR Apache-2.0 | [5](#notice-5), [52](#notice-52) |
+| `wasm-bindgen-futures` | 0.4.80 | MIT OR Apache-2.0 | [5](#notice-5), [52](#notice-52) |
+| `wasm-bindgen-macro` | 0.2.130 | MIT OR Apache-2.0 | [5](#notice-5), [52](#notice-52) |
+| `wasm-bindgen-macro-support` | 0.2.130 | MIT OR Apache-2.0 | [5](#notice-5), [52](#notice-52) |
+| `wasm-bindgen-shared` | 0.2.130 | MIT OR Apache-2.0 | [5](#notice-5), [52](#notice-52) |
+| `wayland-backend` | 0.3.17 | MIT | [234](#notice-234) |
+| `wayland-client` | 0.31.15 | MIT | [234](#notice-234) |
+| `wayland-csd-frame` | 0.3.0 | MIT | [67](#notice-67) |
+| `wayland-cursor` | 0.31.14 | MIT | [234](#notice-234) |
+| `wayland-protocols` | 0.32.13 | MIT | [234](#notice-234) |
+| `wayland-protocols-plasma` | 0.3.12 | MIT | [234](#notice-234) |
+| `wayland-protocols-wlr` | 0.3.12 | MIT | [234](#notice-234) |
+| `wayland-scanner` | 0.31.11 | MIT | [234](#notice-234) |
+| `wayland-sys` | 0.31.11 | MIT | [234](#notice-234) |
+| `web-sys` | 0.3.107 | MIT OR Apache-2.0 | [5](#notice-5), [52](#notice-52) |
+| `web-time` | 1.1.0 | MIT OR Apache-2.0 | [235](#notice-235), [236](#notice-236) |
+| `weezl` | 0.1.12 | MIT OR Apache-2.0 | [5](#notice-5), [237](#notice-237) |
+| `wezterm-bidi` | 0.2.3 | MIT AND Unicode-DFS-2016 | [238](#notice-238) |
+| `wezterm-blob-leases` | 0.1.1 | MIT | [239](#notice-239) |
+| `wezterm-cell` | 0.1.0 | MIT | [240](#notice-240) |
+| `wezterm-char-props` | 0.1.3 | MIT | [240](#notice-240) |
+| `wezterm-color-types` | 0.3.0 | MIT | [241](#notice-241) |
+| `wezterm-dynamic` | 0.2.1 | MIT | [242](#notice-242) |
+| `wezterm-dynamic-derive` | 0.1.1 | MIT | [89](#notice-89) |
+| `wezterm-escape-parser` | 0.1.0 | MIT | [240](#notice-240) |
+| `wezterm-input-types` | 0.1.0 | MIT | [243](#notice-243) |
+| `wezterm-surface` | 0.1.0 | MIT | [240](#notice-240) |
+| `wezterm-term` | 0.1.0 | MIT | [89](#notice-89) |
+| `wgpu` | 25.0.2 | MIT OR Apache-2.0 | [1](#notice-1), [244](#notice-244) |
+| `wgpu-core` | 25.0.2 | MIT OR Apache-2.0 | [1](#notice-1), [244](#notice-244) |
+| `wgpu-core-deps-apple` | 25.0.0 | MIT OR Apache-2.0 | [149](#notice-149), [1](#notice-1) (standard text) |
+| `wgpu-core-deps-emscripten` | 25.0.0 | MIT OR Apache-2.0 | [149](#notice-149), [1](#notice-1) (standard text) |
+| `wgpu-core-deps-windows-linux-android` | 25.0.0 | MIT OR Apache-2.0 | [149](#notice-149), [1](#notice-1) (standard text) |
+| `wgpu-hal` | 25.0.2 | MIT OR Apache-2.0 | [1](#notice-1), [244](#notice-244) |
+| `wgpu-types` | 25.0.0 | MIT OR Apache-2.0 | [245](#notice-245), [246](#notice-246) |
+| `winapi` | 0.3.9 | MIT/Apache-2.0 | [36](#notice-36), [247](#notice-247) |
+| `winapi-i686-pc-windows-gnu` | 0.4.0 | MIT/Apache-2.0 | [248](#notice-248), [1](#notice-1) (standard text) |
+| `winapi-util` | 0.1.11 | Unlicense OR MIT | [7](#notice-7), [189](#notice-189), [9](#notice-9) |
+| `winapi-x86_64-pc-windows-gnu` | 0.4.0 | MIT/Apache-2.0 | [248](#notice-248), [1](#notice-1) (standard text) |
+| `windows` | 0.58.0 | MIT OR Apache-2.0 | [249](#notice-249), [250](#notice-250) |
+| `windows-core` | 0.58.0 | MIT OR Apache-2.0 | [249](#notice-249), [250](#notice-250) |
+| `windows-implement` | 0.58.0 | MIT OR Apache-2.0 | [249](#notice-249), [250](#notice-250) |
+| `windows-interface` | 0.58.0 | MIT OR Apache-2.0 | [249](#notice-249), [250](#notice-250) |
+| `windows-link` | 0.101.0 | MIT OR Apache-2.0 | [249](#notice-249), [250](#notice-250) |
+| `windows-link` | 0.2.1 | MIT OR Apache-2.0 | [249](#notice-249), [250](#notice-250) |
+| `windows-result` | 0.2.0 | MIT OR Apache-2.0 | [249](#notice-249), [250](#notice-250) |
+| `windows-strings` | 0.1.0 | MIT OR Apache-2.0 | [249](#notice-249), [250](#notice-250) |
+| `windows-sys` | 0.101.0 | MIT OR Apache-2.0 | [249](#notice-249), [250](#notice-250) |
+| `windows-sys` | 0.52.0 | MIT OR Apache-2.0 | [249](#notice-249), [250](#notice-250) |
+| `windows-sys` | 0.59.0 | MIT OR Apache-2.0 | [249](#notice-249), [250](#notice-250) |
+| `windows-sys` | 0.61.2 | MIT OR Apache-2.0 | [249](#notice-249), [250](#notice-250) |
+| `windows-targets` | 0.52.6 | MIT OR Apache-2.0 | [249](#notice-249), [250](#notice-250) |
+| `windows_aarch64_gnullvm` | 0.52.6 | MIT OR Apache-2.0 | [249](#notice-249), [250](#notice-250) |
+| `windows_aarch64_msvc` | 0.52.6 | MIT OR Apache-2.0 | [249](#notice-249), [250](#notice-250) |
+| `windows_i686_gnu` | 0.52.6 | MIT OR Apache-2.0 | [249](#notice-249), [250](#notice-250) |
+| `windows_i686_gnullvm` | 0.52.6 | MIT OR Apache-2.0 | [249](#notice-249), [250](#notice-250) |
+| `windows_i686_msvc` | 0.52.6 | MIT OR Apache-2.0 | [249](#notice-249), [250](#notice-250) |
+| `windows_x86_64_gnu` | 0.52.6 | MIT OR Apache-2.0 | [249](#notice-249), [250](#notice-250) |
+| `windows_x86_64_gnullvm` | 0.52.6 | MIT OR Apache-2.0 | [249](#notice-249), [250](#notice-250) |
+| `windows_x86_64_msvc` | 0.52.6 | MIT OR Apache-2.0 | [249](#notice-249), [250](#notice-250) |
+| `winit` | 0.30.13 | Apache-2.0 | [36](#notice-36) |
+| `winnow` | 0.7.15 | MIT | [251](#notice-251) |
+| `winnow` | 1.0.5 | MIT | [251](#notice-251) |
+| `winreg` | 0.10.1 | MIT | [252](#notice-252) |
+| `wit-bindgen` | 0.57.1 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | [5](#notice-5), [132](#notice-132), [4](#notice-4) |
+| `wl-clipboard-rs` | 0.9.5 | MIT OR Apache-2.0 | [5](#notice-5), [253](#notice-253) |
+| `writeable` | 0.6.4 | Unicode-3.0 | [117](#notice-117) |
 | `x11-dl` | 2.21.0 | MIT | [4](#notice-4) |
-| `x11rb` | 0.13.2 | MIT OR Apache-2.0 | [24](#notice-24), [258](#notice-258) |
-| `x11rb-protocol` | 0.13.2 | MIT OR Apache-2.0 | [24](#notice-24), [258](#notice-258) |
-| `xcursor` | 0.3.12 | MIT | [259](#notice-259) |
-| `xkbcommon-dl` | 0.4.2 | MIT | [260](#notice-260) |
-| `xkeysym` | 0.2.1 | MIT OR Apache-2.0 OR Zlib | [261](#notice-261), [262](#notice-262), [263](#notice-263) |
-| `xml-rs` | 0.8.29 | MIT | [264](#notice-264) |
-| `y4m` | 0.8.0 | MIT | [265](#notice-265) |
-| `yazi` | 0.2.2 | Apache-2.0 OR MIT | [5](#notice-5), [266](#notice-266) |
-| `yoke` | 0.8.4 | Unicode-3.0 | [118](#notice-118) |
-| `yoke-derive` | 0.8.4 | Unicode-3.0 | [118](#notice-118) |
-| `zeno` | 0.3.3 | Apache-2.0 OR MIT | [5](#notice-5), [216](#notice-216) |
-| `zerocopy` | 0.8.66 | BSD-2-Clause OR Apache-2.0 OR MIT | [267](#notice-267), [268](#notice-268), [269](#notice-269) |
-| `zerocopy-derive` | 0.8.66 | BSD-2-Clause OR Apache-2.0 OR MIT | [267](#notice-267), [268](#notice-268), [269](#notice-269) |
-| `zerofrom` | 0.1.8 | Unicode-3.0 | [118](#notice-118) |
-| `zerofrom-derive` | 0.1.8 | Unicode-3.0 | [118](#notice-118) |
-| `zerotrie` | 0.2.5 | Unicode-3.0 | [118](#notice-118) |
-| `zerovec` | 0.11.9 | Unicode-3.0 | [118](#notice-118) |
-| `zerovec-derive` | 0.11.7 | Unicode-3.0 | [118](#notice-118) |
-| `zlib-rs` | 0.6.9 | Zlib | [270](#notice-270) |
-| `zune-core` | 0.5.4 | MIT OR Apache-2.0 OR Zlib | [24](#notice-24), [271](#notice-271), [272](#notice-272) |
-| `zune-inflate` | 0.2.54 | MIT OR Apache-2.0 OR Zlib | [123](#notice-123), [1](#notice-1), [72](#notice-72) (standard text) |
-| `zune-jpeg` | 0.5.15 | MIT OR Apache-2.0 OR Zlib | [24](#notice-24), [271](#notice-271), [272](#notice-272) |
+| `x11rb` | 0.13.2 | MIT OR Apache-2.0 | [23](#notice-23), [254](#notice-254) |
+| `x11rb-protocol` | 0.13.2 | MIT OR Apache-2.0 | [23](#notice-23), [254](#notice-254) |
+| `xcursor` | 0.3.12 | MIT | [255](#notice-255) |
+| `xkbcommon-dl` | 0.4.2 | MIT | [256](#notice-256) |
+| `xkeysym` | 0.2.1 | MIT OR Apache-2.0 OR Zlib | [257](#notice-257), [258](#notice-258), [259](#notice-259) |
+| `xml-rs` | 0.8.29 | MIT | [260](#notice-260) |
+| `y4m` | 0.8.0 | MIT | [261](#notice-261) |
+| `yazi` | 0.2.2 | Apache-2.0 OR MIT | [5](#notice-5), [262](#notice-262) |
+| `yoke` | 0.8.4 | Unicode-3.0 | [117](#notice-117) |
+| `yoke-derive` | 0.8.4 | Unicode-3.0 | [117](#notice-117) |
+| `zeno` | 0.3.3 | Apache-2.0 OR MIT | [5](#notice-5), [213](#notice-213) |
+| `zerocopy` | 0.8.66 | BSD-2-Clause OR Apache-2.0 OR MIT | [263](#notice-263), [264](#notice-264), [265](#notice-265) |
+| `zerocopy-derive` | 0.8.66 | BSD-2-Clause OR Apache-2.0 OR MIT | [263](#notice-263), [264](#notice-264), [265](#notice-265) |
+| `zerofrom` | 0.1.8 | Unicode-3.0 | [117](#notice-117) |
+| `zerofrom-derive` | 0.1.8 | Unicode-3.0 | [117](#notice-117) |
+| `zerotrie` | 0.2.5 | Unicode-3.0 | [117](#notice-117) |
+| `zerovec` | 0.11.9 | Unicode-3.0 | [117](#notice-117) |
+| `zerovec-derive` | 0.11.7 | Unicode-3.0 | [117](#notice-117) |
+| `zlib-rs` | 0.6.9 | Zlib | [266](#notice-266) |
+| `zune-core` | 0.5.4 | MIT OR Apache-2.0 OR Zlib | [23](#notice-23), [267](#notice-267), [268](#notice-268) |
+| `zune-inflate` | 0.2.54 | MIT OR Apache-2.0 OR Zlib | [122](#notice-122), [1](#notice-1), [71](#notice-71) (standard text) |
+| `zune-jpeg` | 0.5.15 | MIT OR Apache-2.0 OR Zlib | [23](#notice-23), [267](#notice-267), [268](#notice-268) |
 
 ## Licence texts
 
@@ -1942,39 +1937,6 @@ SOFTWARE.
 
 ### <a id="notice-22"></a>Notice 22
 
-Used by: arrayref 0.3.9.
-
-```text
-Copyright (c) 2015 David Roundy <roundyd@physics.oregonstate.edu>
-All rights reserved.
-
-Redistribution and use in source and binary forms, with or without
-modification, are permitted provided that the following conditions are
-met:
-
-1. Redistributions of source code must retain the above copyright
-   notice, this list of conditions and the following disclaimer.
-
-2. Redistributions in binary form must reproduce the above copyright
-   notice, this list of conditions and the following disclaimer in the
-   documentation and/or other materials provided with the
-   distribution.
-
-THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
-"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
-LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
-A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
-HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
-SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
-LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
-DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
-THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
-(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
-OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-```
-
-### <a id="notice-23"></a>Notice 23
-
 Used by: arrayvec 0.7.9.
 
 ```text
@@ -2005,7 +1967,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-24"></a>Notice 24
+### <a id="notice-23"></a>Notice 23
 
 Used by: as-raw-xcb-connection 1.0.1; codespan-reporting 0.12.0; imgref 1.12.3; multiversion 0.8.1; multiversion-macros 0.8.1; nohash-hasher 0.2.0; siphasher 1.0.5; static_assertions 1.1.0; target-features 0.1.6; tinyvec 1.13.3; utf8_iter 1.1.0; utf_types 1.0.0; x11rb 0.13.2; x11rb-protocol 0.13.2; zune-core 0.5.4; zune-jpeg 0.5.15.
 
@@ -2213,7 +2175,7 @@ Apache License
    limitations under the License.
 ```
 
-### <a id="notice-25"></a>Notice 25
+### <a id="notice-24"></a>Notice 24
 
 Used by: as-raw-xcb-connection 1.0.1.
 
@@ -2245,7 +2207,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-26"></a>Notice 26
+### <a id="notice-25"></a>Notice 25
 
 Used by: as-slice 0.2.1.
 
@@ -2277,7 +2239,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-27"></a>Notice 27
+### <a id="notice-26"></a>Notice 26
 
 Used by: ash 0.38.0+1.3.281.
 
@@ -2351,7 +2313,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-### <a id="notice-28"></a>Notice 28
+### <a id="notice-27"></a>Notice 27
 
 Used by: ash 0.38.0+1.3.281.
 
@@ -2383,7 +2345,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-29"></a>Notice 29
+### <a id="notice-28"></a>Notice 28
 
 Used by: atomic-waker 1.1.2.
 
@@ -2435,7 +2397,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-30"></a>Notice 30
+### <a id="notice-29"></a>Notice 29
 
 Used by: autocfg 1.5.1.
 
@@ -2467,7 +2429,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-31"></a>Notice 31
+### <a id="notice-30"></a>Notice 30
 
 Used by: av-scenechange 0.14.1.
 
@@ -2495,7 +2457,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### <a id="notice-32"></a>Notice 32
+### <a id="notice-31"></a>Notice 31
 
 Used by: av1-grain 0.2.5.
 
@@ -2527,7 +2489,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### <a id="notice-33"></a>Notice 33
+### <a id="notice-32"></a>Notice 32
 
 Used by: avif-serialize 0.8.9.
 
@@ -2563,7 +2525,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### <a id="notice-34"></a>Notice 34
+### <a id="notice-33"></a>Notice 33
 
 Used by: base64 0.22.1.
 
@@ -2591,7 +2553,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### <a id="notice-35"></a>Notice 35
+### <a id="notice-34"></a>Notice 34
 
 Used by: bit-set 0.8.0; bit-vec 0.8.0; downcast-rs 1.2.1; minimal-lexical 0.2.1; presser 0.3.1; qoi 0.4.1; shared_library 0.1.9.
 
@@ -2799,7 +2761,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-### <a id="notice-36"></a>Notice 36
+### <a id="notice-35"></a>Notice 35
 
 Used by: bit-set 0.8.0; bit-vec 0.8.0.
 
@@ -2831,7 +2793,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-37"></a>Notice 37
+### <a id="notice-36"></a>Notice 36
 
 Used by: bit_field 0.10.4; crc32fast 1.5.6; dpi 0.1.2; foreign-types 0.5.0; foreign-types-macros 0.2.4; foreign-types-shared 0.3.1; hex 0.4.3; jni-sys 0.3.1; jni-sys 0.4.1; no_std_io2 0.9.4; quick-error 2.0.1; toml 0.9.12+spec-1.1.0; toml_datetime 0.7.5+spec-1.1.0; winapi 0.3.9; winit 0.30.13.
 
@@ -3039,7 +3001,7 @@ Apache License
    limitations under the License.
 ```
 
-### <a id="notice-38"></a>Notice 38
+### <a id="notice-37"></a>Notice 37
 
 Used by: bit_field 0.10.4.
 
@@ -3067,7 +3029,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### <a id="notice-39"></a>Notice 39
+### <a id="notice-38"></a>Notice 38
 
 Used by: bitflags 1.3.2; bitflags 2.13.2; log 0.4.35; memmem 0.1.1; num-bigint 0.4.8; num-derive 0.4.2; num-integer 0.1.47; num-rational 0.4.2; num-traits 0.2.19; regex-automata 0.4.19; regex-syntax 0.8.12.
 
@@ -3099,7 +3061,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-40"></a>Notice 40
+### <a id="notice-39"></a>Notice 39
 
 Used by: bitstream-io 4.10.0.
 
@@ -3131,7 +3093,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-41"></a>Notice 41
+### <a id="notice-40"></a>Notice 40
 
 Used by: block 0.1.6; dispatch 0.2.0; malloc_buf 0.0.6; objc 0.2.7.
 
@@ -3159,7 +3121,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### <a id="notice-42"></a>Notice 42
+### <a id="notice-41"></a>Notice 41
 
 Used by: block-buffer 0.10.4; cpufeatures 0.2.17; crypto-common 0.1.7; digest 0.10.7; sha2 0.10.9.
 
@@ -3367,7 +3329,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-### <a id="notice-43"></a>Notice 43
+### <a id="notice-42"></a>Notice 42
 
 Used by: block-buffer 0.10.4.
 
@@ -3399,7 +3361,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-44"></a>Notice 44
+### <a id="notice-43"></a>Notice 43
 
 Used by: block2 0.5.1; objc2 0.5.3.
 
@@ -3427,7 +3389,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### <a id="notice-45"></a>Notice 45
+### <a id="notice-44"></a>Notice 44
 
 Used by: built 0.8.1.
 
@@ -3455,7 +3417,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### <a id="notice-46"></a>Notice 46
+### <a id="notice-45"></a>Notice 45
 
 Used by: bumpalo 3.20.4.
 
@@ -3487,7 +3449,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-47"></a>Notice 47
+### <a id="notice-46"></a>Notice 46
 
 Used by: bytemuck 1.25.2; bytemuck_derive 1.12.1.
 
@@ -3555,7 +3517,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-### <a id="notice-48"></a>Notice 48
+### <a id="notice-47"></a>Notice 47
 
 Used by: bytemuck 1.25.2; bytemuck_derive 1.12.1.
 
@@ -3571,7 +3533,7 @@ The above copyright notice and this permission notice (including the next paragr
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-49"></a>Notice 49
+### <a id="notice-48"></a>Notice 48
 
 Used by: bytemuck 1.25.2; bytemuck_derive 1.12.1; tinyvec 1.13.3.
 
@@ -3589,7 +3551,7 @@ Permission is granted to anyone to use this software for any purpose, including 
 3. This notice may not be removed or altered from any source distribution.
 ```
 
-### <a id="notice-50"></a>Notice 50
+### <a id="notice-49"></a>Notice 49
 
 Used by: bytes 1.12.2.
 
@@ -3621,7 +3583,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-51"></a>Notice 51
+### <a id="notice-50"></a>Notice 50
 
 Used by: calloop 0.13.0; smithay-client-toolkit 0.19.2.
 
@@ -3647,7 +3609,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### <a id="notice-52"></a>Notice 52
+### <a id="notice-51"></a>Notice 51
 
 Used by: calloop-wayland-source 0.3.0.
 
@@ -3673,7 +3635,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### <a id="notice-53"></a>Notice 53
+### <a id="notice-52"></a>Notice 52
 
 Used by: cc 1.14.0; cfg-if 1.0.5; find-msvc-tools 0.1.18; humansize 2.1.3; jobserver 0.1.35; js-sys 0.3.107; pkg-config 0.3.34; scoped-tls 1.0.1; stacker 0.1.25; wasm-bindgen 0.2.130; wasm-bindgen-futures 0.4.80; wasm-bindgen-macro 0.2.130; wasm-bindgen-macro-support 0.2.130; wasm-bindgen-shared 0.2.130; web-sys 0.3.107.
 
@@ -3705,7 +3667,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-54"></a>Notice 54
+### <a id="notice-53"></a>Notice 53
 
 Used by: cfg_aliases 0.1.1; cfg_aliases 0.2.2.
 
@@ -3721,7 +3683,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-55"></a>Notice 55
+### <a id="notice-54"></a>Notice 54
 
 Used by: cfg_aliases 0.1.1; cfg_aliases 0.2.2.
 
@@ -3754,7 +3716,7 @@ The `cfg_aliases!` macro uses a lot of the code from [`tectonic_cfg_support::tar
 ---
 ```
 
-### <a id="notice-56"></a>Notice 56
+### <a id="notice-55"></a>Notice 55
 
 Used by: clipboard-win 5.5.0; error-code 3.4.0.
 
@@ -3784,7 +3746,7 @@ ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-57"></a>Notice 57
+### <a id="notice-56"></a>Notice 56
 
 Used by: color_quant 1.1.0.
 
@@ -3812,7 +3774,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### <a id="notice-58"></a>Notice 58
+### <a id="notice-57"></a>Notice 57
 
 Used by: combine 4.6.10.
 
@@ -3840,7 +3802,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### <a id="notice-59"></a>Notice 59
+### <a id="notice-58"></a>Notice 58
 
 Used by: core-foundation 0.9.4; core-foundation-sys 0.8.7; core-graphics 0.23.2; core-graphics-types 0.1.3; euclid 0.22.14.
 
@@ -3872,7 +3834,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-60"></a>Notice 60
+### <a id="notice-59"></a>Notice 59
 
 Used by: cpufeatures 0.2.17.
 
@@ -3904,7 +3866,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-61"></a>Notice 61
+### <a id="notice-60"></a>Notice 60
 
 Used by: crc32fast 1.5.6.
 
@@ -3932,7 +3894,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### <a id="notice-62"></a>Notice 62
+### <a id="notice-61"></a>Notice 61
 
 Used by: crossbeam-deque 0.8.8; crossbeam-epoch 0.9.21; crossbeam-utils 0.8.23.
 
@@ -3966,7 +3928,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-63"></a>Notice 63
+### <a id="notice-62"></a>Notice 62
 
 Used by: crunchy 0.2.4.
 
@@ -3994,7 +3956,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### <a id="notice-64"></a>Notice 64
+### <a id="notice-63"></a>Notice 63
 
 Used by: crypto-common 0.1.7.
 
@@ -4026,7 +3988,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-65"></a>Notice 65
+### <a id="notice-64"></a>Notice 64
 
 Used by: csscolorparser 0.6.2.
 
@@ -4234,7 +4196,7 @@ Apache License
    limitations under the License.
 ```
 
-### <a id="notice-66"></a>Notice 66
+### <a id="notice-65"></a>Notice 65
 
 Used by: csscolorparser 0.6.2.
 
@@ -4262,7 +4224,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### <a id="notice-67"></a>Notice 67
+### <a id="notice-66"></a>Notice 66
 
 Used by: cursor-icon 1.2.0.
 
@@ -4470,7 +4432,7 @@ Apache License
    limitations under the License.
 ```
 
-### <a id="notice-68"></a>Notice 68
+### <a id="notice-67"></a>Notice 67
 
 Used by: cursor-icon 1.2.0; wayland-csd-frame 0.3.0.
 
@@ -4496,7 +4458,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### <a id="notice-69"></a>Notice 69
+### <a id="notice-68"></a>Notice 68
 
 Used by: cursor-icon 1.2.0.
 
@@ -4514,7 +4476,7 @@ Permission is granted to anyone to use this software for any purpose, including 
 3. This notice may not be removed or altered from any source distribution.
 ```
 
-### <a id="notice-70"></a>Notice 70
+### <a id="notice-69"></a>Notice 69
 
 Used by: deltae 0.3.2.
 
@@ -4541,7 +4503,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-71"></a>Notice 71
+### <a id="notice-70"></a>Notice 70
 
 Used by: digest 0.10.7.
 
@@ -4573,7 +4535,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-72"></a>Notice 72
+### <a id="notice-71"></a>Notice 71
 
 Used by: dispatch2 0.3.1; glow 0.16.0; objc2-app-kit 0.3.2; objc2-core-foundation 0.3.2; objc2-core-graphics 0.3.2; objc2-io-surface 0.3.2; zune-inflate 0.2.54.
 
@@ -4595,7 +4557,7 @@ freely, subject to the following restrictions:
 3. This notice may not be removed or altered from any source distribution.
 ```
 
-### <a id="notice-73"></a>Notice 73
+### <a id="notice-72"></a>Notice 72
 
 Used by: dispatch2 0.3.1.
 
@@ -4623,7 +4585,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### <a id="notice-74"></a>Notice 74
+### <a id="notice-73"></a>Notice 73
 
 Used by: dlib 0.5.3.
 
@@ -4649,7 +4611,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### <a id="notice-75"></a>Notice 75
+### <a id="notice-74"></a>Notice 74
 
 Used by: document-features 0.2.12.
 
@@ -4729,7 +4691,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-### <a id="notice-76"></a>Notice 76
+### <a id="notice-75"></a>Notice 75
 
 Used by: document-features 0.2.12.
 
@@ -4755,7 +4717,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### <a id="notice-77"></a>Notice 77
+### <a id="notice-76"></a>Notice 76
 
 Used by: downcast-rs 1.2.1.
 
@@ -4787,7 +4749,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-78"></a>Notice 78
+### <a id="notice-77"></a>Notice 77
 
 Used by: dpi 0.1.2.
 
@@ -4845,7 +4807,7 @@ have been licensed under extremely permissive terms.
 ------------------------------------------------------------------------------
 ```
 
-### <a id="notice-79"></a>Notice 79
+### <a id="notice-78"></a>Notice 78
 
 Used by: ecolor 0.32.3.
 
@@ -4873,7 +4835,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### <a id="notice-80"></a>Notice 80
+### <a id="notice-79"></a>Notice 79
 
 Used by: egui 0.32.3; egui-winit 0.32.3; emath 0.32.3; epaint 0.32.3.
 
@@ -4901,7 +4863,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### <a id="notice-81"></a>Notice 81
+### <a id="notice-80"></a>Notice 80
 
 Used by: egui-wgpu 0.32.3.
 
@@ -4929,7 +4891,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### <a id="notice-82"></a>Notice 82
+### <a id="notice-81"></a>Notice 81
 
 Used by: either 1.19.0; itertools 0.14.0; petgraph 0.8.3.
 
@@ -4961,7 +4923,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-83"></a>Notice 83
+### <a id="notice-82"></a>Notice 82
 
 Used by: equator 0.4.2; equator-macro 0.4.2.
 
@@ -4989,7 +4951,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### <a id="notice-84"></a>Notice 84
+### <a id="notice-83"></a>Notice 83
 
 Used by: equivalent 1.0.3.
 
@@ -5021,7 +4983,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-85"></a>Notice 85
+### <a id="notice-84"></a>Notice 84
 
 Used by: errno 0.3.15.
 
@@ -5053,7 +5015,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-86"></a>Notice 86
+### <a id="notice-85"></a>Notice 85
 
 Used by: exr 1.74.3.
 
@@ -5093,7 +5055,7 @@ Redistribution and use in source and binary forms, with or without modification,
 THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### <a id="notice-87"></a>Notice 87
+### <a id="notice-86"></a>Notice 86
 
 Used by: fancy-regex 0.14.0.
 
@@ -5121,7 +5083,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### <a id="notice-88"></a>Notice 88
+### <a id="notice-87"></a>Notice 87
 
 Used by: fax 0.2.7.
 
@@ -5135,7 +5097,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-89"></a>Notice 89
+### <a id="notice-88"></a>Notice 88
 
 Used by: fdeflate 0.3.7; image 0.25.10; image-webp 0.2.5.
 
@@ -5167,7 +5129,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-90"></a>Notice 90
+### <a id="notice-89"></a>Notice 89
 
 Used by: filedescriptor 0.8.3; portable-pty 0.9.0; termwiz 0.24.0; vtparse 0.7.0; wezterm-dynamic-derive 0.1.1; wezterm-term 0.1.0.
 
@@ -5195,7 +5157,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### <a id="notice-91"></a>Notice 91
+### <a id="notice-90"></a>Notice 90
 
 Used by: finl_unicode 1.3.0; unicode-ident 1.0.27; unicode-normalization 0.1.26.
 
@@ -5241,7 +5203,7 @@ dealings in these Data Files or Software without prior written
 authorization of the copyright holder.
 ```
 
-### <a id="notice-92"></a>Notice 92
+### <a id="notice-91"></a>Notice 91
 
 Used by: fixedbitset 0.4.2; fixedbitset 0.5.9.
 
@@ -5273,7 +5235,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-93"></a>Notice 93
+### <a id="notice-92"></a>Notice 92
 
 Used by: flate2 1.1.11.
 
@@ -5305,7 +5267,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-94"></a>Notice 94
+### <a id="notice-93"></a>Notice 93
 
 Used by: fnv 1.0.7.
 
@@ -5337,7 +5299,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-95"></a>Notice 95
+### <a id="notice-94"></a>Notice 94
 
 Used by: foldhash 0.1.5; foldhash 0.2.0.
 
@@ -5363,7 +5325,7 @@ the following restrictions:
 3. This notice may not be removed or altered from any source distribution.
 ```
 
-### <a id="notice-96"></a>Notice 96
+### <a id="notice-95"></a>Notice 95
 
 Used by: font-types 0.12.7; read-fonts 0.41.0; skrifa 0.44.0.
 
@@ -5437,7 +5399,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-### <a id="notice-97"></a>Notice 97
+### <a id="notice-96"></a>Notice 96
 
 Used by: font-types 0.12.7; read-fonts 0.41.0; skrifa 0.44.0.
 
@@ -5469,7 +5431,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-98"></a>Notice 98
+### <a id="notice-97"></a>Notice 97
 
 Used by: fontconfig-parser 0.5.9.
 
@@ -5497,7 +5459,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### <a id="notice-99"></a>Notice 99
+### <a id="notice-98"></a>Notice 98
 
 Used by: fontdb 0.24.0.
 
@@ -5525,7 +5487,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### <a id="notice-100"></a>Notice 100
+### <a id="notice-99"></a>Notice 99
 
 Used by: foreign-types 0.5.0; foreign-types-macros 0.2.4; foreign-types-shared 0.3.1.
 
@@ -5551,7 +5513,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### <a id="notice-101"></a>Notice 101
+### <a id="notice-100"></a>Notice 100
 
 Used by: form_urlencoded 1.2.3.
 
@@ -5583,7 +5545,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-102"></a>Notice 102
+### <a id="notice-101"></a>Notice 101
 
 Used by: futures-core 0.3.34; futures-task 0.3.34; futures-util 0.3.34.
 
@@ -5792,7 +5754,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-### <a id="notice-103"></a>Notice 103
+### <a id="notice-102"></a>Notice 102
 
 Used by: futures-core 0.3.34; futures-task 0.3.34; futures-util 0.3.34.
 
@@ -5825,7 +5787,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-104"></a>Notice 104
+### <a id="notice-103"></a>Notice 103
 
 Used by: generic-array 0.14.7.
 
@@ -5853,7 +5815,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### <a id="notice-105"></a>Notice 105
+### <a id="notice-104"></a>Notice 104
 
 Used by: getrandom 0.3.4; getrandom 0.4.4.
 
@@ -6061,7 +6023,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-### <a id="notice-106"></a>Notice 106
+### <a id="notice-105"></a>Notice 105
 
 Used by: getrandom 0.3.4.
 
@@ -6094,7 +6056,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-107"></a>Notice 107
+### <a id="notice-106"></a>Notice 106
 
 Used by: getrandom 0.4.4.
 
@@ -6127,7 +6089,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-108"></a>Notice 108
+### <a id="notice-107"></a>Notice 107
 
 Used by: gif 0.14.2.
 
@@ -6155,7 +6117,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### <a id="notice-109"></a>Notice 109
+### <a id="notice-108"></a>Notice 108
 
 Used by: glutin_wgl_sys 0.6.1.
 
@@ -6363,7 +6325,7 @@ Apache License
    limitations under the License.
 ```
 
-### <a id="notice-110"></a>Notice 110
+### <a id="notice-109"></a>Notice 109
 
 Used by: gpu-alloc 0.6.2; gpu-alloc-types 0.3.1.
 
@@ -6391,7 +6353,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### <a id="notice-111"></a>Notice 111
+### <a id="notice-110"></a>Notice 110
 
 Used by: gpu-allocator 0.27.0.
 
@@ -6599,7 +6561,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-### <a id="notice-112"></a>Notice 112
+### <a id="notice-111"></a>Notice 111
 
 Used by: gpu-allocator 0.27.0.
 
@@ -6613,7 +6575,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-113"></a>Notice 113
+### <a id="notice-112"></a>Notice 112
 
 Used by: gpu-descriptor 0.3.2; gpu-descriptor-types 0.2.0.
 
@@ -6641,7 +6603,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### <a id="notice-114"></a>Notice 114
+### <a id="notice-113"></a>Notice 113
 
 Used by: hashbrown 0.15.5; hashbrown 0.16.1; hashbrown 0.17.2.
 
@@ -6673,7 +6635,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-115"></a>Notice 115
+### <a id="notice-114"></a>Notice 114
 
 Used by: heck 0.5.0; unicode-normalization 0.1.26; unicode-segmentation 1.14.0; unicode-width 0.2.3.
 
@@ -6705,7 +6667,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-116"></a>Notice 116
+### <a id="notice-115"></a>Notice 115
 
 Used by: hex 0.4.3.
 
@@ -6732,7 +6694,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### <a id="notice-117"></a>Notice 117
+### <a id="notice-116"></a>Notice 116
 
 Used by: hexf-parse 0.2.1; imgref 1.12.3.
 
@@ -6860,7 +6822,7 @@ express Statement of Purpose.
     this CC0 or use of the Work.
 ```
 
-### <a id="notice-118"></a>Notice 118
+### <a id="notice-117"></a>Notice 117
 
 Used by: icu_collections 2.4.0; icu_locale_core 2.4.0; icu_normalizer 2.4.0; icu_normalizer_data 2.4.0; icu_properties 2.4.0; icu_properties_data 2.4.0; icu_provider 2.4.0; litemap 0.8.3; potential_utf 0.1.6; tinystr 0.8.5; writeable 0.6.4; yoke 0.8.4; yoke-derive 0.8.4; zerofrom 0.1.8; zerofrom-derive 0.1.8; zerotrie 0.2.5; zerovec 0.11.9; zerovec-derive 0.11.7.
 
@@ -6913,7 +6875,7 @@ Portions of ICU4X may have been adapted from ICU4C and/or ICU4J.
 ICU 1.8.1 to ICU 57.1 © 1995-2016 International Business Machines Corporation and others.
 ```
 
-### <a id="notice-119"></a>Notice 119
+### <a id="notice-118"></a>Notice 118
 
 Used by: idna 1.1.0; percent-encoding 2.3.2; url 2.5.9.
 
@@ -6945,7 +6907,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-120"></a>Notice 120
+### <a id="notice-119"></a>Notice 119
 
 Used by: idna_adapter 1.2.2.
 
@@ -6977,7 +6939,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-121"></a>Notice 121
+### <a id="notice-120"></a>Notice 120
 
 Used by: indexmap 2.14.2.
 
@@ -7009,7 +6971,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-122"></a>Notice 122
+### <a id="notice-121"></a>Notice 121
 
 Used by: jni 0.22.4.
 
@@ -7037,7 +6999,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### <a id="notice-123"></a>Notice 123
+### <a id="notice-122"></a>Notice 122
 
 Used by: jni-macros 0.22.4; objc2-app-kit 0.2.2; objc2-app-kit 0.3.2; objc2-cloud-kit 0.2.2; objc2-contacts 0.2.2; objc2-core-data 0.2.2; objc2-core-foundation 0.3.2; objc2-core-graphics 0.3.2; objc2-core-image 0.2.2; objc2-core-location 0.2.2; objc2-foundation 0.2.2; objc2-foundation 0.3.2; objc2-io-surface 0.3.2; objc2-link-presentation 0.2.2; objc2-metal 0.2.2; objc2-quartz-core 0.2.2; objc2-symbols 0.2.2; objc2-ui-kit 0.2.2; objc2-uniform-type-identifiers 0.2.2; objc2-user-notifications 0.2.2; r-efi 5.3.0; r-efi 7.2.0; zune-inflate 0.2.54.
 
@@ -7065,7 +7027,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### <a id="notice-124"></a>Notice 124
+### <a id="notice-123"></a>Notice 123
 
 Used by: jni-sys 0.3.1; jni-sys 0.4.1.
 
@@ -7091,7 +7053,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### <a id="notice-125"></a>Notice 125
+### <a id="notice-124"></a>Notice 124
 
 Used by: jni-sys-macros 0.4.1.
 
@@ -7119,7 +7081,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### <a id="notice-126"></a>Notice 126
+### <a id="notice-125"></a>Notice 125
 
 Used by: lab 0.11.0.
 
@@ -7147,7 +7109,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### <a id="notice-127"></a>Notice 127
+### <a id="notice-126"></a>Notice 126
 
 Used by: lebe 0.5.3.
 
@@ -7180,7 +7142,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE
 USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### <a id="notice-128"></a>Notice 128
+### <a id="notice-127"></a>Notice 127
 
 Used by: libc 0.2.191.
 
@@ -7212,7 +7174,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-129"></a>Notice 129
+### <a id="notice-128"></a>Notice 128
 
 Used by: libfuzzer-sys 0.4.13; metal 0.31.0; rayon 1.12.0; rayon-core 1.13.0.
 
@@ -7244,7 +7206,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-130"></a>Notice 130
+### <a id="notice-129"></a>Notice 129
 
 Used by: libloading 0.8.9.
 
@@ -7263,7 +7225,7 @@ NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE US
 THIS SOFTWARE.
 ```
 
-### <a id="notice-131"></a>Notice 131
+### <a id="notice-130"></a>Notice 130
 
 Used by: libm 0.2.16.
 
@@ -7528,7 +7490,7 @@ have been licensed under extremely permissive terms.
 Copyright notices are retained in src/* files where relevant.
 ```
 
-### <a id="notice-132"></a>Notice 132
+### <a id="notice-131"></a>Notice 131
 
 Used by: libredox 0.1.25.
 
@@ -7556,7 +7518,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### <a id="notice-133"></a>Notice 133
+### <a id="notice-132"></a>Notice 132
 
 Used by: linux-raw-sys 0.12.1; linux-raw-sys 0.4.15; rustix 0.38.44; rustix 1.1.6; wasip2 1.0.4+wasi-0.2.12; wit-bindgen 0.57.1.
 
@@ -7781,7 +7743,7 @@ the License, but only in their entirety and only with respect to the Combined
 Software.
 ```
 
-### <a id="notice-134"></a>Notice 134
+### <a id="notice-133"></a>Notice 133
 
 Used by: litrs 1.1.0.
 
@@ -7813,7 +7775,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-135"></a>Notice 135
+### <a id="notice-134"></a>Notice 134
 
 Used by: lock_api 0.4.14; parking_lot 0.12.5; parking_lot_core 0.9.12; rustc_version 0.4.1.
 
@@ -7845,7 +7807,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-136"></a>Notice 136
+### <a id="notice-135"></a>Notice 135
 
 Used by: loop9 0.1.5.
 
@@ -7859,7 +7821,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED “AS IS”, WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-137"></a>Notice 137
+### <a id="notice-136"></a>Notice 136
 
 Used by: lru 0.16.4.
 
@@ -7887,7 +7849,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### <a id="notice-138"></a>Notice 138
+### <a id="notice-137"></a>Notice 137
 
 Used by: maybe-rayon 0.1.1.
 
@@ -7915,7 +7877,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### <a id="notice-139"></a>Notice 139
+### <a id="notice-138"></a>Notice 138
 
 Used by: memmap2 0.9.12.
 
@@ -8123,7 +8085,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-### <a id="notice-140"></a>Notice 140
+### <a id="notice-139"></a>Notice 139
 
 Used by: memmap2 0.9.12.
 
@@ -8156,7 +8118,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-141"></a>Notice 141
+### <a id="notice-140"></a>Notice 140
 
 Used by: minimal-lexical 0.2.1.
 
@@ -8200,7 +8162,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### <a id="notice-142"></a>Notice 142
+### <a id="notice-141"></a>Notice 141
 
 Used by: miniz_oxide 0.7.4.
 
@@ -8228,7 +8190,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### <a id="notice-143"></a>Notice 143
+### <a id="notice-142"></a>Notice 142
 
 Used by: miniz_oxide 0.7.4.
 
@@ -8246,7 +8208,7 @@ Permission is granted to anyone to use this software for any purpose, including 
 3. This notice may not be removed or altered from any source distribution.
 ```
 
-### <a id="notice-144"></a>Notice 144
+### <a id="notice-143"></a>Notice 143
 
 Used by: miniz_oxide 0.8.9; miniz_oxide 0.9.1.
 
@@ -8258,6 +8220,37 @@ Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC
 Copyright (c) 2017 Frommi
 Copyright (c) 2017-2024 oyvindln
 
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+### <a id="notice-144"></a>Notice 144
+
+Used by: miniz_oxide 0.8.9; miniz_oxide 0.9.1.
+
+```text
+MIT License
+
+Copyright 2013-2014 RAD Game Tools and Valve Software
+Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC
+Copyright (c) 2017 Frommi
+Copyright (c) 2017-2024 oyvindln
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -8283,37 +8276,6 @@ SOFTWARE.
 Used by: miniz_oxide 0.8.9; miniz_oxide 0.9.1.
 
 ```text
-MIT License
-
-Copyright 2013-2014 RAD Game Tools and Valve Software
-Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC
-Copyright (c) 2017 Frommi
-Copyright (c) 2017-2024 oyvindln
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-```
-
-### <a id="notice-146"></a>Notice 146
-
-Used by: miniz_oxide 0.8.9; miniz_oxide 0.9.1.
-
-```text
 Copyright 2013-2014 RAD Game Tools and Valve Software
 Copyright 2010-2014 Rich Geldreich and Tenacious Software LLC
 Copyright (c) 2020 Frommi
@@ -8330,7 +8292,7 @@ Permission is granted to anyone to use this software for any purpose, including 
 3. This notice may not be removed or altered from any source distribution.
 ```
 
-### <a id="notice-147"></a>Notice 147
+### <a id="notice-146"></a>Notice 146
 
 Used by: moxcms 0.8.2; pxfm 0.2.1.
 
@@ -8538,7 +8500,7 @@ Apache License
    limitations under the License.
 ```
 
-### <a id="notice-148"></a>Notice 148
+### <a id="notice-147"></a>Notice 147
 
 Used by: moxcms 0.8.2; pxfm 0.2.1.
 
@@ -8571,7 +8533,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### <a id="notice-149"></a>Notice 149
+### <a id="notice-148"></a>Notice 148
 
 Used by: multiversion 0.8.1; multiversion-macros 0.8.1.
 
@@ -8585,7 +8547,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-150"></a>Notice 150
+### <a id="notice-149"></a>Notice 149
 
 Used by: naga 25.0.1; wgpu-core-deps-apple 25.0.0; wgpu-core-deps-emscripten 25.0.0; wgpu-core-deps-windows-linux-android 25.0.0.
 
@@ -8613,7 +8575,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### <a id="notice-151"></a>Notice 151
+### <a id="notice-150"></a>Notice 150
 
 Used by: ndk 0.9.0.
 
@@ -8641,7 +8603,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### <a id="notice-152"></a>Notice 152
+### <a id="notice-151"></a>Notice 151
 
 Used by: ndk-context 0.1.1; ndk-sys 0.5.0+25.2.9519653; ndk-sys 0.6.0+11769913.
 
@@ -8669,7 +8631,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### <a id="notice-153"></a>Notice 153
+### <a id="notice-152"></a>Notice 152
 
 Used by: new_debug_unreachable 1.0.6; ordered-float 4.6.0.
 
@@ -8701,7 +8663,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-154"></a>Notice 154
+### <a id="notice-153"></a>Notice 153
 
 Used by: nix 0.28.0; nix 0.29.0.
 
@@ -8729,7 +8691,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### <a id="notice-155"></a>Notice 155
+### <a id="notice-154"></a>Notice 154
 
 Used by: no_std_io2 0.9.4.
 
@@ -8755,7 +8717,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### <a id="notice-156"></a>Notice 156
+### <a id="notice-155"></a>Notice 155
 
 Used by: nohash-hasher 0.2.0.
 
@@ -8780,7 +8742,7 @@ WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-157"></a>Notice 157
+### <a id="notice-156"></a>Notice 156
 
 Used by: nom 7.1.3; nom 8.0.0.
 
@@ -8807,7 +8769,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-158"></a>Notice 158
+### <a id="notice-157"></a>Notice 157
 
 Used by: noop_proc_macro 0.3.0.
 
@@ -8835,7 +8797,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### <a id="notice-159"></a>Notice 159
+### <a id="notice-158"></a>Notice 158
 
 Used by: num_enum 0.7.6; num_enum_derive 0.7.6.
 
@@ -8869,7 +8831,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### <a id="notice-160"></a>Notice 160
+### <a id="notice-159"></a>Notice 159
 
 Used by: objc-sys 0.3.5; objc2 0.6.5; objc2-encode 4.1.0.
 
@@ -8897,7 +8859,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### <a id="notice-161"></a>Notice 161
+### <a id="notice-160"></a>Notice 160
 
 Used by: object 0.39.1.
 
@@ -8929,7 +8891,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-162"></a>Notice 162
+### <a id="notice-161"></a>Notice 161
 
 Used by: orbclient 0.3.55.
 
@@ -8957,7 +8919,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### <a id="notice-163"></a>Notice 163
+### <a id="notice-162"></a>Notice 162
 
 Used by: os_pipe 1.2.4.
 
@@ -8983,7 +8945,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### <a id="notice-164"></a>Notice 164
+### <a id="notice-163"></a>Notice 163
 
 Used by: pest_stack_guard 1.0.1.
 
@@ -9191,7 +9153,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-### <a id="notice-165"></a>Notice 165
+### <a id="notice-164"></a>Notice 164
 
 Used by: phf 0.11.3; phf_codegen 0.11.3; phf_generator 0.11.3; phf_macros 0.11.3; phf_shared 0.11.3.
 
@@ -9218,7 +9180,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-166"></a>Notice 166
+### <a id="notice-165"></a>Notice 165
 
 Used by: plain 0.2.3.
 
@@ -9250,7 +9212,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-167"></a>Notice 167
+### <a id="notice-166"></a>Notice 166
 
 Used by: png 0.18.1.
 
@@ -9282,7 +9244,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-168"></a>Notice 168
+### <a id="notice-167"></a>Notice 167
 
 Used by: pollster 1.0.3.
 
@@ -9314,7 +9276,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-169"></a>Notice 169
+### <a id="notice-168"></a>Notice 168
 
 Used by: ppv-lite86 0.2.21.
 
@@ -9522,7 +9484,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-### <a id="notice-170"></a>Notice 170
+### <a id="notice-169"></a>Notice 169
 
 Used by: ppv-lite86 0.2.21.
 
@@ -9554,7 +9516,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-171"></a>Notice 171
+### <a id="notice-170"></a>Notice 170
 
 Used by: presser 0.3.1.
 
@@ -9586,7 +9548,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-172"></a>Notice 172
+### <a id="notice-171"></a>Notice 171
 
 Used by: profiling 1.0.18; profiling-procmacros 1.0.18.
 
@@ -9614,7 +9576,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### <a id="notice-173"></a>Notice 173
+### <a id="notice-172"></a>Notice 172
 
 Used by: psm 0.1.32.
 
@@ -9822,7 +9784,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-### <a id="notice-174"></a>Notice 174
+### <a id="notice-173"></a>Notice 173
 
 Used by: psm 0.1.32.
 
@@ -9845,7 +9807,7 @@ DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE,
 OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-175"></a>Notice 175
+### <a id="notice-174"></a>Notice 174
 
 Used by: qoi 0.4.1.
 
@@ -9877,7 +9839,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-176"></a>Notice 176
+### <a id="notice-175"></a>Notice 175
 
 Used by: quick-error 2.0.1.
 
@@ -9903,7 +9865,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### <a id="notice-177"></a>Notice 177
+### <a id="notice-176"></a>Notice 176
 
 Used by: quick-xml 0.41.0.
 
@@ -9933,7 +9895,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### <a id="notice-178"></a>Notice 178
+### <a id="notice-177"></a>Notice 177
 
 Used by: rand 0.8.8; rand 0.9.5; rand_chacha 0.9.0.
 
@@ -10116,7 +10078,7 @@ TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
 END OF TERMS AND CONDITIONS
 ```
 
-### <a id="notice-179"></a>Notice 179
+### <a id="notice-178"></a>Notice 178
 
 Used by: rand 0.8.8; rand 0.9.5; rand_chacha 0.9.0; rand_core 0.6.4; rand_core 0.9.5.
 
@@ -10149,7 +10111,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-180"></a>Notice 180
+### <a id="notice-179"></a>Notice 179
 
 Used by: rand_core 0.6.4; rand_core 0.9.5.
 
@@ -10343,7 +10305,7 @@ APPENDIX: How to apply the Apache License to your work.
    identification within third-party archives.
 ```
 
-### <a id="notice-181"></a>Notice 181
+### <a id="notice-180"></a>Notice 180
 
 Used by: range-alloc 0.1.5.
 
@@ -10371,7 +10333,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### <a id="notice-182"></a>Notice 182
+### <a id="notice-181"></a>Notice 181
 
 Used by: rav1e 0.8.1.
 
@@ -10403,7 +10365,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### <a id="notice-183"></a>Notice 183
+### <a id="notice-182"></a>Notice 182
 
 Used by: ravif 0.13.0.
 
@@ -10439,7 +10401,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### <a id="notice-184"></a>Notice 184
+### <a id="notice-183"></a>Notice 183
 
 Used by: raw-window-handle 0.6.2.
 
@@ -10467,7 +10429,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### <a id="notice-185"></a>Notice 185
+### <a id="notice-184"></a>Notice 184
 
 Used by: raw-window-handle 0.6.2.
 
@@ -10485,7 +10447,7 @@ Permission is granted to anyone to use this software for any purpose, including 
 3. This notice may not be removed or altered from any source distribution.
 ```
 
-### <a id="notice-186"></a>Notice 186
+### <a id="notice-185"></a>Notice 185
 
 Used by: redox_syscall 0.4.1; redox_syscall 0.5.18; redox_syscall 0.9.5.
 
@@ -10514,7 +10476,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-187"></a>Notice 187
+### <a id="notice-186"></a>Notice 186
 
 Used by: renderdoc-sys 1.1.0.
 
@@ -10546,7 +10508,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-188"></a>Notice 188
+### <a id="notice-187"></a>Notice 187
 
 Used by: rgb 0.8.53.
 
@@ -10574,7 +10536,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### <a id="notice-189"></a>Notice 189
+### <a id="notice-188"></a>Notice 188
 
 Used by: roxmltree 0.21.3.
 
@@ -10602,7 +10564,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### <a id="notice-190"></a>Notice 190
+### <a id="notice-189"></a>Notice 189
 
 Used by: same-file 1.0.6; winapi-util 0.1.11.
 
@@ -10630,7 +10592,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### <a id="notice-191"></a>Notice 191
+### <a id="notice-190"></a>Notice 190
 
 Used by: scopeguard 1.2.0.
 
@@ -10662,35 +10624,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-192"></a>Notice 192
-
-Used by: sctk-adwaita 0.10.1.
-
-```text
-MIT License
-
-Copyright (c) 2022 Bartłomiej Maryńczak
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-```
-
-### <a id="notice-193"></a>Notice 193
+### <a id="notice-191"></a>Notice 191
 
 Used by: serde_spanned 1.1.3; toml_datetime 1.1.3+spec-1.1.0; toml_edit 0.25.21+spec-1.1.0; toml_parser 1.1.7+spec-1.1.0; toml_writer 1.2.0+spec-1.1.0.
 
@@ -10898,7 +10832,7 @@ Apache License
    limitations under the License.
 ```
 
-### <a id="notice-194"></a>Notice 194
+### <a id="notice-192"></a>Notice 192
 
 Used by: serde_spanned 1.1.3; toml 0.9.12+spec-1.1.0; toml_datetime 0.7.5+spec-1.1.0; toml_datetime 1.1.3+spec-1.1.0; toml_edit 0.25.21+spec-1.1.0; toml_parser 1.1.7+spec-1.1.0; toml_writer 1.2.0+spec-1.1.0.
 
@@ -10924,7 +10858,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### <a id="notice-195"></a>Notice 195
+### <a id="notice-193"></a>Notice 193
 
 Used by: serial2 0.2.40.
 
@@ -10944,7 +10878,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-### <a id="notice-196"></a>Notice 196
+### <a id="notice-194"></a>Notice 194
 
 Used by: serial2 0.2.40.
 
@@ -10975,7 +10909,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### <a id="notice-197"></a>Notice 197
+### <a id="notice-195"></a>Notice 195
 
 Used by: sha2 0.10.9.
 
@@ -11009,7 +10943,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-198"></a>Notice 198
+### <a id="notice-196"></a>Notice 196
 
 Used by: shared_library 0.1.9.
 
@@ -11041,7 +10975,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-199"></a>Notice 199
+### <a id="notice-197"></a>Notice 197
 
 Used by: shell-words 1.1.1.
 
@@ -11249,7 +11183,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-### <a id="notice-200"></a>Notice 200
+### <a id="notice-198"></a>Notice 198
 
 Used by: shell-words 1.1.1.
 
@@ -11281,7 +11215,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-201"></a>Notice 201
+### <a id="notice-199"></a>Notice 199
 
 Used by: shlex 2.0.1.
 
@@ -11301,7 +11235,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-### <a id="notice-202"></a>Notice 202
+### <a id="notice-200"></a>Notice 200
 
 Used by: shlex 2.0.1.
 
@@ -11329,7 +11263,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### <a id="notice-203"></a>Notice 203
+### <a id="notice-201"></a>Notice 201
 
 Used by: signal-hook 0.3.18; signal-hook-registry 1.4.9.
 
@@ -11361,7 +11295,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-204"></a>Notice 204
+### <a id="notice-202"></a>Notice 202
 
 Used by: simd-adler32 0.3.10.
 
@@ -11389,7 +11323,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### <a id="notice-205"></a>Notice 205
+### <a id="notice-203"></a>Notice 203
 
 Used by: simd_helpers 0.1.1.
 
@@ -11434,7 +11368,7 @@ with no additional terms or restrictions, including for commercial use and
 redistribution in downstream crates and applications.
 ```
 
-### <a id="notice-206"></a>Notice 206
+### <a id="notice-204"></a>Notice 204
 
 Used by: siphasher 1.0.5.
 
@@ -11448,7 +11382,7 @@ http://www.apache.org/licenses/LICENSE-2.0> or the MIT license
 option.
 ```
 
-### <a id="notice-207"></a>Notice 207
+### <a id="notice-205"></a>Notice 205
 
 Used by: siphasher 1.0.5.
 
@@ -11472,7 +11406,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### <a id="notice-208"></a>Notice 208
+### <a id="notice-206"></a>Notice 206
 
 Used by: slab 0.4.12.
 
@@ -11504,7 +11438,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-209"></a>Notice 209
+### <a id="notice-207"></a>Notice 207
 
 Used by: slotmap 1.1.1.
 
@@ -11530,7 +11464,7 @@ the following restrictions:
  3. This notice may not be removed or altered from any source distribution.
 ```
 
-### <a id="notice-210"></a>Notice 210
+### <a id="notice-208"></a>Notice 208
 
 Used by: smallvec 1.16.6.
 
@@ -11562,7 +11496,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-211"></a>Notice 211
+### <a id="notice-209"></a>Notice 209
 
 Used by: stable_deref_trait 1.2.1.
 
@@ -11594,7 +11528,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-212"></a>Notice 212
+### <a id="notice-210"></a>Notice 210
 
 Used by: static_assertions 1.1.0.
 
@@ -11622,33 +11556,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### <a id="notice-213"></a>Notice 213
-
-Used by: strict-num 0.1.1.
-
-```text
-Copyright (c) 2022 Yevhenii Reizner
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in
-all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
-THE SOFTWARE.
-```
-
-### <a id="notice-214"></a>Notice 214
+### <a id="notice-211"></a>Notice 211
 
 Used by: strsim 0.11.1.
 
@@ -11678,7 +11586,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### <a id="notice-215"></a>Notice 215
+### <a id="notice-212"></a>Notice 212
 
 Used by: strum 0.26.3; strum_macros 0.26.4.
 
@@ -11706,7 +11614,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### <a id="notice-216"></a>Notice 216
+### <a id="notice-213"></a>Notice 213
 
 Used by: swash 0.2.10; zeno 0.3.3.
 
@@ -11738,7 +11646,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-217"></a>Notice 217
+### <a id="notice-214"></a>Notice 214
 
 Used by: synstructure 0.14.0.
 
@@ -11752,7 +11660,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-218"></a>Notice 218
+### <a id="notice-215"></a>Notice 215
 
 Used by: target-features 0.1.6.
 
@@ -11766,7 +11674,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-219"></a>Notice 219
+### <a id="notice-216"></a>Notice 216
 
 Used by: terminfo 0.9.0.
 
@@ -11786,7 +11694,7 @@ DO WHAT THE FUCK YOU WANT TO PUBLIC LICENSE
   0. You just DO WHAT THE FUCK YOU WANT TO.
 ```
 
-### <a id="notice-220"></a>Notice 220
+### <a id="notice-217"></a>Notice 217
 
 Used by: termios 0.3.3.
 
@@ -11813,7 +11721,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-221"></a>Notice 221
+### <a id="notice-218"></a>Notice 218
 
 Used by: tiff 0.11.3.
 
@@ -11841,44 +11749,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### <a id="notice-222"></a>Notice 222
-
-Used by: tiny-skia 0.11.4; tiny-skia-path 0.11.4.
-
-```text
-Copyright (c) 2011 Google Inc. All rights reserved.
-Copyright (c) 2020 Yevhenii Reizner All rights reserved.
-
-Redistribution and use in source and binary forms, with or without
-modification, are permitted provided that the following conditions are
-met:
-
-  * Redistributions of source code must retain the above copyright
-    notice, this list of conditions and the following disclaimer.
-
-  * Redistributions in binary form must reproduce the above copyright
-    notice, this list of conditions and the following disclaimer in
-    the documentation and/or other materials provided with the
-    distribution.
-
-  * Neither the name of the copyright holder nor the names of its
-    contributors may be used to endorse or promote products derived
-    from this software without specific prior written permission.
-
-THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
-"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
-LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
-A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
-OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
-SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
-LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
-DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
-THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
-(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
-OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-```
-
-### <a id="notice-223"></a>Notice 223
+### <a id="notice-219"></a>Notice 219
 
 Used by: tinyvec 1.13.3.
 
@@ -11890,7 +11761,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-224"></a>Notice 224
+### <a id="notice-220"></a>Notice 220
 
 Used by: tokio 1.54.2.
 
@@ -11918,7 +11789,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### <a id="notice-225"></a>Notice 225
+### <a id="notice-221"></a>Notice 221
 
 Used by: tracing 0.1.44; tracing-core 0.1.37.
 
@@ -11950,7 +11821,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-226"></a>Notice 226
+### <a id="notice-222"></a>Notice 222
 
 Used by: tree_magic_mini 3.2.2.
 
@@ -11978,7 +11849,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### <a id="notice-227"></a>Notice 227
+### <a id="notice-223"></a>Notice 223
 
 Used by: ttf-parser 0.25.1.
 
@@ -12004,7 +11875,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### <a id="notice-228"></a>Notice 228
+### <a id="notice-224"></a>Notice 224
 
 Used by: type-map 0.5.1.
 
@@ -12416,7 +12287,7 @@ limitations under the License.
    limitations under the License.
 ```
 
-### <a id="notice-229"></a>Notice 229
+### <a id="notice-225"></a>Notice 225
 
 Used by: type-map 0.5.1.
 
@@ -12502,7 +12373,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-230"></a>Notice 230
+### <a id="notice-226"></a>Notice 226
 
 Used by: typenum 1.20.1.
 
@@ -12510,7 +12381,7 @@ Used by: typenum 1.20.1.
 MIT OR Apache-2.0
 ```
 
-### <a id="notice-231"></a>Notice 231
+### <a id="notice-227"></a>Notice 227
 
 Used by: typenum 1.20.1.
 
@@ -12718,7 +12589,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-### <a id="notice-232"></a>Notice 232
+### <a id="notice-228"></a>Notice 228
 
 Used by: typenum 1.20.1.
 
@@ -12746,7 +12617,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### <a id="notice-233"></a>Notice 233
+### <a id="notice-229"></a>Notice 229
 
 Used by: utf8_iter 1.1.0; utf_types 1.0.0.
 
@@ -12778,7 +12649,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-234"></a>Notice 234
+### <a id="notice-230"></a>Notice 230
 
 Used by: utf8parse 0.2.2.
 
@@ -12810,7 +12681,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-235"></a>Notice 235
+### <a id="notice-231"></a>Notice 231
 
 Used by: uuid 1.29.3.
 
@@ -12843,7 +12714,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-236"></a>Notice 236
+### <a id="notice-232"></a>Notice 232
 
 Used by: v_frame 0.3.9.
 
@@ -12875,7 +12746,7 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### <a id="notice-237"></a>Notice 237
+### <a id="notice-233"></a>Notice 233
 
 Used by: version_check 0.9.5.
 
@@ -12901,7 +12772,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-238"></a>Notice 238
+### <a id="notice-234"></a>Notice 234
 
 Used by: wayland-backend 0.3.17; wayland-client 0.31.15; wayland-cursor 0.31.14; wayland-protocols 0.32.13; wayland-protocols-plasma 0.3.12; wayland-protocols-wlr 0.3.12; wayland-scanner 0.31.11; wayland-sys 0.31.11.
 
@@ -12927,7 +12798,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### <a id="notice-239"></a>Notice 239
+### <a id="notice-235"></a>Notice 235
 
 Used by: web-time 1.1.0.
 
@@ -13135,7 +13006,7 @@ Apache License
    limitations under the License.
 ```
 
-### <a id="notice-240"></a>Notice 240
+### <a id="notice-236"></a>Notice 236
 
 Used by: web-time 1.1.0.
 
@@ -13163,7 +13034,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### <a id="notice-241"></a>Notice 241
+### <a id="notice-237"></a>Notice 237
 
 Used by: weezl 0.1.12.
 
@@ -13191,7 +13062,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### <a id="notice-242"></a>Notice 242
+### <a id="notice-238"></a>Notice 238
 
 Used by: wezterm-bidi 0.2.3.
 
@@ -13256,7 +13127,7 @@ use or other dealings in these Data Files or Software without prior
 written authorization of the copyright holder.
 ```
 
-### <a id="notice-243"></a>Notice 243
+### <a id="notice-239"></a>Notice 239
 
 Used by: wezterm-blob-leases 0.1.1.
 
@@ -13284,7 +13155,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### <a id="notice-244"></a>Notice 244
+### <a id="notice-240"></a>Notice 240
 
 Used by: wezterm-cell 0.1.0; wezterm-char-props 0.1.3; wezterm-escape-parser 0.1.0; wezterm-surface 0.1.0.
 
@@ -13321,7 +13192,7 @@ distributed under the terms of the OFL 1.1.
 Note that WezTerm excludes the Pomicons icon set from this collection.
 ```
 
-### <a id="notice-245"></a>Notice 245
+### <a id="notice-241"></a>Notice 241
 
 Used by: wezterm-color-types 0.3.0.
 
@@ -13347,7 +13218,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### <a id="notice-246"></a>Notice 246
+### <a id="notice-242"></a>Notice 242
 
 Used by: wezterm-dynamic 0.2.1.
 
@@ -13375,7 +13246,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### <a id="notice-247"></a>Notice 247
+### <a id="notice-243"></a>Notice 243
 
 Used by: wezterm-input-types 0.1.0.
 
@@ -13403,7 +13274,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### <a id="notice-248"></a>Notice 248
+### <a id="notice-244"></a>Notice 244
 
 Used by: wgpu 25.0.2; wgpu-core 25.0.2; wgpu-hal 25.0.2.
 
@@ -13431,7 +13302,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### <a id="notice-249"></a>Notice 249
+### <a id="notice-245"></a>Notice 245
 
 Used by: wgpu-types 25.0.0.
 
@@ -13439,7 +13310,7 @@ Used by: wgpu-types 25.0.0.
 ../LICENSE.APACHE
 ```
 
-### <a id="notice-250"></a>Notice 250
+### <a id="notice-246"></a>Notice 246
 
 Used by: wgpu-types 25.0.0.
 
@@ -13447,7 +13318,7 @@ Used by: wgpu-types 25.0.0.
 ../LICENSE.MIT
 ```
 
-### <a id="notice-251"></a>Notice 251
+### <a id="notice-247"></a>Notice 247
 
 Used by: winapi 0.3.9.
 
@@ -13473,7 +13344,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### <a id="notice-252"></a>Notice 252
+### <a id="notice-248"></a>Notice 248
 
 Used by: winapi-i686-pc-windows-gnu 0.4.0; winapi-x86_64-pc-windows-gnu 0.4.0.
 
@@ -13501,7 +13372,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### <a id="notice-253"></a>Notice 253
+### <a id="notice-249"></a>Notice 249
 
 Used by: windows 0.58.0; windows-core 0.58.0; windows-implement 0.58.0; windows-interface 0.58.0; windows-link 0.101.0; windows-link 0.2.1; windows-result 0.2.0; windows-strings 0.1.0; windows-sys 0.101.0; windows-sys 0.52.0; windows-sys 0.59.0; windows-sys 0.61.2; windows-targets 0.52.6; windows_aarch64_gnullvm 0.52.6; windows_aarch64_msvc 0.52.6; windows_i686_gnu 0.52.6; windows_i686_gnullvm 0.52.6; windows_i686_msvc 0.52.6; windows_x86_64_gnu 0.52.6; windows_x86_64_gnullvm 0.52.6; windows_x86_64_msvc 0.52.6.
 
@@ -13709,7 +13580,7 @@ Apache License
    limitations under the License.
 ```
 
-### <a id="notice-254"></a>Notice 254
+### <a id="notice-250"></a>Notice 250
 
 Used by: windows 0.58.0; windows-core 0.58.0; windows-implement 0.58.0; windows-interface 0.58.0; windows-link 0.101.0; windows-link 0.2.1; windows-result 0.2.0; windows-strings 0.1.0; windows-sys 0.101.0; windows-sys 0.52.0; windows-sys 0.59.0; windows-sys 0.61.2; windows-targets 0.52.6; windows_aarch64_gnullvm 0.52.6; windows_aarch64_msvc 0.52.6; windows_i686_gnu 0.52.6; windows_i686_gnullvm 0.52.6; windows_i686_msvc 0.52.6; windows_x86_64_gnu 0.52.6; windows_x86_64_gnullvm 0.52.6; windows_x86_64_msvc 0.52.6.
 
@@ -13737,7 +13608,7 @@ MIT License
     SOFTWARE
 ```
 
-### <a id="notice-255"></a>Notice 255
+### <a id="notice-251"></a>Notice 251
 
 Used by: winnow 0.7.15; winnow 1.0.5.
 
@@ -13762,7 +13633,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-256"></a>Notice 256
+### <a id="notice-252"></a>Notice 252
 
 Used by: winreg 0.10.1.
 
@@ -13788,7 +13659,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### <a id="notice-257"></a>Notice 257
+### <a id="notice-253"></a>Notice 253
 
 Used by: wl-clipboard-rs 0.9.5.
 
@@ -13820,7 +13691,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-258"></a>Notice 258
+### <a id="notice-254"></a>Notice 254
 
 Used by: x11rb 0.13.2; x11rb-protocol 0.13.2.
 
@@ -13852,7 +13723,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-259"></a>Notice 259
+### <a id="notice-255"></a>Notice 255
 
 Used by: xcursor 0.3.12.
 
@@ -13880,7 +13751,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### <a id="notice-260"></a>Notice 260
+### <a id="notice-256"></a>Notice 256
 
 Used by: xkbcommon-dl 0.4.2.
 
@@ -13908,7 +13779,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### <a id="notice-261"></a>Notice 261
+### <a id="notice-257"></a>Notice 257
 
 Used by: xkeysym 0.2.1.
 
@@ -14116,7 +13987,7 @@ Apache License
    limitations under the License.
 ```
 
-### <a id="notice-262"></a>Notice 262
+### <a id="notice-258"></a>Notice 258
 
 Used by: xkeysym 0.2.1.
 
@@ -14142,7 +14013,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### <a id="notice-263"></a>Notice 263
+### <a id="notice-259"></a>Notice 259
 
 Used by: xkeysym 0.2.1.
 
@@ -14160,7 +14031,7 @@ Permission is granted to anyone to use this software for any purpose, including 
 3. This notice may not be removed or altered from any source distribution.
 ```
 
-### <a id="notice-264"></a>Notice 264
+### <a id="notice-260"></a>Notice 260
 
 Used by: xml-rs 0.8.29.
 
@@ -14188,7 +14059,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### <a id="notice-265"></a>Notice 265
+### <a id="notice-261"></a>Notice 261
 
 Used by: y4m 0.8.0.
 
@@ -14217,7 +14088,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### <a id="notice-266"></a>Notice 266
+### <a id="notice-262"></a>Notice 262
 
 Used by: yazi 0.2.2.
 
@@ -14243,7 +14114,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### <a id="notice-267"></a>Notice 267
+### <a id="notice-263"></a>Notice 263
 
 Used by: zerocopy 0.8.66; zerocopy-derive 0.8.66.
 
@@ -14451,7 +14322,7 @@ Apache License
    limitations under the License.
 ```
 
-### <a id="notice-268"></a>Notice 268
+### <a id="notice-264"></a>Notice 264
 
 Used by: zerocopy 0.8.66; zerocopy-derive 0.8.66.
 
@@ -14482,7 +14353,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-### <a id="notice-269"></a>Notice 269
+### <a id="notice-265"></a>Notice 265
 
 Used by: zerocopy 0.8.66; zerocopy-derive 0.8.66.
 
@@ -14514,7 +14385,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### <a id="notice-270"></a>Notice 270
+### <a id="notice-266"></a>Notice 266
 
 Used by: zlib-rs 0.6.9.
 
@@ -14540,7 +14411,7 @@ freely, subject to the following restrictions:
 3. This notice may not be removed or altered from any source distribution.
 ```
 
-### <a id="notice-271"></a>Notice 271
+### <a id="notice-267"></a>Notice 267
 
 Used by: zune-core 0.5.4; zune-jpeg 0.5.15.
 
@@ -14568,7 +14439,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### <a id="notice-272"></a>Notice 272
+### <a id="notice-268"></a>Notice 268
 
 Used by: zune-core 0.5.4; zune-jpeg 0.5.15.
 
@@ -14594,7 +14465,7 @@ freely, subject to the following restrictions:
 3. This notice may not be removed or altered from any source distribution.
 ```
 
-### <a id="notice-273"></a>Notice 273
+### <a id="notice-269"></a>Notice 269
 
 Used by: Tabby (design attribution only; no Tabby code used).
 

@@ -51,7 +51,7 @@ use crate::ui::strings;
 use crate::ui::title_bar::{Action as BarAction, Tab};
 use crate::ui::walkthrough::model::Tag as WalkTag;
 use crate::ui::Chosen;
-use compose::{compose_with_cursor, pane_area, PaneView};
+use compose::{compose_with_cursor, compose_with_cursor_into, pane_area, PaneCursor, PaneView};
 use latency::{monotonic_ns, Latency};
 use present::Present;
 use walkthrough::save_session_file;
@@ -119,6 +119,10 @@ struct App {
     pending: Option<Chosen>,
     /// The text the pointer selected in the grid, and whether it is still dragging.
     selection: Option<Selection>,
+    /// The cell grid the draw path fills, reused between frames.
+    screen: Vec<Vec<Cell>>,
+    /// One pane's cells while a split tab is composed, reused between frames.
+    pane_scratch: Vec<Vec<Cell>>,
     /// True while the primary button is down, so a move extends the selection.
     pointer_down: bool,
     /// The wheel's rows that are not a whole row yet: a trackpad sends small steps.
@@ -211,6 +215,8 @@ impl App {
             ui: None,
             pending: None,
             selection: None,
+            screen: Vec::new(),
+            pane_scratch: Vec::new(),
             pointer_down: false,
             wheel: 0.0,
             sidebar,
@@ -285,7 +291,7 @@ impl App {
     fn focus_marker(&self) -> Option<egui::Rect> {
         let mux = self.mux.as_ref()?;
         let tab = mux.active_tab();
-        if tab.panes().len() < 2 {
+        if tab.pane_count() < 2 {
             return None;
         }
         let rect = tab
@@ -376,9 +382,9 @@ impl App {
             .iter()
             .enumerate()
             .map(|(index, tab)| {
-                let default = self.profile_of(tab).unwrap_or_else(|| self.name.clone());
+                let default = self.profile_of(tab).unwrap_or(&self.name);
                 Tab {
-                    title: tab.name.clone().unwrap_or(default),
+                    title: tab.name.clone().unwrap_or_else(|| default.to_string()),
                     active: index == mux.active(),
                     pinned: tab.pinned,
                     custom: tab.name.is_some(),
@@ -1006,7 +1012,7 @@ impl App {
     /// was kept.
     fn refresh_look(&mut self, theme_dirty: bool) -> bool {
         let active = self.active_profile();
-        let profile = active.as_deref().and_then(|name| {
+        let profile = active.and_then(|name| {
             self.config
                 .profiles
                 .iter()
@@ -1143,6 +1149,39 @@ impl App {
         })
     }
 
+    /// Builds the active tab's grid into `self.screen` and reuses its row buffers.
+    fn compose_into(&mut self, style: CursorStyle, show_cursor: bool) {
+        let Some(mux) = self.mux.as_ref() else {
+            self.screen.clear();
+            return;
+        };
+        let shape = match style {
+            CursorStyle::Block => CursorShape::Block,
+            CursorStyle::Bar => CursorShape::Bar,
+            CursorStyle::Underline => CursorShape::Underline,
+        };
+        let sessions = &mut self.sessions;
+        compose_with_cursor_into(
+            mux,
+            self.grid,
+            &self.view_theme,
+            shape,
+            &mut self.screen,
+            &mut self.pane_scratch,
+            |pane, cells| {
+                let session = sessions.get_mut(&pane)?;
+                session.fill_cells(cells);
+                Some(PaneCursor {
+                    cursor: if show_cursor {
+                        session.cursor_cell()
+                    } else {
+                        None
+                    },
+                })
+            },
+        );
+    }
+
     /// True while the focused pane shows a cursor, so the blink timer only runs then.
     fn cursor_visible(&self) -> bool {
         self.mux
@@ -1242,9 +1281,7 @@ impl App {
                     .as_deref()
                     .is_some_and(|key| Chord::same(key, &text))
                     && (snippet.pins.is_empty()
-                        || profile
-                            .as_deref()
-                            .is_some_and(|name| snippet.pins.iter().any(|pin| pin == name)))
+                        || profile.is_some_and(|name| snippet.pins.iter().any(|pin| pin == name)))
             }) {
                 self.run_snippet(index, false);
                 return;
@@ -1557,15 +1594,22 @@ impl App {
 
     /// The profile a tab was opened with, by name. Every pane of the tab is asked, because
     /// a split moves the tab's focus to a pane the profile did not open.
-    fn profile_of(&self, tab: &crate::mux::Tab) -> Option<String> {
+    fn profile_of(&self, tab: &crate::mux::Tab) -> Option<&str> {
+        Self::profile_in(tab, &self.tab_profiles)
+    }
+
+    fn profile_in<'a>(
+        tab: &crate::mux::Tab,
+        tab_profiles: &'a HashMap<PaneId, String>,
+    ) -> Option<&'a str> {
         tab.panes()
             .iter()
-            .find_map(|pane| self.tab_profiles.get(pane).cloned())
+            .find_map(|pane| tab_profiles.get(pane).map(String::as_str))
     }
 
     /// The profile the focused tab was opened with, if it was opened with one: the snippet
     /// list calls it the active profile.
-    fn active_profile(&self) -> Option<String> {
+    fn active_profile(&self) -> Option<&str> {
         let mux = self.mux.as_ref()?;
         self.profile_of(mux.tabs().get(mux.active())?)
     }
@@ -2616,7 +2660,7 @@ impl App {
         // The shell runs first: this frame's bar is decided before the frame is recorded,
         // and the click it answers is acted on once the frame is out.
         let mut shell = self.ui.take();
-        let stats = self.sampler.current().clone();
+        let stats_generation = self.sampler.generation();
         // Copy is offered only for a range: a press on one cell selects nothing.
         let menu = context_menu::Menu {
             can_copy: self
@@ -2639,7 +2683,10 @@ impl App {
                 colour: profile.colour.unwrap_or(self.view_theme.ui.surface_2),
             })
             .collect();
-        let profile = self.active_profile();
+        let profile = self.mux.as_ref().and_then(|mux| {
+            let tab = mux.tabs().get(mux.active())?;
+            Self::profile_in(tab, &self.tab_profiles)
+        });
         if let (Some(shell), Some(window)) = (shell.as_mut(), self.window.as_ref()) {
             let progress = self
                 .mux
@@ -2661,21 +2708,23 @@ impl App {
                 &self.config,
                 &self.view_theme,
                 &tabs,
-                &stats,
+                self.sampler.current(),
+                stats_generation,
                 progress,
                 scroll,
                 focus,
                 &menu,
                 &mut self.sidebar,
                 &rows,
-                profile.as_deref(),
+                profile,
             ) {
                 self.pending = Some(chosen);
             }
         }
         self.fit_grid();
         let show_cursor = !self.config.cursor_blink || self.blink_on;
-        let mut screen = self.compose_with(self.config.cursor_style, show_cursor);
+        self.compose_into(self.config.cursor_style, show_cursor);
+        let mut screen = std::mem::take(&mut self.screen);
         self.paint_selection(&mut screen);
         let bar = self.bar_px();
         let status = self.status_px();
@@ -2709,6 +2758,7 @@ impl App {
                 &mut drawn,
             )
         };
+        self.screen = screen;
         let present_at = std::time::Instant::now();
         let present_ns = monotonic_ns();
         // One refresh at 60 Hz is up to 17 ms away; the wait is part of the
@@ -2767,7 +2817,7 @@ impl App {
         // Read the machine's numbers after the frame is out, so the small /proc reads
         // never sit between a key's echo and the frame that shows it.
         self.sampler.stats();
-        let stats_changed = self.sampler.current() != &stats;
+        let stats_changed = self.sampler.generation() != stats_generation;
         // A bar that is animating, or a hover that moved, asks for the next frame.
         let animating = shell.as_ref().is_some_and(|shell| shell.wants_repaint());
         self.ui = shell;

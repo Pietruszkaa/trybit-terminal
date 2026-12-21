@@ -15,6 +15,7 @@
 //! No colour and no word lives here: the colours come from the Material roles and the words
 //! are the profiles' names.
 
+use std::hash::{Hash, Hasher};
 use std::time::Duration;
 
 use egui::{Color32, Pos2, Rect, Sense, Stroke, Vec2};
@@ -126,6 +127,63 @@ pub struct Targets {
     pub profile: Option<Rect>,
     pub snippets: Option<Rect>,
     pub settings: Option<Rect>,
+}
+
+fn hash_rect<H: Hasher>(state: &mut H, rect: Rect) {
+    rect.min.x.to_bits().hash(state);
+    rect.min.y.to_bits().hash(state);
+    rect.max.x.to_bits().hash(state);
+    rect.max.y.to_bits().hash(state);
+}
+
+fn hash_optional_rect<H: Hasher>(state: &mut H, rect: Option<Rect>) {
+    match rect {
+        Some(rect) => {
+            true.hash(state);
+            hash_rect(state, rect);
+        }
+        None => false.hash(state),
+    }
+}
+
+fn hash_floats<H: Hasher>(state: &mut H, values: &[f32]) {
+    values.len().hash(state);
+    for value in values {
+        value.to_bits().hash(state);
+    }
+}
+
+impl Hash for Sidebar {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.visible.hash(state);
+        self.side.hash(state);
+        hash_floats(state, &self.weights);
+        hash_floats(state, &self.pulse);
+        self.names.len().hash(state);
+        for rect in &self.names {
+            hash_rect(state, *rect);
+        }
+        match self.last_pointer {
+            Some(pointer) => {
+                true.hash(state);
+                pointer.x.to_bits().hash(state);
+                pointer.y.to_bits().hash(state);
+            }
+            None => false.hash(state),
+        }
+        match self.last_move {
+            Some(at) => {
+                true.hash(state);
+                at.to_bits().hash(state);
+            }
+            None => false.hash(state),
+        }
+        self.hidden.hash(state);
+        hash_optional_rect(state, self.profile_tile);
+        hash_rect(state, self.snippets_tile);
+        hash_rect(state, self.settings_tile);
+        hash_rect(state, self.rail);
+    }
 }
 
 impl Default for Sidebar {

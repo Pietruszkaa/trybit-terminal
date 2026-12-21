@@ -37,7 +37,9 @@ focused pane's pty.
 
 `compose` takes the layout, the grid size, the two colours and one `PaneView` per pane,
 and returns the cells the renderer draws. `compose_with_cursor` takes the cursor shape;
-a bar or underline cursor marks the cell instead of reversing it:
+`compose_with_cursor_into` writes into caller-owned `screen` and `scratch` buffers so the
+draw path reuses cell grids across frames. A bar or underline cursor marks the cell
+instead of reversing it:
 
 1. every pane of the active tab is copied into its rectangle;
 2. any cell of the pane area that no pane covers is a divider, painted halfway between
@@ -48,7 +50,9 @@ a bar or underline cursor marks the cell instead of reversing it:
 The tab bar, sidebar and status bar are drawn by the egui shell around this grid, not
 inside `compose`.
 
-This is pure, so `tests/compose.rs` tests it and writes a picture with no window.
+This is pure, so `tests/compose.rs` tests it and writes a picture with no window. `App`
+keeps the reusable `screen` and `pane_scratch` buffers; rare paths keep the allocating
+wrappers.
 
 ## Saved sessions
 
@@ -128,6 +132,8 @@ the input-latency budget are read against that: see `docs/perf/input-latency-met
 - The loop waits when nothing happens: a frame is requested by a key, a layout change or
   a chunk from a reader thread, never by a timer.
 - One renderer, one surface, one cell grid.
+- `Shell` skips a quiet frame when a hash of its borrowed inputs, including the stats
+  generation, matches the previous frame; `invalidate()` clears the hash.
 - `config` stays the file's values. The window draws with the resolved look: the
   focused tab's profile theme and font over `config`. `refresh_look` applies it from
   `relayout`, and a font that does not build restores the previous view values.
@@ -141,7 +147,9 @@ the input-latency budget are read against that: see `docs/perf/input-latency-met
 - Changing the focused tab or closing a tab calls `relayout`, which is also what
   brings the new profile's look into force. A profile's password entry adds only the
   askpass environment to the child; the secret stays in the keyring.
-- `Session::cells()` allocates a grid per pane per frame. The damage model removes it.
+- `App::draw` fills reusable `screen` and `pane_scratch` buffers through
+  `Session::fill_cells` and `compose_with_cursor_into`. `selection_text`, export and the
+  mouse-press path still use the allocating `compose()` wrappers.
 - The tab title is the custom name when one is set, else the name of the profile the
   tab was opened with, else `user@host`. The pane's escape-sequence title is not used.
   A pinned tab refuses close requests through `Mux::close_focused_requested` and

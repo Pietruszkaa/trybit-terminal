@@ -40,6 +40,8 @@ pub struct Sampler {
     period: Duration,
     /// The mounts the config names, measured once a period.
     mounts: Vec<String>,
+    /// Counts the samples whose numbers changed.
+    generation: u64,
 }
 
 /// The disk a fresh window watches before the config says otherwise.
@@ -60,6 +62,7 @@ impl Sampler {
             at: None,
             period: Duration::from_millis(1000),
             mounts: vec![DEFAULT_MOUNT.to_string()],
+            generation: 0,
         }
     }
 
@@ -80,6 +83,12 @@ impl Sampler {
         &self.stats
     }
 
+    /// Counts the samples whose numbers changed, so a frame can tell whether the band
+    /// needs to draw again without cloning `Stats`.
+    pub fn generation(&self) -> u64 {
+        self.generation
+    }
+
     /// The numbers, read again at most once a period. Reading them costs a few small
     /// files and one `statvfs` per disk, so a frame that comes sooner keeps the last ones.
     pub fn stats(&mut self) -> &Stats {
@@ -94,6 +103,7 @@ impl Sampler {
     }
 
     fn refresh(&mut self) {
+        let before = self.stats.clone();
         let now = Instant::now();
         let since = self
             .at
@@ -127,6 +137,9 @@ impl Sampler {
         }
 
         self.at = Some(now);
+        if self.stats != before {
+            self.generation += 1;
+        }
     }
 }
 
@@ -306,6 +319,25 @@ mod tests {
         );
         assert_eq!(disks[0].total, 500 << 30);
         assert!(super::disks(&[], usage).is_empty(), "no disk asked for");
+    }
+
+    #[test]
+    fn the_generation_counts_only_samples_that_change_the_numbers() {
+        let mut sampler = Sampler::new();
+        assert_eq!(sampler.generation(), 0);
+        let _ = sampler.stats();
+        assert_eq!(
+            sampler.generation(),
+            1,
+            "the first sample fills the empty stats"
+        );
+        let before = sampler.generation();
+        let _ = sampler.stats();
+        assert_eq!(
+            sampler.generation(),
+            before,
+            "a call before the period reads nothing"
+        );
     }
 
     #[test]

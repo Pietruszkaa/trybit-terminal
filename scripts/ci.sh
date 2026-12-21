@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Summary: the pre-commit and CI check set from agents.md §P: format, lint, tests, docs, licences, documentation links.
+# Summary: the pre-commit and CI check set: format, lint, tests, docs, licences, documentation links.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

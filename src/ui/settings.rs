@@ -567,18 +567,14 @@ impl State {
                                                 let needle = query.trim().to_lowercase();
                                                 let mut found = false;
                                                 for each in Page::ALL {
-                                                    let group_match = each
-                                                        .label()
-                                                        .to_lowercase()
-                                                        .contains(&needle);
+                                                    let group_match =
+                                                        contains_lowercase(each.label(), &needle);
                                                     let matches: Vec<String> = each
                                                         .rows(config)
                                                         .into_iter()
                                                         .filter(|row| {
                                                             group_match
-                                                                || row
-                                                                    .to_lowercase()
-                                                                    .contains(&needle)
+                                                                || contains_lowercase(row, &needle)
                                                         })
                                                         .collect();
                                                     if matches.is_empty() {
@@ -624,6 +620,24 @@ impl State {
             self.open = false;
         }
         change
+    }
+}
+
+/// Case-insensitive substring check for a lowercased needle. ASCII labels need no
+/// allocation; other text falls back to lowercasing as before.
+fn contains_lowercase(haystack: &str, needle: &str) -> bool {
+    if needle.is_empty() {
+        return true;
+    }
+    if haystack.is_ascii() && needle.is_ascii() {
+        let haystack = haystack.as_bytes();
+        let needle = needle.as_bytes();
+        haystack.len() >= needle.len()
+            && haystack
+                .windows(needle.len())
+                .any(|window| window.eq_ignore_ascii_case(needle))
+    } else {
+        haystack.to_lowercase().contains(needle)
     }
 }
 

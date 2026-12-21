@@ -70,7 +70,7 @@ pub enum Action {
 }
 
 /// One tab as the bar shows it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Tab {
     /// The tab's title; an empty one shows `strings::FALLBACK_TITLE`.
     pub title: String,

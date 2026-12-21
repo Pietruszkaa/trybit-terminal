@@ -49,13 +49,6 @@ pub const MENU_SPLIT_LEFT: &str = "Left";
 pub const MENU_SPLIT_UP: &str = "Up";
 pub const MENU_SPLIT_DOWN: &str = "Down";
 
-/// The tile under the profiles, which opens the new profile popup.
-pub const SIDEBAR_NEW_PROFILE: &str = "New profile";
-
-/// The two tiles at the bottom of the rail: the snippets, and the settings.
-pub const SIDEBAR_SNIPPETS: &str = "Snippets";
-pub const SIDEBAR_SETTINGS: &str = "Settings";
-
 /// The sidebar's snippet list, and the popup that makes one.
 pub const SNIPPETS_GLOBAL: &str = "All terminals";
 pub const SNIPPETS_NONE: &str = "Nothing here yet.";
@@ -86,10 +79,6 @@ pub const PROFILE_DELETE: &str = "Delete profile";
 pub const PROFILE_NEW: &str = "New profile";
 pub const PROFILE_FORM_CONNECTION: &str = "Connection";
 pub const PROFILE_FORM_NAME: &str = "Name";
-pub const PROFILE_FORM_TYPE: &str = "Type";
-pub const PROFILE_TYPE_CUSTOM: &str = "Command";
-pub const PROFILE_TYPE_SSH: &str = "SSH";
-pub const PROFILE_FORM_COMMAND: &str = "Command";
 pub const PROFILE_FORM_HOST: &str = "Host";
 pub const PROFILE_FORM_USER: &str = "User";
 pub const PROFILE_FORM_PORT: &str = "Port";

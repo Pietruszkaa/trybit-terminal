@@ -9,12 +9,14 @@
 //! fixed depth, so a paste cannot grow our memory without limit.
 
 use std::io::{self, Read, Write};
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::mpsc::{self, Receiver, SyncSender};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 
 use portable_pty::{native_pty_system, Child, CommandBuilder, MasterPty, PtySize};
+#[cfg(unix)]
+use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 
 /// How many write chunks may wait for the pty before a write blocks.
 const QUEUE_CHUNKS: usize = 64;
@@ -27,12 +29,19 @@ pub struct CellSize {
     pub height: u16,
 }
 
+/// A duplicated descriptor kept alive by the writer thread and the direct path, so a
+/// raw descriptor number can never outlive its master or point at another open file.
+#[cfg(unix)]
+type SharedFd = Arc<OwnedFd>;
+#[cfg(not(unix))]
+type SharedFd = ();
+
 /// The direct path for small writes such as key presses. The pty is non-blocking,
 /// and the shared lock keeps the writer thread and the event loop from interleaving
 /// pieces of different writes.
 #[cfg(unix)]
 struct Direct {
-    fd: i32,
+    fd: SharedFd,
     lock: Arc<Mutex<()>>,
 }
 
@@ -62,7 +71,7 @@ impl Write for WriteQueue {
                 if let Ok(_held) = direct.lock.try_lock() {
                     let written = unsafe {
                         libc::write(
-                            direct.fd,
+                            direct.fd.as_raw_fd(),
                             bytes.as_ptr().cast::<libc::c_void>(),
                             bytes.len(),
                         )
@@ -119,6 +128,8 @@ pub struct Pty {
     child: Box<dyn Child + Send + Sync>,
     reader: Option<Box<dyn Read + Send>>,
     writer: Option<JoinHandle<()>>,
+    /// Set when the child ends, so the writer thread leaves its bounded waits.
+    stop: Arc<AtomicBool>,
 }
 
 impl Pty {
@@ -197,23 +208,33 @@ impl Pty {
         if let Some(fd) = raw_fd {
             set_nonblocking(fd)?;
         }
+        #[cfg(unix)]
+        let shared_fd: Option<SharedFd> = raw_fd.map(dup_fd).transpose()?;
+        #[cfg(not(unix))]
+        let shared_fd: Option<SharedFd> = None;
         let (sender, queue) = mpsc::sync_channel::<Vec<u8>>(QUEUE_CHUNKS);
         let pending = Arc::new(AtomicUsize::new(0));
         let lock = Arc::new(Mutex::new(()));
+        let stop = Arc::new(AtomicBool::new(false));
         let writer_pending = Arc::clone(&pending);
         let writer_lock = Arc::clone(&lock);
+        let writer_stop = Arc::clone(&stop);
+        let writer_fd = shared_fd.clone();
         let handle = thread::Builder::new()
             .name("pty-writer".to_string())
             .spawn(move || {
-                #[cfg(unix)]
-                let fd = raw_fd;
-                #[cfg(not(unix))]
-                let fd = None;
-                write_loop(&mut writer, queue, writer_pending, writer_lock, fd)
+                write_loop(
+                    &mut writer,
+                    queue,
+                    writer_pending,
+                    writer_lock,
+                    writer_fd,
+                    writer_stop,
+                )
             })
             .map_err(|err| format!("cannot start the writer thread: {err}"))?;
         #[cfg(unix)]
-        let direct = raw_fd.map(|fd| {
+        let direct = shared_fd.map(|fd| {
             Arc::new(Direct {
                 fd,
                 lock: Arc::clone(&lock),
@@ -225,6 +246,7 @@ impl Pty {
                 child,
                 reader: Some(reader),
                 writer: Some(handle),
+                stop,
             },
             WriteQueue {
                 sender,
@@ -274,12 +296,14 @@ impl Pty {
         }
     }
 
-    /// Ends the child. The writer thread stops on its own when the last write
-    /// handle is dropped, so it is not joined here: the emulator still holds one
-    /// while this runs, and joining would wait for a queue that cannot close yet.
+    /// Ends the child and lets the writer thread finish. The stop flag and bounded
+    /// waits let the thread leave even while the emulator still holds a write handle.
     pub fn kill(&mut self) {
+        self.stop.store(true, Ordering::Release);
         let _ = self.child.kill();
-        self.writer.take();
+        if let Some(handle) = self.writer.take() {
+            let _ = handle.join();
+        }
     }
 }
 
@@ -307,42 +331,84 @@ fn set_nonblocking(fd: i32) -> Result<(), String> {
     Ok(())
 }
 
+#[cfg(unix)]
+fn dup_fd(fd: i32) -> Result<SharedFd, String> {
+    // SAFETY: `fd` is an open master pty descriptor for the life of this function;
+    // `dup` returns a new descriptor or -1.
+    let duplicate = unsafe { libc::dup(fd) };
+    if duplicate < 0 {
+        return Err(format!(
+            "cannot duplicate the pty descriptor: {}",
+            io::Error::last_os_error()
+        ));
+    }
+    // SAFETY: `duplicate` is a fresh descriptor returned by `dup` and is owned nowhere else.
+    let owned = unsafe { OwnedFd::from_raw_fd(duplicate) };
+    Ok(Arc::new(owned))
+}
+
 fn write_loop(
     writer: &mut Box<dyn Write + Send>,
     queue: Receiver<Vec<u8>>,
     pending: Arc<AtomicUsize>,
     lock: Arc<Mutex<()>>,
-    fd: Option<i32>,
+    fd: Option<SharedFd>,
+    stop: Arc<AtomicBool>,
 ) {
-    while let Ok(chunk) = queue.recv() {
+    loop {
+        let chunk = match queue.recv_timeout(std::time::Duration::from_millis(50)) {
+            Ok(chunk) => chunk,
+            Err(RecvTimeoutError::Timeout) => {
+                if stop.load(Ordering::Acquire) {
+                    break;
+                }
+                continue;
+            }
+            Err(RecvTimeoutError::Disconnected) => break,
+        };
+        if stop.load(Ordering::Acquire) {
+            pending.fetch_sub(1, Ordering::Release);
+            break;
+        }
         let ok = {
             let _guard = match lock.lock() {
                 Ok(guard) => guard,
                 Err(poisoned) => poisoned.into_inner(),
             };
-            write_chunk(writer, &chunk, fd)
+            write_chunk(writer, &chunk, fd.as_ref(), &stop)
         };
         pending.fetch_sub(1, Ordering::Release);
         if !ok {
             break;
         }
     }
+    while queue.try_recv().is_ok() {
+        pending.fetch_sub(1, Ordering::Release);
+    }
 }
 
-fn write_chunk(writer: &mut Box<dyn Write + Send>, chunk: &[u8], fd: Option<i32>) -> bool {
+fn write_chunk(
+    writer: &mut Box<dyn Write + Send>,
+    chunk: &[u8],
+    fd: Option<&SharedFd>,
+    stop: &AtomicBool,
+) -> bool {
     #[cfg(unix)]
     if let Some(fd) = fd {
-        return write_all_fd(fd, chunk);
+        return write_all_fd(fd.as_raw_fd(), chunk, stop);
     }
     #[cfg(not(unix))]
-    let _ = fd;
+    let _ = (fd, stop);
     writer.write_all(chunk).is_ok() && writer.flush().is_ok()
 }
 
 #[cfg(unix)]
-fn write_all_fd(fd: i32, bytes: &[u8]) -> bool {
+fn write_all_fd(fd: i32, bytes: &[u8], stop: &AtomicBool) -> bool {
     let mut offset = 0;
     while offset < bytes.len() {
+        if stop.load(Ordering::Acquire) {
+            return false;
+        }
         let written = unsafe {
             libc::write(
                 fd,
@@ -366,11 +432,18 @@ fn write_all_fd(fd: i32, bytes: &[u8]) -> bool {
                     events: libc::POLLOUT,
                     revents: 0,
                 };
-                let ready = unsafe { libc::poll(&mut poll_fd, 1, -1) };
-                if ready < 0 && io::Error::last_os_error().kind() == io::ErrorKind::Interrupted {
+                let ready = unsafe { libc::poll(&mut poll_fd, 1, 50) };
+                if ready < 0 {
+                    if io::Error::last_os_error().kind() == io::ErrorKind::Interrupted {
+                        continue;
+                    }
+                    return false;
+                }
+                if ready == 0 {
                     continue;
                 }
-                if ready <= 0 {
+                const ERRORS: i16 = libc::POLLERR | libc::POLLHUP | libc::POLLNVAL;
+                if poll_fd.revents & ERRORS != 0 {
                     return false;
                 }
             }

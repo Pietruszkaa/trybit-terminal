@@ -144,6 +144,8 @@ fn as_bar(segment: &Segment, style: StatusStyle) -> Option<f32> {
 /// How wide one segment is, icon, label, number or bar together.
 fn width(segment: &Segment, style: StatusStyle, painter: &egui::Painter, font: &FontId) -> f32 {
     let text_width = |text: &str| {
+        // egui 0.32's layout_no_wrap takes owned text and a FontId. The segments are
+        // short and few, so this small allocation stays per measured segment.
         painter
             .layout_no_wrap(text.to_owned(), font.clone(), Color32::WHITE)
             .size()

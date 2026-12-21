@@ -226,15 +226,15 @@ impl Session {
         self.emulator.visible_cells()
     }
 
+    /// Fills `out` with the visible cells, reusing its row buffers.
+    pub fn fill_cells(&self, out: &mut Vec<Vec<crate::emulator::Cell>>) {
+        self.emulator.fill_visible_cells(out);
+    }
+
     /// The visible screen as plain text, one line per row. Used to recognise a message
     /// the child printed, such as an ssh host key refusal.
     pub fn text(&self) -> String {
-        self.emulator
-            .visible_cells()
-            .iter()
-            .map(|line| line.iter().map(|cell| cell.ch).collect::<String>())
-            .collect::<Vec<_>>()
-            .join("\n")
+        self.emulator.visible_lines().join("\n")
     }
 
     /// What the program last said about its progress, if anything.

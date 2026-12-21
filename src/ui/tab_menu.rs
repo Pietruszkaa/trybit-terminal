@@ -90,11 +90,6 @@ impl State {
             .or_else(|| self.rename.as_ref().and_then(|rename| rename.rect))
     }
 
-    /// True while the rename popup is open; used by tests.
-    pub fn rename_open(&self) -> bool {
-        self.rename.is_some()
-    }
-
     /// The menu's rows in the order Rename, Pin/Unpin, Duplicate, while it is drawn.
     pub fn row_rects(&self) -> &[Rect] {
         &self.rows

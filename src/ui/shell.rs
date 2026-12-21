@@ -4,12 +4,13 @@
 //! the render pass it already records the grid in, so one surface draws both. See
 //! ADR 0008.
 
+use std::collections::hash_map::DefaultHasher;
+use std::hash::{Hash, Hasher};
+
 use winit::event::{ElementState, WindowEvent};
 use winit::window::Window;
 
-use super::icons::Icon;
-use crate::colour::Colour;
-use crate::config::{Config, CursorStyle, Profile, Snippet, Status, StatusStyle};
+use crate::config::{Config, Overrides, Profile, Snippet};
 use crate::emulator::Progress;
 use crate::stats::Stats;
 use crate::theme::Theme;
@@ -86,49 +87,154 @@ pub struct Shell {
     /// `TRYBIT_SHELL_TIMING`: print what one shell frame costs. Off by default, and it
     /// only prints, so the frame it measures is the frame the window draws.
     timing: bool,
-    /// What the last egui frame was built from. An echo frame changes only the grid,
-    /// so the bar, sidebar and status band keep the frame they already have.
-    frame: Option<FrameKey>,
+    /// Fingerprint of the inputs the last egui frame was built from. An echo frame
+    /// changes only the grid, so the bar, sidebar and status band keep their frame.
+    frame: Option<u64>,
     /// True until the egui vertex buffers are written for the current shell frame.
     buffers_stale: bool,
     /// The screen the egui vertex buffers were written for.
     buffers_for: Option<([u32; 2], f32)>,
 }
 
-/// The inputs the shell draws from, compared to skip an unchanged frame.
-#[derive(PartialEq)]
-struct FrameKey {
+fn hash_rect<H: Hasher>(state: &mut H, rect: egui::Rect) {
+    rect.min.x.to_bits().hash(state);
+    rect.min.y.to_bits().hash(state);
+    rect.max.x.to_bits().hash(state);
+    rect.max.y.to_bits().hash(state);
+}
+
+fn hash_optional_rect<H: Hasher>(state: &mut H, rect: Option<egui::Rect>) {
+    match rect {
+        Some(rect) => {
+            true.hash(state);
+            hash_rect(state, rect);
+        }
+        None => false.hash(state),
+    }
+}
+
+fn hash_progress<H: Hasher>(state: &mut H, progress: Progress) {
+    match progress {
+        Progress::None => 0u8.hash(state),
+        Progress::Value(share) => {
+            1u8.hash(state);
+            share.to_bits().hash(state);
+        }
+        Progress::Error(share) => {
+            2u8.hash(state);
+            share.to_bits().hash(state);
+        }
+        Progress::Busy => 3u8.hash(state),
+    }
+}
+
+fn hash_optional_f32<H: Hasher>(state: &mut H, value: Option<f32>) {
+    match value {
+        Some(value) => {
+            true.hash(state);
+            value.to_bits().hash(state);
+        }
+        None => false.hash(state),
+    }
+}
+
+fn hash_overrides<H: Hasher>(state: &mut H, overrides: &Overrides) {
+    overrides.theme.hash(state);
+    overrides.font_family.hash(state);
+    hash_optional_f32(state, overrides.font_size);
+    overrides.font_weight.hash(state);
+    overrides.font_bold_family.hash(state);
+    overrides.font_bold_weight.hash(state);
+}
+
+fn hash_config_inputs<H: Hasher>(state: &mut H, config: &Config) {
+    config.logo.hash(state);
+    config.tab_numbers.hash(state);
+    config.status_bar.hash(state);
+    config.sidebar.hash(state);
+    config.sidebar_side.hash(state);
+    config.restore_session.hash(state);
+    config.export_dir.hash(state);
+    config.cursor_style.hash(state);
+    config.cursor_blink.hash(state);
+    config.link_key.hash(state);
+    config.status.hash(state);
+    config.status_style.hash(state);
+    config.language.hash(state);
+    config.profiles.len().hash(state);
+    for profile in &config.profiles {
+        profile.name.hash(state);
+        profile.command.hash(state);
+        match &profile.ssh {
+            Some(ssh) => {
+                true.hash(state);
+                ssh.hash(state);
+            }
+            None => false.hash(state),
+        }
+        profile.icon.hash(state);
+        profile.colour.hash(state);
+        hash_overrides(state, &profile.look);
+    }
+    config.snippets.len().hash(state);
+    for snippet in &config.snippets {
+        snippet.hash(state);
+    }
+}
+
+/// Fingerprints every input the shell draws from, from borrowed values, so an unchanged
+/// quiet frame costs no clone and no allocation.
+#[allow(clippy::too_many_arguments)]
+fn frame_hash(
     size: (u32, u32),
     scale: f64,
-    theme: Theme,
-    tabs: Vec<(String, bool, bool)>,
-    stats: Stats,
+    config: &Config,
+    theme: &Theme,
+    tabs: &[Tab],
+    stats_generation: u64,
     progress: Progress,
     scroll: Option<usize>,
     focus: Option<egui::Rect>,
-    rows: Vec<(String, Icon, Colour)>,
-    profile: Option<String>,
-    sidebar: sidebar::Sidebar,
     can_copy: bool,
-    snackbar: Option<snackbar::Message>,
-    config: FrameConfig,
-}
-
-#[derive(PartialEq)]
-struct FrameConfig {
-    logo: bool,
-    tab_numbers: bool,
-    status_bar: bool,
-    restore_session: bool,
-    export_dir: String,
-    cursor_style: CursorStyle,
-    cursor_blink: bool,
-    link_key: String,
-    status: Status,
-    status_style: StatusStyle,
-    language: String,
-    profiles: Vec<Profile>,
-    snippets: Vec<Snippet>,
+    message: Option<&snackbar::Message>,
+    sidebar: &sidebar::Sidebar,
+    rows: &[sidebar::Row<'_>],
+    profile: Option<&str>,
+) -> u64 {
+    let mut state = DefaultHasher::new();
+    size.hash(&mut state);
+    scale.to_bits().hash(&mut state);
+    theme.hash(&mut state);
+    tabs.len().hash(&mut state);
+    for tab in tabs {
+        tab.title.hash(&mut state);
+        tab.active.hash(&mut state);
+        tab.pinned.hash(&mut state);
+        tab.custom.hash(&mut state);
+    }
+    stats_generation.hash(&mut state);
+    hash_progress(&mut state, progress);
+    scroll.hash(&mut state);
+    hash_optional_rect(&mut state, focus);
+    rows.len().hash(&mut state);
+    for row in rows {
+        row.name.hash(&mut state);
+        row.icon.hash(&mut state);
+        row.colour.hash(&mut state);
+    }
+    profile.hash(&mut state);
+    sidebar.hash(&mut state);
+    can_copy.hash(&mut state);
+    match message {
+        Some(message) => {
+            true.hash(&mut state);
+            message.text.hash(&mut state);
+            message.kind.hash(&mut state);
+        }
+        None => false.hash(&mut state),
+    }
+    hash_config_inputs(&mut state, config);
+    state.finish()
 }
 
 /// True when the walkthrough scrim stops `event` before egui or the grid sees it.
@@ -255,6 +361,7 @@ impl Shell {
         theme: &Theme,
         tabs: &[Tab],
         stats: &Stats,
+        stats_generation: u64,
         progress: Progress,
         scroll: Option<usize>,
         focus: Option<egui::Rect>,
@@ -265,50 +372,30 @@ impl Shell {
     ) -> Option<Chosen> {
         let started = std::time::Instant::now();
         let now = self.context.input(|input| input.time) as f32;
-        let message = self.snackbar.current(now).cloned();
-        let remaining = self.snackbar.remaining(now);
         let size = window.inner_size();
-        let key = FrameKey {
-            size: (size.width, size.height),
-            scale: window.scale_factor(),
-            theme: theme.clone(),
-            tabs: tabs
-                .iter()
-                .map(|tab| (tab.title.clone(), tab.active, tab.pinned))
-                .collect(),
-            stats: stats.clone(),
+        let quiet =
+            !self.context.has_requested_repaint() && self.state.egui_input().events.is_empty();
+        let hash = frame_hash(
+            (size.width, size.height),
+            window.scale_factor(),
+            config,
+            theme,
+            tabs,
+            stats_generation,
             progress,
             scroll,
             focus,
-            rows: rows
-                .iter()
-                .map(|row| (row.name.to_string(), row.icon, row.colour))
-                .collect(),
-            profile: profile.map(str::to_string),
-            sidebar: sidebar.clone(),
-            can_copy: menu.can_copy,
-            snackbar: message.clone(),
-            config: FrameConfig {
-                logo: config.logo,
-                tab_numbers: config.tab_numbers,
-                status_bar: config.status_bar,
-                restore_session: config.restore_session,
-                export_dir: config.export_dir.clone(),
-                cursor_style: config.cursor_style,
-                cursor_blink: config.cursor_blink,
-                link_key: config.link_key.clone(),
-                status: config.status,
-                status_style: config.status_style,
-                language: config.language.clone(),
-                profiles: config.profiles.clone(),
-                snippets: config.snippets.clone(),
-            },
-        };
-        let quiet =
-            !self.context.has_requested_repaint() && self.state.egui_input().events.is_empty();
-        if quiet && self.frame.as_ref() == Some(&key) {
+            menu.can_copy,
+            self.snackbar.current(now),
+            sidebar,
+            rows,
+            profile,
+        );
+        if quiet && self.frame == Some(hash) {
             return None;
         }
+        let message = self.snackbar.current(now).cloned();
+        let remaining = self.snackbar.remaining(now);
         // The snippet list's two groups: the active profile's snippets, then the ones that
         // belong to no profile and run in any terminal.
         let mine: Vec<snippet_list::Row<'_>> = match profile {
@@ -533,7 +620,7 @@ impl Shell {
             .context
             .tessellate(output.shapes, output.pixels_per_point);
         self.textures.append(output.textures_delta);
-        self.frame = Some(key);
+        self.frame = Some(hash);
         self.buffers_stale = true;
         if self.timing {
             eprintln!(
@@ -1091,6 +1178,186 @@ mod tests {
             delta: MouseScrollDelta::LineDelta(0.0, 1.0),
             phase: TouchPhase::Moved,
         }
+    }
+
+    #[test]
+    fn the_frame_hash_changes_when_any_input_changes() {
+        use super::frame_hash;
+        use crate::config::{Config, Overrides, Profile, Snippet};
+        use crate::emulator::Progress;
+        use crate::ui::controls::snackbar;
+        use crate::ui::icons::Icon;
+        use crate::ui::sidebar;
+        use crate::ui::title_bar::Tab;
+
+        let config = Config::default();
+        let theme = crate::theme::Theme::default();
+        let tabs = vec![Tab {
+            title: "shell".to_string(),
+            active: true,
+            pinned: false,
+            custom: false,
+        }];
+        let sidebar = sidebar::Sidebar::with_visible(true);
+        let rows: Vec<sidebar::Row<'_>> = Vec::new();
+        let hash = |config: &Config,
+                    theme: &crate::theme::Theme,
+                    tabs: &[Tab],
+                    stats: u64,
+                    sidebar: &sidebar::Sidebar,
+                    message: Option<&snackbar::Message>,
+                    rows: &[sidebar::Row<'_>],
+                    profile: Option<&str>| {
+            frame_hash(
+                (800, 600),
+                1.0,
+                config,
+                theme,
+                tabs,
+                stats,
+                Progress::None,
+                None,
+                None,
+                false,
+                message,
+                sidebar,
+                rows,
+                profile,
+            )
+        };
+        let base = hash(&config, &theme, &tabs, 0, &sidebar, None, &rows, None);
+
+        let mut changed_theme = theme.clone();
+        changed_theme.ui.accent.r ^= 1;
+        assert_ne!(
+            base,
+            hash(
+                &config,
+                &changed_theme,
+                &tabs,
+                0,
+                &sidebar,
+                None,
+                &rows,
+                None
+            )
+        );
+        assert_ne!(
+            base,
+            hash(&config, &theme, &tabs, 1, &sidebar, None, &rows, None)
+        );
+        let mut changed_tabs = tabs.clone();
+        changed_tabs[0].title.push('!');
+        assert_ne!(
+            base,
+            hash(
+                &config,
+                &theme,
+                &changed_tabs,
+                0,
+                &sidebar,
+                None,
+                &rows,
+                None
+            )
+        );
+
+        let mut with_profile = config.clone();
+        with_profile.profiles.push(Profile {
+            name: "work".to_string(),
+            command: "sh".to_string(),
+            ssh: None,
+            icon: String::new(),
+            colour: None,
+            look: Overrides::default(),
+        });
+        assert_ne!(
+            base,
+            hash(&with_profile, &theme, &tabs, 0, &sidebar, None, &rows, None)
+        );
+        let mut with_snippet = config.clone();
+        with_snippet.snippets.push(Snippet {
+            name: "list".to_string(),
+            text: "ls".to_string(),
+            pins: Vec::new(),
+            key: None,
+        });
+        assert_ne!(
+            base,
+            hash(&with_snippet, &theme, &tabs, 0, &sidebar, None, &rows, None)
+        );
+
+        let mut toggled = sidebar.clone();
+        toggled.toggle();
+        assert_ne!(
+            base,
+            hash(&config, &theme, &tabs, 0, &toggled, None, &rows, None)
+        );
+        let row = sidebar::Row {
+            name: "work",
+            icon: Icon::FALLBACK,
+            colour: crate::colour::Colour::BLACK,
+        };
+        assert_ne!(
+            base,
+            hash(&config, &theme, &tabs, 0, &sidebar, None, &[row], None)
+        );
+        assert_ne!(
+            base,
+            hash(
+                &config,
+                &theme,
+                &tabs,
+                0,
+                &sidebar,
+                None,
+                &rows,
+                Some("work")
+            )
+        );
+
+        let info = snackbar::Message::info("saved");
+        let error = snackbar::Message::error("saved");
+        let with_info = hash(
+            &config,
+            &theme,
+            &tabs,
+            0,
+            &sidebar,
+            Some(&info),
+            &rows,
+            None,
+        );
+        assert_ne!(base, with_info);
+        assert_ne!(
+            with_info,
+            hash(
+                &config,
+                &theme,
+                &tabs,
+                0,
+                &sidebar,
+                Some(&error),
+                &rows,
+                None
+            )
+        );
+
+        let mut changed_config = config.clone();
+        changed_config.status_bar = !changed_config.status_bar;
+        assert_ne!(
+            base,
+            hash(
+                &changed_config,
+                &theme,
+                &tabs,
+                0,
+                &sidebar,
+                None,
+                &rows,
+                None
+            )
+        );
     }
 
     #[test]

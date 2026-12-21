@@ -14,6 +14,11 @@ knows nothing about sessions or layout.
 | `src/app/compose.rs` | The panes of the active tab as one cell grid. | `emulator`, `mux` | `docs/modules/app.md` |
 | `src/app/latency.rs` | The input-latency probe, off unless a variable names a file. | nothing | `docs/modules/app.md` |
 | `src/app/present.rs` | `wp_presentation` feedback for our own surface, only while the probe is on. | `wayland-client`, `wayland-protocols` | `docs/modules/app.md` |
+| `src/app/walkthrough.rs` | The demo state shown while the walkthrough runs, and the switch back to real sessions. | `app`, `ui` | `docs/specs/walkthrough.md` |
+| `src/clipboard.rs` | Clipboard text copy and paste through the desktop protocol. | `arboard` | `docs/specs/window-shell.md` |
+| `src/keys.rs` | Key chords, defaults and action names. | nothing | `docs/specs/snippets-and-keys.md` |
+| `src/ssh_config.rs` | Reads `~/.ssh/config`, follows `Include` files and resolves hosts through `ssh -G`. | nothing | `docs/specs/profiles-and-ssh.md` |
+| `src/lib.rs` | Library root: exports the modules used by the binaries and tests. | all modules | none |
 | `src/colour.rs` | The program's only colour type: hex, blends. | nothing | `docs/modules/config-and-theme.md` |
 | `src/links.rs` | Finds HTTP/HTTPS URLs in a row and opens them with `xdg-open`. | nothing | `docs/specs/window-shell.md` |
 | `src/config/mod.rs` | The TOML config: defaults, validation, first-run file, SSH argument list. | `theme`, `serde`, `toml` | `docs/modules/config-and-theme.md` |
@@ -27,6 +32,20 @@ knows nothing about sessions or layout.
 | `src/ui/layout.rs` | The bar's band in pixels and the rows the terminal keeps below it. | nothing | `docs/specs/window-shell.md` |
 | `src/ui/style.rs` | The theme's tokens as egui visuals, and the shared list-row drawing. | `egui`, `theme` | `docs/specs/window-shell.md` |
 | `src/ui/walkthrough/` | The walkthrough mode: data-driven topics and steps (`model.rs`), built-in demo config (`demo.rs`), and the guide card, scrim, live regions and marks (`mod.rs`). | `egui`, `theme`, `config` | `docs/specs/walkthrough.md` |
+| `src/ui/context_menu.rs` | The terminal's right-press menu. | `egui`, `theme` | `docs/specs/window-shell.md` |
+| `src/ui/corners.rs` | Corner fillets over the bands and the grid. | `egui`, `theme` | `docs/specs/material-ui.md` |
+| `src/ui/controls/` | Shared buttons, fields, choices, frames, rows, snackbar and list painting. | `egui`, `theme` | `docs/specs/material-ui.md` |
+| `src/ui/material/` | Material roles, elevation, motion, shape, spacing and type scale. | `egui`, `theme` | `docs/specs/material-ui.md` |
+| `src/ui/palette.rs` | The search list over every window action. | `egui`, `theme`, `keys` | `docs/specs/window-shell.md` |
+| `src/ui/profile_form/` | The new and edit profile popup, its layout, validation and credential fields. | `egui`, `theme`, `config` | `docs/specs/profiles-and-ssh.md` |
+| `src/ui/profile_menu.rs` | The right-press menu on a profile tile. | `egui`, `theme` | `docs/specs/window-shell.md` |
+| `src/ui/session_notice.rs` | The startup notice for a session file that could not be restored. | `egui`, `theme` | `docs/modules/session_store.md` |
+| `src/ui/settings.rs` | The settings panel: pages, search, key capture and edits. | `egui`, `theme`, `config` | `docs/specs/window-shell.md` |
+| `src/ui/sidebar.rs` | The profile rail, its tiles, names and hover motion. | `egui`, `theme`, `config` | `docs/specs/window-shell.md` |
+| `src/ui/snippet_form.rs` | The new and edit snippet popup. | `egui`, `theme`, `config` | `docs/specs/snippets-and-keys.md` |
+| `src/ui/snippet_list.rs` | The snippet list opened from the snippets tile. | `egui`, `theme` | `docs/specs/snippets-and-keys.md` |
+| `src/ui/snippet_palette.rs` | The search list over the snippets that run in the active profile. | `egui`, `theme` | `docs/specs/snippets-and-keys.md` |
+| `src/ui/switcher.rs` | The tab switcher shown while `Ctrl+Tab` walks the tabs. | `egui`, `theme` | `docs/specs/window-shell.md` |
 | `src/ui/title_bar/` | The logo dots, the tabs, drag reorder, the close cross, the new-tab button, and the bar and tab menus. | `egui`, `theme` | `docs/specs/window-shell.md` |
 | `src/ui/tab_menu.rs` | A tab's right-click menu and rename popup. | `egui`, `theme` | `docs/specs/window-shell.md` |
 | `src/font.rs` | The face the binary brings with it, and the database both layers ask. | `fontdb` | `docs/specs/window-shell.md` |

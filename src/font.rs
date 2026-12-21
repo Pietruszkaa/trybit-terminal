@@ -137,7 +137,7 @@ pub fn families_in(db: &fontdb::Database) -> Vec<String> {
         .flat_map(|face| face.families.iter())
         .map(|(name, _)| name.clone())
         .collect();
-    names.sort_by_key(|name| name.to_lowercase());
+    names.sort_by_cached_key(|name| name.to_lowercase());
     names.dedup();
     names
 }

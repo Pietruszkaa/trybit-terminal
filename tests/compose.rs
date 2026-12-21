@@ -2,7 +2,9 @@
 //! window; one of them also writes a picture to look at. The title bar is not here: it is
 //! drawn with egui above the grid, and `tests/title_bar/` covers it.
 
-use trybit_terminal::app::compose::{compose, compose_with_cursor, pane_area, PaneView};
+use trybit_terminal::app::compose::{
+    compose, compose_with_cursor, compose_with_cursor_into, pane_area, PaneCursor, PaneView,
+};
 use trybit_terminal::emulator::{Cell, CursorShape, Emulator, Geometry, Policy};
 use trybit_terminal::mux::{Axis, Mux};
 use trybit_terminal::render::offscreen::{write_png, Offscreen};
@@ -176,6 +178,54 @@ fn render_all(offscreen: &mut Offscreen, screen: &[Vec<Cell>]) -> Vec<u8> {
             return pixels;
         }
     }
+}
+
+#[test]
+fn the_reused_buffers_match_the_allocating_compose() {
+    let mut mux = Mux::new(0);
+    mux.split(1, Axis::Horizontal).expect("split");
+    let theme = theme();
+    let expected = compose_with_cursor(&mux, (41, 10), &theme, CursorShape::Bar, |pane| {
+        Some(view(&format!("pane-{pane}"), Some((1, 1))))
+    });
+    let mut screen = Vec::new();
+    let mut scratch = Vec::new();
+    for _ in 0..2 {
+        compose_with_cursor_into(
+            &mux,
+            (41, 10),
+            &theme,
+            CursorShape::Bar,
+            &mut screen,
+            &mut scratch,
+            |pane, cells| {
+                let pane_view = view(&format!("pane-{pane}"), Some((1, 1)));
+                *cells = pane_view.cells;
+                Some(PaneCursor {
+                    cursor: pane_view.cursor,
+                })
+            },
+        );
+        assert_eq!(screen, expected, "reused buffers match a fresh compose");
+    }
+
+    // A smaller grid leaves no stale rows or columns in the reused screen.
+    let single = Mux::new(0);
+    compose_with_cursor_into(
+        &single,
+        (10, 4),
+        &theme,
+        CursorShape::Block,
+        &mut screen,
+        &mut scratch,
+        |_pane, cells| {
+            let pane_view = view("x", None);
+            *cells = pane_view.cells;
+            Some(PaneCursor { cursor: None })
+        },
+    );
+    assert_eq!(screen.len(), 4);
+    assert!(screen.iter().all(|line| line.len() == 10));
 }
 
 #[test]

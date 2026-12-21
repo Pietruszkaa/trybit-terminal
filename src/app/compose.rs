@@ -15,6 +15,12 @@ pub struct PaneView {
     pub cursor: Option<(usize, usize)>,
 }
 
+/// What a pane's view adds after filling its cells: where its cursor is.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct PaneCursor {
+    pub cursor: Option<(usize, usize)>,
+}
+
 /// Builds the grid: every pane of the active tab, with a divider cell between panes and
 /// the cursor of the focused pane reversed.
 pub fn compose(
@@ -35,6 +41,40 @@ pub fn compose_with_cursor(
     shape: CursorShape,
     view: impl Fn(PaneId) -> Option<PaneView>,
 ) -> Vec<Vec<Cell>> {
+    let mut screen = Vec::new();
+    let mut scratch = Vec::new();
+    compose_with_cursor_into(
+        mux,
+        grid,
+        theme,
+        shape,
+        &mut screen,
+        &mut scratch,
+        |pane, cells| {
+            let pane_view = view(pane)?;
+            *cells = pane_view.cells;
+            Some(PaneCursor {
+                cursor: pane_view.cursor,
+            })
+        },
+    );
+    screen
+}
+
+/// Builds the grid into `screen`, reusing the row buffers in `screen` and `scratch`.
+/// `view` fills the buffer it is given for one pane and reports where its cursor is;
+/// it returns `None` when the pane has no session. A single pane that fills the grid
+/// writes straight into `screen`; a split tab fills each pane through `scratch` and
+/// copies its rectangle into `screen`.
+pub fn compose_with_cursor_into(
+    mux: &Mux,
+    grid: (u16, u16),
+    theme: &Theme,
+    shape: CursorShape,
+    screen: &mut Vec<Vec<Cell>>,
+    scratch: &mut Vec<Vec<Cell>>,
+    mut view: impl FnMut(PaneId, &mut Vec<Vec<Cell>>) -> Option<PaneCursor>,
+) {
     let mark = |cell: &mut Cell| match shape {
         CursorShape::Block => std::mem::swap(&mut cell.fg, &mut cell.bg),
         shape => {
@@ -56,21 +96,18 @@ pub fn compose_with_cursor(
                 && rect.width == area.width
                 && rect.height == area.height
             {
-                if let Some(mut view) = view(*pane) {
-                    if view.cells.len() == rect.height as usize
-                        && view
-                            .cells
-                            .iter()
-                            .all(|line| line.len() == rect.width as usize)
+                if let Some(state) = view(*pane, screen) {
+                    if screen.len() == rect.height as usize
+                        && screen.iter().all(|line| line.len() == rect.width as usize)
                     {
                         if *pane == mux.focused() {
-                            if let Some((x, y)) = view.cursor {
+                            if let Some((x, y)) = state.cursor {
                                 if x < rect.width as usize && y < rect.height as usize {
-                                    mark(&mut view.cells[y][x]);
+                                    mark(&mut screen[y][x]);
                                 }
                             }
                         }
-                        return view.cells;
+                        return;
                     }
                 }
             }
@@ -85,18 +122,22 @@ pub fn compose_with_cursor(
         underline: false,
         cursor: None,
     };
-    let mut screen = vec![vec![blank; cols as usize]; rows as usize];
+    screen.resize_with(rows as usize, Vec::new);
+    for line in screen.iter_mut() {
+        line.clear();
+        line.resize(cols as usize, blank);
+    }
     if cols == 0 || rows == 0 {
-        return screen;
+        return;
     }
     let mut covered = vec![vec![false; cols as usize]; rows as usize];
     let mut focused_cursor = None;
     for (pane, rect) in &rects {
-        let Some(pane_view) = view(*pane) else {
+        let Some(state) = view(*pane, scratch) else {
             continue;
         };
         if *pane == mux.focused() {
-            focused_cursor = pane_view.cursor;
+            focused_cursor = state.cursor;
         }
         for row in 0..rect.height as usize {
             for col in 0..rect.width as usize {
@@ -105,13 +146,13 @@ pub fn compose_with_cursor(
                     continue;
                 }
                 covered[y][x] = true;
-                if let Some(cell) = pane_view.cells.get(row).and_then(|line| line.get(col)) {
+                if let Some(cell) = scratch.get(row).and_then(|line| line.get(col)) {
                     screen[y][x] = *cell;
                 }
             }
         }
     }
-    paint_dividers(&mut screen, &covered, area, theme);
+    paint_dividers(screen, &covered, area, theme);
     if let Some((x, y)) = focused_cursor {
         if let Some((_, rect)) = rects.iter().find(|(pane, _)| *pane == mux.focused()) {
             if x < rect.width as usize && y < rect.height as usize {
@@ -120,7 +161,6 @@ pub fn compose_with_cursor(
             }
         }
     }
-    screen
 }
 
 /// The cells the panes may use: the whole grid.

@@ -31,7 +31,7 @@ pub const LANGUAGES: [&str; 1] = ["en"];
 
 /// How the status bar draws the machine's numbers: a percentage beside each icon, or a
 /// small bar that fills with the share.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Hash)]
 pub enum StatusStyle {
     /// `42%`: the share as a number.
     #[default]
@@ -73,7 +73,7 @@ impl StatusStyle {
 }
 
 /// The edge the sidebar rail sits on.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Hash)]
 pub enum SidebarSide {
     #[default]
     Right,
@@ -100,7 +100,7 @@ impl SidebarSide {
 }
 
 /// How the terminal draws its cursor.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Hash)]
 pub enum CursorStyle {
     #[default]
     Block,
@@ -244,7 +244,7 @@ impl Profile {
 /// An SSH profile: the host, the user, the port and any hosts the connection goes
 /// through. It starts the system's own `ssh`, so `~/.ssh/config` and the agent work as
 /// they do at a shell prompt.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Ssh {
     pub host: String,
     pub user: String,
@@ -327,7 +327,7 @@ fn expand(path: &str) -> String {
 }
 
 /// One saved command: its text, the profiles it shows under, and the chord that runs it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Snippet {
     pub name: String,
     pub text: String,
@@ -407,7 +407,7 @@ pub struct Config {
 
 /// What the status bar may show. Every field is a switch, so a slow machine can show
 /// only what its owner watches.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Status {
     pub cpu: bool,
     pub memory: bool,
@@ -905,64 +905,59 @@ impl Config {
     /// This config as a TOML file, in the shape `assets/config.toml` has: the settings
     /// the panel changed, and every profile as a table.
     pub fn to_toml(&self) -> String {
+        use std::fmt::Write as _;
+
         let mut out = String::new();
         out.push_str(
             "# TryBit Terminal. The settings panel and the profiles rail write this file,\n\
              # so a comment written in it does not survive that write.\n\n",
         );
-        out.push_str(&format!("theme = {}\n", text(&self.theme_name)));
-        out.push_str(&format!("language = {}\n", text(&self.language)));
-        out.push_str(&format!("font_family = {}\n", text(&self.font_family)));
-        out.push_str(&format!("font_size = {}\n", self.font_size));
-        out.push_str(&format!("font_weight = {}\n", self.font_weight));
-        out.push_str(&format!(
-            "font_bold_family = {}\n",
-            text(&self.font_bold_family)
-        ));
-        out.push_str(&format!("font_bold_weight = {}\n", self.font_bold_weight));
-        out.push_str(&format!(
-            "cursor_style = {}\n",
-            text(self.cursor_style.name())
-        ));
-        out.push_str(&format!("cursor_blink = {}\n", self.cursor_blink));
-        out.push_str(&format!("margin = {}\n", self.margin));
-        out.push_str(&format!("export_dir = {}\n", text(&self.export_dir)));
-        out.push_str(&format!("scrollback = {}\n", self.scrollback));
+        let _ = writeln!(out, "theme = {}", text(&self.theme_name));
+        let _ = writeln!(out, "language = {}", text(&self.language));
+        let _ = writeln!(out, "font_family = {}", text(&self.font_family));
+        let _ = writeln!(out, "font_size = {}", self.font_size);
+        let _ = writeln!(out, "font_weight = {}", self.font_weight);
+        let _ = writeln!(out, "font_bold_family = {}", text(&self.font_bold_family));
+        let _ = writeln!(out, "font_bold_weight = {}", self.font_bold_weight);
+        let _ = writeln!(out, "cursor_style = {}", text(self.cursor_style.name()));
+        let _ = writeln!(out, "cursor_blink = {}", self.cursor_blink);
+        let _ = writeln!(out, "margin = {}", self.margin);
+        let _ = writeln!(out, "export_dir = {}", text(&self.export_dir));
+        let _ = writeln!(out, "scrollback = {}", self.scrollback);
         let mut names: Vec<&Profile> = self.profiles.iter().collect();
         names.sort_by(|a, b| a.name.cmp(&b.name));
         for profile in names {
-            out.push_str(&format!("\n[profiles.{}]\n", key(&profile.name)));
+            let _ = writeln!(out, "\n[profiles.{}]", key(&profile.name));
             if let Some(ssh) = &profile.ssh {
                 if !profile.icon.is_empty() {
-                    out.push_str(&format!("icon = {}\n", text(&profile.icon)));
+                    let _ = writeln!(out, "icon = {}", text(&profile.icon));
                 }
                 if let Some(colour) = profile.colour {
-                    out.push_str(&format!("colour = {}\n", text(&colour.to_hex())));
+                    let _ = writeln!(out, "colour = {}", text(&colour.to_hex()));
                 }
                 write_look(&mut out, &profile.look);
-                out.push_str(&format!("\n[profiles.{}.ssh]\n", key(&profile.name)));
-                out.push_str(&format!("host = {}\n", text(&ssh.host)));
+                let _ = writeln!(out, "\n[profiles.{}.ssh]", key(&profile.name));
+                let _ = writeln!(out, "host = {}", text(&ssh.host));
                 if !ssh.user.is_empty() {
-                    out.push_str(&format!("user = {}\n", text(&ssh.user)));
+                    let _ = writeln!(out, "user = {}", text(&ssh.user));
                 }
-                out.push_str(&format!("port = {}\n", ssh.port));
+                let _ = writeln!(out, "port = {}", ssh.port);
                 if let Some(key) = &ssh.key {
-                    out.push_str(&format!("key = {}\n", text(key)));
+                    let _ = writeln!(out, "key = {}", text(key));
                 }
                 if !ssh.hops.is_empty() {
-                    let hops: Vec<String> = ssh.hops.iter().map(|hop| text(hop)).collect();
-                    out.push_str(&format!("hops = [{}]\n", hops.join(", ")));
+                    write_string_list(&mut out, "hops", ssh.hops.iter().map(String::as_str));
                 }
                 if let Some(password) = &ssh.password {
-                    out.push_str(&format!("password = {}\n", text(password)));
+                    let _ = writeln!(out, "password = {}", text(password));
                 }
             } else {
-                out.push_str(&format!("command = {}\n", text(&profile.command)));
+                let _ = writeln!(out, "command = {}", text(&profile.command));
                 if !profile.icon.is_empty() {
-                    out.push_str(&format!("icon = {}\n", text(&profile.icon)));
+                    let _ = writeln!(out, "icon = {}", text(&profile.icon));
                 }
                 if let Some(colour) = profile.colour {
-                    out.push_str(&format!("colour = {}\n", text(&colour.to_hex())));
+                    let _ = writeln!(out, "colour = {}", text(&colour.to_hex()));
                 }
                 write_look(&mut out, &profile.look);
             }
@@ -970,51 +965,50 @@ impl Config {
         let mut snippet_names: Vec<&Snippet> = self.snippets.iter().collect();
         snippet_names.sort_by(|a, b| a.name.cmp(&b.name));
         for snippet in snippet_names {
-            out.push_str(&format!("\n[snippets.{}]\n", key(&snippet.name)));
-            out.push_str(&format!("text = {}\n", text(&snippet.text)));
+            let _ = writeln!(out, "\n[snippets.{}]", key(&snippet.name));
+            let _ = writeln!(out, "text = {}", text(&snippet.text));
             if !snippet.pins.is_empty() {
-                let pins: Vec<String> = snippet.pins.iter().map(|pin| text(pin)).collect();
-                out.push_str(&format!("profiles = [{}]\n", pins.join(", ")));
+                write_string_list(
+                    &mut out,
+                    "profiles",
+                    snippet.pins.iter().map(String::as_str),
+                );
             }
             if let Some(chord) = &snippet.key {
-                out.push_str(&format!("key = {}\n", text(chord)));
+                let _ = writeln!(out, "key = {}", text(chord));
             }
         }
         out.push_str("\n[ui]\n");
-        out.push_str(&format!("logo = {}\n", self.logo));
-        out.push_str(&format!("tab_numbers = {}\n", self.tab_numbers));
-        out.push_str(&format!("status_bar = {}\n", self.status_bar));
-        out.push_str(&format!(
-            "close_profile_tabs = {}\n",
-            self.close_profile_tabs
-        ));
-        out.push_str(&format!("restore_session = {}\n", self.restore_session));
-        out.push_str(&format!("link_key = {}\n", text(&self.link_key)));
-        let recent: Vec<String> = self.recent_profiles.iter().map(|name| text(name)).collect();
-        out.push_str(&format!("recent_profiles = [{}]\n", recent.join(", ")));
-        out.push_str(&format!("sidebar = {}\n", self.sidebar));
-        out.push_str(&format!(
-            "sidebar_side = {}\n",
-            text(self.sidebar_side.name())
-        ));
-        out.push_str(&format!("onboarding = {}\n", self.onboarding));
+        let _ = writeln!(out, "logo = {}", self.logo);
+        let _ = writeln!(out, "tab_numbers = {}", self.tab_numbers);
+        let _ = writeln!(out, "status_bar = {}", self.status_bar);
+        let _ = writeln!(out, "close_profile_tabs = {}", self.close_profile_tabs);
+        let _ = writeln!(out, "restore_session = {}", self.restore_session);
+        let _ = writeln!(out, "link_key = {}", text(&self.link_key));
+        write_string_list(
+            &mut out,
+            "recent_profiles",
+            self.recent_profiles.iter().map(String::as_str),
+        );
+        let _ = writeln!(out, "sidebar = {}", self.sidebar);
+        let _ = writeln!(out, "sidebar_side = {}", text(self.sidebar_side.name()));
+        let _ = writeln!(out, "onboarding = {}", self.onboarding);
         out.push_str("\n[keys]\n");
         for action in Action::ALL {
-            out.push_str(&format!(
-                "{} = {}\n",
-                action.name(),
-                text(self.keys.chord(action))
-            ));
+            let _ = writeln!(out, "{} = {}", action.name(), text(self.keys.chord(action)));
         }
         out.push_str("\n[status]\n");
-        out.push_str(&format!("cpu = {}\n", self.status.cpu));
-        out.push_str(&format!("memory = {}\n", self.status.memory));
-        out.push_str(&format!("disk = {}\n", self.status.disk));
-        out.push_str(&format!("network = {}\n", self.status.network));
-        out.push_str(&format!("progress = {}\n", self.status.progress));
-        out.push_str(&format!("style = {}\n", text(self.status_style.name())));
-        let mounts: Vec<String> = self.disk_mounts.iter().map(|mount| text(mount)).collect();
-        out.push_str(&format!("disk_mounts = [{}]\n", mounts.join(", ")));
+        let _ = writeln!(out, "cpu = {}", self.status.cpu);
+        let _ = writeln!(out, "memory = {}", self.status.memory);
+        let _ = writeln!(out, "disk = {}", self.status.disk);
+        let _ = writeln!(out, "network = {}", self.status.network);
+        let _ = writeln!(out, "progress = {}", self.status.progress);
+        let _ = writeln!(out, "style = {}", text(self.status_style.name()));
+        write_string_list(
+            &mut out,
+            "disk_mounts",
+            self.disk_mounts.iter().map(String::as_str),
+        );
         out
     }
 
@@ -1120,6 +1114,24 @@ fn text(value: &str) -> String {
     }
     out.push('"');
     out
+}
+
+/// Writes `name = ["one", "two"]` with the file's string quoting, without a temporary Vec.
+fn write_string_list(
+    out: &mut String,
+    name: &str,
+    items: impl IntoIterator<Item = impl AsRef<str>>,
+) {
+    use std::fmt::Write as _;
+
+    let _ = write!(out, "{name} = [");
+    for (index, item) in items.into_iter().enumerate() {
+        if index > 0 {
+            out.push_str(", ");
+        }
+        out.push_str(&text(item.as_ref()));
+    }
+    out.push_str("]\n");
 }
 
 /// A profile's name as a table key: bare when the letters allow it, quoted otherwise.
