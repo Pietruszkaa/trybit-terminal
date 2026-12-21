@@ -372,6 +372,16 @@ fn the_first_run_writes_the_default_file() {
         std::fs::read_to_string(&path).expect("the file"),
         DEFAULT_TOML
     );
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(&path)
+            .expect("metadata")
+            .permissions()
+            .mode()
+            & 0o777;
+        assert_eq!(mode, 0o600, "the config file is readable only by its owner");
+    }
     // And the file it wrote reads back as the same settings.
     let again = Config::load(&path).expect("the written file parses");
     assert_eq!(again.theme_name, config.theme_name);

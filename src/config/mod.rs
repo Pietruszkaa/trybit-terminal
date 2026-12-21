@@ -1012,25 +1012,16 @@ impl Config {
         out
     }
 
-    /// Writes this config over `path`, creating its directory. The settings panel and the
-    /// profiles rail call it after every change, so the file and the window agree.
+    /// Writes this config over `path` for the owner only, creating its directory. The
+    /// settings panel and the profiles rail call it after every change, so the file and
+    /// the window agree.
     pub fn save(&self, path: &Path) -> Result<(), String> {
-        if let Some(dir) = path.parent() {
-            std::fs::create_dir_all(dir)
-                .map_err(|err| format!("cannot create {}: {err}", dir.display()))?;
-        }
-        std::fs::write(path, self.to_toml())
-            .map_err(|err| format!("cannot write {}: {err}", path.display()))
+        crate::private_file::write(path, &self.to_toml())
     }
 
-    /// Writes `assets/config.toml` to `path`, creating the directory.
+    /// Writes `assets/config.toml` to `path` for the owner only, creating the directory.
     pub fn write_default(path: &Path) -> Result<(), String> {
-        if let Some(dir) = path.parent() {
-            std::fs::create_dir_all(dir)
-                .map_err(|err| format!("cannot create {}: {err}", dir.display()))?;
-        }
-        std::fs::write(path, DEFAULT_TOML)
-            .map_err(|err| format!("cannot write {}: {err}", path.display()))
+        crate::private_file::write(path, DEFAULT_TOML)
     }
 }
 

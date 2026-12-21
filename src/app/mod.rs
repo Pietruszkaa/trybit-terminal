@@ -827,8 +827,8 @@ impl App {
             .join("\n");
         let dir = self.export_dir().unwrap_or_else(|| PathBuf::from("."));
         if !self.config.export_dir.trim().is_empty() {
-            if let Err(message) = std::fs::create_dir_all(&dir) {
-                eprintln!("export: cannot create {}: {message}", dir.display());
+            if let Err(message) = crate::private_file::create_dir(&dir) {
+                eprintln!("export: {message}");
                 self.notify_error(format!("{} {message}", strings::EXPORT_FAILED));
                 return;
             }
@@ -837,14 +837,13 @@ impl App {
             .duration_since(std::time::UNIX_EPOCH)
             .map(|since| since.as_secs())
             .unwrap_or(0);
-        let path = dir.join(format!("trybit-{stamp}.txt"));
-        match std::fs::write(&path, text) {
-            Ok(()) => {
+        match crate::private_file::write_new_txt(&dir, &format!("trybit-{stamp}"), &text) {
+            Ok(path) => {
                 eprintln!("export: wrote {}", path.display());
                 self.notify_info(format!("{} {}", strings::EXPORT_WROTE, path.display()));
             }
             Err(message) => {
-                eprintln!("export: cannot write {}: {message}", path.display());
+                eprintln!("export: {message}");
                 self.notify_error(format!("{} {message}", strings::EXPORT_FAILED));
             }
         }

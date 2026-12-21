@@ -22,6 +22,7 @@ knows nothing about sessions or layout.
 | `src/colour.rs` | The program's only colour type: hex, blends. | nothing | `docs/modules/config-and-theme.md` |
 | `src/links.rs` | Finds HTTP/HTTPS URLs in a row and opens them with `xdg-open`. | nothing | `docs/specs/window-shell.md` |
 | `src/config/mod.rs` | The TOML config: defaults, validation, first-run file, SSH argument list. | `theme`, `serde`, `toml` | `docs/modules/config-and-theme.md` |
+| `src/private_file.rs` | Private config, session and export writes: owner-only files and new-file exports. | nothing | none |
 | `src/profile/mod.rs` | Profile look overrides, their resolution over the config, and the launcher's search score. | `config` | `docs/specs/profiles-and-ssh.md` |
 | `src/ssh/mod.rs` | Host key refusal recognition and the askpass environment for the SSH child. | `config`, `secrets` | `docs/specs/profiles-and-ssh.md` |
 | `src/secrets/mod.rs` | The redacted `Secret` type, the keyring through `secret-tool`, and the askpass helper core. | nothing | `docs/specs/profiles-and-ssh.md` |

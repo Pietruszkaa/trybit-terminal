@@ -13,6 +13,7 @@ pub mod font;
 pub mod keys;
 pub mod links;
 pub mod mux;
+pub mod private_file;
 pub mod profile;
 pub mod pty;
 pub mod render;

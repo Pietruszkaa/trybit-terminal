@@ -256,21 +256,11 @@ impl WindowState {
         Some(Restored { mux, panes })
     }
 
-    /// Writes the session file atomically: a temporary file beside it, then a rename.
+    /// Writes the session file atomically for the owner only: a new temporary file
+    /// beside it, then a rename.
     pub fn save(&self, path: &Path) -> Result<(), String> {
         let text = self.to_toml()?;
-        if let Some(dir) = path.parent().filter(|dir| !dir.as_os_str().is_empty()) {
-            std::fs::create_dir_all(dir)
-                .map_err(|err| format!("cannot create {}: {err}", dir.display()))?;
-        }
-        let temp = path.with_extension("toml.tmp");
-        std::fs::write(&temp, text)
-            .map_err(|err| format!("cannot write {}: {err}", temp.display()))?;
-        if let Err(err) = std::fs::rename(&temp, path) {
-            let _ = std::fs::remove_file(&temp);
-            return Err(format!("cannot write {}: {err}", path.display()));
-        }
-        Ok(())
+        crate::private_file::write_atomic(path, &text)
     }
 
     /// Reads the session file. A missing file is not an error.

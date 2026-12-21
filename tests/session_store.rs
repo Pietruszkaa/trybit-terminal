@@ -111,6 +111,19 @@ fn the_file_is_written_beside_its_path_and_a_missing_one_is_not_an_error() {
         !dir.join("session.toml.tmp").exists(),
         "no temp file is left"
     );
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(&path)
+            .expect("metadata")
+            .permissions()
+            .mode()
+            & 0o777;
+        assert_eq!(
+            mode, 0o600,
+            "the session file is readable only by its owner"
+        );
+    }
     let loaded = WindowState::load(&path)
         .expect("the file reads")
         .expect("the file exists");
