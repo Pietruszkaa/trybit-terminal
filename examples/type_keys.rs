@@ -4,7 +4,11 @@
 //! keys go to the focused surface of the session it is pointed at, so a private
 //! compositor keeps them away from the owner's windows.
 //!
-//! Usage: `type_keys [count] [gap_ms]`, with `WAYLAND_DISPLAY` set.
+//! Usage:
+//!   `type_keys [count] [gap_ms]` sends `A`, and `Enter` every 40 keys.
+//!   `type_keys actions <gap_ms> <action>...` sends the window chords the feature
+//!   benchmark names: `palette`, `settings`, `sidebar`, `snippet_group`,
+//!   `split_horizontal`, `split_vertical`, `close_pane`, `new_tab` or `escape`.
 
 use std::time::Duration;
 
@@ -39,20 +43,39 @@ impl Dispatch<OrgKdeKwinFakeInput, ()> for State {
     }
 }
 
-/// Linux input codes: `KEY_A`, `KEY_ENTER`.
+/// Linux input codes: `KEY_A`, `KEY_ENTER`, the modifiers and the chord keys.
 const KEY_A: u32 = 30;
 const KEY_ENTER: u32 = 28;
+const KEY_ESC: u32 = 1;
+const KEY_LEFTCTRL: u32 = 29;
+const KEY_LEFTSHIFT: u32 = 42;
+const KEY_P: u32 = 25;
+const KEY_S: u32 = 31;
+const KEY_B: u32 = 48;
+const KEY_D: u32 = 32;
+const KEY_E: u32 = 18;
+const KEY_W: u32 = 17;
+const KEY_T: u32 = 20;
+const KEY_SPACE: u32 = 57;
+
+fn chord(action: &str) -> Option<(bool, bool, u32)> {
+    Some(match action {
+        "escape" => (false, false, KEY_ESC),
+        "palette" => (true, true, KEY_P),
+        "settings" => (true, true, KEY_S),
+        "sidebar" => (true, true, KEY_B),
+        "snippet_group" => (true, true, KEY_SPACE),
+        "split_horizontal" => (true, true, KEY_D),
+        "split_vertical" => (true, true, KEY_E),
+        "close_pane" => (true, true, KEY_W),
+        "new_tab" => (true, true, KEY_T),
+        _ => return None,
+    })
+}
 
 fn main() {
-    let mut args = std::env::args().skip(1);
-    let count: usize = args
-        .next()
-        .and_then(|value| value.parse().ok())
-        .unwrap_or(200);
-    let gap_ms: u64 = args
-        .next()
-        .and_then(|value| value.parse().ok())
-        .unwrap_or(200);
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let actions = args.first().is_some_and(|arg| arg == "actions");
 
     let conn = match Connection::connect_to_env() {
         Ok(conn) => conn,
@@ -86,16 +109,66 @@ fn main() {
         std::process::exit(5);
     }
 
-    for index in 0..count {
-        fake.keyboard_key(KEY_A, 1);
-        fake.keyboard_key(KEY_A, 0);
-        if (index + 1) % 40 == 0 {
-            fake.keyboard_key(KEY_ENTER, 1);
-            fake.keyboard_key(KEY_ENTER, 0);
-        }
+    let mut send = |code: u32, pressed: bool| {
+        fake.keyboard_key(code, u32::from(pressed));
         if let Err(err) = queue.roundtrip(&mut state) {
-            eprintln!("the session closed after {index} keys: {err}");
+            eprintln!("the session closed while sending key {code}: {err}");
             std::process::exit(6);
+        }
+    };
+
+    if actions {
+        let gap_ms: u64 = args
+            .get(1)
+            .and_then(|value| value.parse().ok())
+            .unwrap_or(400);
+        let names = &args[2..];
+        if names.is_empty() {
+            eprintln!("usage: type_keys actions <gap_ms> <action>...");
+            std::process::exit(7);
+        }
+        for name in names {
+            let Some((ctrl, shift, key)) = chord(name) else {
+                eprintln!("unknown action: {name}");
+                std::process::exit(7);
+            };
+            if ctrl {
+                send(KEY_LEFTCTRL, true);
+            }
+            if shift {
+                send(KEY_LEFTSHIFT, true);
+            }
+            send(key, true);
+            send(key, false);
+            if shift {
+                send(KEY_LEFTSHIFT, false);
+            }
+            if ctrl {
+                send(KEY_LEFTCTRL, false);
+            }
+            std::thread::sleep(Duration::from_millis(gap_ms));
+        }
+        println!(
+            "sent {} action chord(s) with a {gap_ms} ms gap",
+            names.len()
+        );
+        return;
+    }
+
+    let count: usize = args
+        .first()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(200);
+    let gap_ms: u64 = args
+        .get(1)
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(200);
+    for index in 0..count {
+        send(KEY_A, true);
+        send(KEY_A, false);
+        if (index + 1) % 40 == 0 {
+            send(KEY_ENTER, true);
+            send(KEY_ENTER, false);
         }
         std::thread::sleep(Duration::from_millis(gap_ms));
     }

@@ -2,7 +2,7 @@ Summary: how the input-latency budget is measured: the harness that is built, th
 
 # Measuring input latency
 
-The budget is in `README.md`: at most 1.00 of upstream at the same display rate, and at most 2 frames, measured on `2560x1440@180.00`. This note works out how to take that measurement without typing into whatever window happens to have focus. It is a plan; no harness exists. The three questions that decided the rig were answered by measurement on 2026-12-12, and the answers are at the end.
+The budget is in `README.md`: at most 1.00 of upstream at the same display rate, and at most 2 frames, measured on `2560x1440@180.00`. This note works out how to take that measurement without typing into whatever window happens to have focus. The harness is built; the history and the current method are below. The three questions that decided the rig were answered by measurement on 2026-12-12, and the answers are at the end.
 
 ## What the budget needs
 
@@ -264,6 +264,38 @@ Two things about rig B are worth writing down:
 
 - **The window must be clicked.** KWin did not give an unfocused window the focus, and `Window::focus_window()` did not change that: two runs got no keys at all rather than typing them into the wrong window. The driver refuses to send a key until the app prints `latency: focus true`, and stops the injector if it prints `latency: focus false`. That guard fired twice on 2026-12-12 and is why some attempts have fewer than 80 samples or none.
 - **The app prints the frame period it is scored against.** `presented` carries the compositor's `refresh`, so the log line `latency: compositor frame period 5555617 ns` is the compositor telling us the mode, not a number copied from a settings dialog.
+
+## Real-app harness refresh (2026-12-21)
+
+The harness now measures the real app and its current features, not a synthetic grid:
+
+- **Startup probe:** `src/app/latency.rs` records a `startup` line on the frame that
+  first shows shell output, with `echo_us`, `drawn_us`, `present_us`, `presented_us` and
+  `presented_wall_ns` (the compositor's shown time on `CLOCK_REALTIME`). The `start`
+  benchmark takes process start just before exec and compares it with
+  `presented_wall_ns`, so the cold-start row is the first presented frame instead of
+  shell start. Upstream still uses a shell marker because its log has no first-frame
+  timestamp.
+- **UI action probe:** the app logs `action=<name> key_us=... drawn_us=... present_us=...
+  presented_us=...` for palette, settings, sidebar, snippet group, split, close-pane
+  and escape chords. `examples/type_keys.rs` sends those chords (`actions <gap_ms>
+  <action>...`) through `org_kde_kwin_fake_input`.
+- **Action-only mode:** `TRYBIT_TERMINAL_NO_PRESENT=1` stops the probe from creating
+  `Present` and reading `wp_presentation` feedback on the shared Wayland connection.
+  A panel that requests every-frame redraws (palette, settings, snippets) made the
+  probe's read steal or delay injected keys in the smoke tests; with this mode the
+  action sequence is reliable and reports key-to-drawn and key-to-handover only.
+  Echo runs keep presentation feedback on.
+- **Same-session upstream:** `./scripts/bench.sh latency` builds the patched upstream
+  latency binary if needed, saves both `wezterm` and `wezterm-gui` in
+  `$BENCH_DIR/wezterm-latency-bin/`, measures upstream default and TryBit default/rich
+  echo plus the rich UI chords, and restores the baseline binaries and unpatched
+  source afterwards. The patched upstream run uses a temporary Lua config
+  `return { debug_key_events = true }`.
+- **Coverage:** both default and rich configs use isolated `TRYBIT_TERMINAL_CONFIG`
+  directories; the rich config restores a two-tab window with three split panes,
+  profiles and pinned/global snippets. The stats script reports echo, startup, aggregate
+  UI and per-action drawn/present/handover percentiles.
 
 ## What stays unmeasured
 

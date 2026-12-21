@@ -26,6 +26,7 @@ binary=${1:?usage: latency.sh <log> <binary> [args...]}
 shift
 keys=${LATENCY_KEYS:-200}
 gap=${LATENCY_GAP_MS:-200}
+settle=${LATENCY_SETTLE_S:-6}
 socket="wayland-latency-$$"
 work=$(mktemp -d /tmp/trybit-latency.XXXXXX)
 mode="$work/output.txt"
@@ -118,14 +119,20 @@ XDG_RUNTIME_DIR="$work/run" WAYLAND_DISPLAY="$socket" timeout 5 wayland-info 2>/
 env -u DISPLAY SHELL=/bin/sh XDG_RUNTIME_DIR="$work/run" WAYLAND_DISPLAY="$socket" "$binary" "$@" \
     >> "$log.app" 2>&1 &
 app=$!
-sleep 6
+sleep "$settle"
 if ! kill -0 "$app" 2>/dev/null; then
     tail -5 "$log.app" >&2
     fail "the terminal did not start"
 fi
 
-XDG_RUNTIME_DIR="$work/run" WAYLAND_DISPLAY="$socket" \
-    cargo run -q --example type_keys -- "$keys" "$gap"
+if [ -n "${LATENCY_ACTIONS:-}" ]; then
+    read -r -a action_list <<< "$LATENCY_ACTIONS"
+    XDG_RUNTIME_DIR="$work/run" WAYLAND_DISPLAY="$socket" \
+        cargo run -q --example type_keys -- actions "$gap" "${action_list[@]}"
+else
+    XDG_RUNTIME_DIR="$work/run" WAYLAND_DISPLAY="$socket" \
+        cargo run -q --example type_keys -- "$keys" "$gap"
+fi
 sleep 2
 kill "$app" 2>/dev/null
 wait "$app" 2>/dev/null
@@ -138,4 +145,8 @@ fi
 
 echo "output: $(tr '\n' ' ' < "$mode")"
 printf 'owner config unchanged: %s\n' "$after"
-echo "log: $log ($(wc -l < "$log" 2>/dev/null || echo 0) line(s)), app output: $log.app"
+lines=0
+if [ -f "$log" ]; then
+    lines=$(wc -l < "$log")
+fi
+echo "log: $log ($lines line(s)), app output: $log.app"

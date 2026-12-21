@@ -159,6 +159,8 @@ struct App {
     /// True once the shell has the installed font families for the settings panel. The
     /// list is loaded after the first frame, so startup does not wait for it.
     families_loaded: bool,
+    /// True after the first draw has polled pending pty output before composing it.
+    first_frame_polled: bool,
     /// The real state while the walkthrough runs in front of it.
     walkthrough: Option<walkthrough::Active>,
     /// A config reload that arrived while the walkthrough was open, held for close.
@@ -239,6 +241,7 @@ impl App {
             latency: Latency::from_env(),
             present: None,
             families_loaded: false,
+            first_frame_polled: false,
             walkthrough: None,
             walkthrough_pending_reload: false,
             walkthrough_at_start: false,
@@ -1243,6 +1246,7 @@ impl App {
                 .as_ref()
                 .is_some_and(|shell| shell.menu_open() || shell.settings_open())
         {
+            self.latency.on_action("escape");
             if let Some(shell) = &mut self.ui {
                 shell.escape();
             }
@@ -1996,6 +2000,7 @@ impl App {
 
     /// Runs the thing a chord is bound to.
     fn run_action(&mut self, event_loop: &ActiveEventLoop, action: keys::Action) {
+        self.latency.on_action(action.name());
         match action {
             keys::Action::NewTab => self.new_tab(),
             keys::Action::ClosePane => self.close_pane(event_loop),
@@ -2652,7 +2657,32 @@ impl App {
         }
     }
 
+    /// Reads pty output that is already waiting and reports whether anything changed.
+    fn poll_sessions(&mut self) -> bool {
+        self.poll_real_sessions();
+        let mut changed = false;
+        for session in self.sessions.values_mut() {
+            changed |= session.poll();
+        }
+        changed
+    }
+
+    /// Reads pty output that is already waiting before the first frame is built. The
+    /// shell can print while the renderer starts; without this poll the queued redraw
+    /// event can run before the queued output wake and draw an empty first frame.
+    fn poll_before_first_frame(&mut self) {
+        if self.poll_sessions() {
+            self.latency.on_startup_echo();
+            self.latency.on_echo();
+            self.reset_blink();
+        }
+    }
+
     fn draw(&mut self) {
+        if !self.first_frame_polled {
+            self.first_frame_polled = true;
+            self.poll_before_first_frame();
+        }
         let Some(mut renderer) = self.renderer.take() else {
             return;
         };
@@ -2738,7 +2768,7 @@ impl App {
         // reads presentation feedback on the same Wayland connection, so while it is on
         // the probe leaves the frame-callback pacing off: winit would otherwise wait for a
         // callback the probe has already read on its own queue until the next input event.
-        if !self.latency.is_on() {
+        if !self.latency.uses_present() {
             if let Some(window) = &self.window {
                 window.pre_present_notify();
             }
@@ -3006,12 +3036,21 @@ impl ApplicationHandler<Wake> for App {
                 // background process is only marked as demanding attention. Ask for it.
                 window.focus_window();
             }
-            self.present = window.wayland_surface().and_then(Present::new);
+            let wants_present =
+                self.latency.uses_present() || (self.resize_log && !self.latency.is_on());
+            self.present = if wants_present {
+                window.wayland_surface().and_then(Present::new)
+            } else {
+                None
+            };
             match &self.present {
                 Some(present) => eprintln!(
                     "latency: presentation feedback on (clock {:?})",
                     present.clock()
                 ),
+                None if self.latency.is_on() && !self.latency.uses_present() => {
+                    eprintln!("latency: presentation feedback off (action-only run)")
+                }
                 None => eprintln!("latency: no presentation feedback from this compositor"),
             }
         }
@@ -3036,11 +3075,7 @@ impl ApplicationHandler<Wake> for App {
             Wake::ExportDir(None) => return,
             Wake::Output => {}
         }
-        let mut changed = false;
-        self.poll_real_sessions();
-        for session in self.sessions.values_mut() {
-            changed |= session.poll();
-        }
+        let mut changed = self.poll_sessions();
         // A pane whose child has ended goes away, and the focus moves. When it was
         // the last pane of the last tab, the window closes.
         let mut ended: Vec<(PaneId, u32)> = Vec::new();
@@ -3099,6 +3134,7 @@ impl ApplicationHandler<Wake> for App {
             changed = true;
         }
         if changed {
+            self.latency.on_startup_echo();
             self.latency.on_echo();
             self.reset_blink();
             self.redraw();

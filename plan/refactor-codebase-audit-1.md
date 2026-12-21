@@ -4,13 +4,13 @@ version: 1.0
 date_created: 2026-12-21
 last_updated: 2026-12-21
 owner: TryBit Terminal maintainer
-status: 'In Progress'
+status: 'Completed'
 tags: [refactor, audit, performance, dependencies, cleanup]
 ---
 
 # Introduction
 
-![Status: In Progress](https://img.shields.io/badge/status-In_Progress-blue)
+![Status: Completed](https://img.shields.io/badge/status-Completed-brightgreen)
 
 This plan records the December 2026 whole-codebase audit of TryBit Terminal 1.1.0
 (26,660 lines of Rust in 81 files, 478 locked packages, one vendored `winit`, and the pinned
@@ -38,6 +38,10 @@ The audit found no default-level `clippy` warnings and no memory-safety defect i
   `pest` tmux-control parser from `wezterm-term`, although no image renderer exists yet.
 - `winit` is built with its default `wayland-csd-adwaita` feature, which TryBit never uses
   because its window is frameless (`.with_decorations(false)`).
+
+Status: phases 1-5 are complete. TASK-001 to TASK-017 and TASK-019 to TASK-024 are done.
+TASK-018 is deferred because `opt-level = "s"` met the 0.55 binary-size target (stripped
+ratio 0.469), so vendoring `wezterm-term` is not needed now.
 
 No product code is changed by this document; the tasks below are the implementation contract.
 
@@ -111,7 +115,7 @@ No product code is changed by this document; the tasks below are the implementat
 | Task | Description | Completed | Date |
 |------|-------------|-----------|------|
 | TASK-017 | In `Cargo.toml` line 43, change `winit = "0.30.13"` to `winit = { version = "0.30.13", default-features = false, features = ["rwh_06", "x11", "wayland", "wayland-dlopen"] }` so the unused `wayland-csd-adwaita`/`sctk-adwaita` code is not compiled; the window is frameless and draws its own controls. Update the comment beside the dependency. Regenerate `Cargo.lock`, verify `cargo tree --offline -i sctk-adwaita` prints nothing, run the test suite, build the release binary, and manually check that the window starts, draws, resizes, moves and shows its menus on a Wayland session and on X11 (`WAYLAND_DISPLAY=`/X11 session). If the compositor requires a window-decoration path that this feature supplied, re-enable it and record the reason instead of keeping a broken window. | Yes: manual Wayland and X11 check passed (window opens, draws, moves, resizes, shows menus, starts a terminal) | 2026-12-21 |
-| TASK-018 | Gate the unused image and tmux-control stack in `wezterm-term`: copy the pinned `term/` crate from wezterm rev `0182152...` into `vendor/wezterm-term/` (second vendored crate, within ADR 0001's limit), replace its `workspace = true` entries in `Cargo.toml` with explicit git dependencies on the same wezterm rev for the sibling crates (`termwiz`, `wezterm-bidi`, `wezterm-cell`, `wezterm-dynamic`, `wezterm-escape-parser`, `wezterm-surface`, `wezterm-input-types`, etc.), and add a `[patch."https://github.com/wezterm/wezterm"] wezterm-term = { path = "vendor/wezterm-term" }` entry. In the vendored crate, add a default-off `images` Cargo feature and disable `termwiz` default features (`image`, `tmux_cc`) and the `use_image` features of `termwiz`, `wezterm-cell`, `wezterm-escape-parser` and `wezterm-surface`; cfg-gate the image modules and references in `terminalstate/mod.rs`, `terminalstate/image.rs`, `terminalstate/sixel.rs`, `terminalstate/iterm.rs` and the image protocol arms in `terminalstate/performer.rs` behind `#[cfg(feature = "images")]`, keeping the non-image escape handling identical. Wire a matching `images` feature in the root `Cargo.toml` (default off; enable it in Phase 13 when the renderer exists). Verify `cargo tree --offline` no longer contains `rav1e`, `ravif`, `zune-jpeg`, `pest`, `pest_derive`, `image-webp`, `gif`, `tiff`, `exr`, `qoi` or `sha2` from this path, that `tests/fixtures.rs`, `tests/emulator`/`tests/session.rs` and the parser fixtures pass, and record the stripped binary size before and after. If the vendored copy grows beyond the two-file change or blocks a clean build, stop and record the blocker rather than keeping a broken patch. | Not needed now: `opt-level = "s"` met the 0.55 target (ratio 0.469); vendoring deferred | 2026-12-21 |
+| TASK-018 | Gate the unused image and tmux-control stack in `wezterm-term`: copy the pinned `term/` crate from wezterm rev `0182152...` into `vendor/wezterm-term/` (second vendored crate, within ADR 0001's limit), replace its `workspace = true` entries in `Cargo.toml` with explicit git dependencies on the same wezterm rev for the sibling crates (`termwiz`, `wezterm-bidi`, `wezterm-cell`, `wezterm-dynamic`, `wezterm-escape-parser`, `wezterm-surface`, `wezterm-input-types`, etc.), and add a `[patch."https://github.com/wezterm/wezterm"] wezterm-term = { path = "vendor/wezterm-term" }` entry. In the vendored crate, add a default-off `images` Cargo feature and disable `termwiz` default features (`image`, `tmux_cc`) and the `use_image` features of `termwiz`, `wezterm-cell`, `wezterm-escape-parser` and `wezterm-surface`; cfg-gate the image modules and references in `terminalstate/mod.rs`, `terminalstate/image.rs`, `terminalstate/sixel.rs`, `terminalstate/iterm.rs` and the image protocol arms in `terminalstate/performer.rs` behind `#[cfg(feature = "images")]`, keeping the non-image escape handling identical. Wire a matching `images` feature in the root `Cargo.toml` (default off; enable it in Phase 13 when the renderer exists). Verify `cargo tree --offline` no longer contains `rav1e`, `ravif`, `zune-jpeg`, `pest`, `pest_derive`, `image-webp`, `gif`, `tiff`, `exr`, `qoi` or `sha2` from this path, that `tests/fixtures.rs`, `tests/emulator`/`tests/session.rs` and the parser fixtures pass, and record the stripped binary size before and after. If the vendored copy grows beyond the two-file change or blocks a clean build, stop and record the blocker rather than keeping a broken patch. | Deferred: `opt-level = "s"` met the 0.55 binary-size target (ratio 0.469), so vendoring is not needed now | 2026-12-21 |
 | TASK-019 | After TASK-017 and TASK-018, build the stripped release binary and compute the ratio against upstream's 29,282,624 bytes (recorded in `docs/perf/README.md`). If the ratio is above 0.55, run a size experiment by temporarily setting `opt-level = "s"` in the `[profile.release]` block (`Cargo.toml` lines 69-77), build, and run `./scripts/bench.sh all`; keep `opt-level = "s"` only if all six performance budgets still pass and parity limit is met, otherwise revert it and keep the measured best configuration. Record the chosen setting and the resulting bytes in `docs/perf/README.md`. | Yes | 2026-12-21 |
 | TASK-020 | Regenerate dependency metadata after either TASK-017 or TASK-018 changes features, vendored crates or `Cargo.lock`: run `python3 scripts/notices.py` to rewrite `THIRD-PARTY-NOTICES.md`, confirm the vendored `wezterm-term` licence is included, run `python3 scripts/notices.py --check`, run `cargo deny check` if installed, and verify `THIRD-PARTY-NOTICES.md` has no stale entries for removed crates. If `notices.py` does not scan `vendor/wezterm-term` (it already handles `vendor/winit`), extend its source list and test it. | Yes | 2026-12-21 |
 

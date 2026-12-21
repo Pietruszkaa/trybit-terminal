@@ -3,9 +3,10 @@
 //! A terminal that only draws the face the system happens to have draws a different
 //! window on every machine. This one ships one face: LiterationMono Nerd Font Mono, the
 //! Liberation Mono outlines with the Nerd Fonts patches (the icons), under the SIL Open
-//! Font Licence that is in `LICENSES/liberation-mono-nerd-font.txt`. It is put into the
-//! font database beside the system's faces, so it wins by name and still falls back to
-//! them for a character it does not have.
+//! Font Licence that is in `LICENSES/liberation-mono-nerd-font.txt`. At startup the font
+//! database has only the bundled faces; system fonts are not read, so startup never waits
+//! for a machine-wide font scan. System font selection can be added later without making
+//! that work block the first frame.
 
 /// The bytes of the bundled face, in the binary.
 pub const BUNDLED: &[u8] = include_bytes!("../assets/fonts/LiterationMonoNerdFontMono-Regular.ttf");
@@ -127,10 +128,10 @@ pub fn bundled_face(db: &fontdb::Database) -> Option<fontdb::ID> {
         .map(|face| face.id)
 }
 
-/// Every family the machine has, sorted, for the settings panel's font chooser. The
+/// Every family in the database, sorted, for the settings panel's font chooser. The
 /// bundled face is in the database too, so it is always offered. The shell shares the
-/// grid's database, so opening the window loads the system font list once instead of
-/// three times.
+/// grid's database. For now this list holds only the bundled families; system families
+/// are not loaded at startup.
 pub fn families_in(db: &fontdb::Database) -> Vec<String> {
     let mut names: Vec<String> = db
         .faces()
@@ -142,11 +143,13 @@ pub fn families_in(db: &fontdb::Database) -> Vec<String> {
     names
 }
 
-/// A font database with the system's faces and the bundled one. Every part of the window
-/// asks this, so the grid and the shell cannot end up with two different faces.
+/// A font database with only the bundled face. Every part of the window asks this, so
+/// the grid and the shell cannot end up with two different faces. Reading the system
+/// font directories takes about 50 ms on this machine, so startup does not do it; until
+/// system font switching is added, a config that names a system family falls back to the
+/// bundled face.
 pub fn database() -> fontdb::Database {
     let mut db = fontdb::Database::new();
-    db.load_system_fonts();
     // Keep the bundled face as the static slice instead of copying 2.8 MB into the
     // database; the atlas and the shell read it from the binary.
     db.load_font_source(fontdb::Source::Binary(std::sync::Arc::new(BUNDLED)));
