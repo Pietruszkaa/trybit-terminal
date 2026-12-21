@@ -1,3 +1,4 @@
+
 <div align="center">
 <img src="https://capsule-render.vercel.app/api?type=waving&color=6ea8ff&height=90&section=header" width="100%" />
 
@@ -19,7 +20,7 @@ TryBit Terminal is a desktop terminal for Linux (Wayland and X11) built on the
 `wezterm-term` emulation core. It adds SSH profiles, snippets, themes, a profile
 rail, a command palette and a settings panel in one native Rust window.
 
-<img width="2560" height="1396" alt="TryBit Terminal window" src="https://github.com/user-attachments/assets/1485ff3c-422a-4428-bb07-aeecabedd029" />
+<img width="1280" height="698" alt="Zrzut ekranu_20261221_232155" src="https://github.com/user-attachments/assets/ffbb753c-4d17-4d39-beaa-e6be4697e02d" />
 
 ## Requirements
 
