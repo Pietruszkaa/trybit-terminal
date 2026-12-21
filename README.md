@@ -11,15 +11,15 @@
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="https://www.shieldcn.dev/badge/-Rust-000000.svg?logo=rust&amp;variant=branded&amp;size=sm&amp;mode=dark"><img alt="Rust" src="https://www.shieldcn.dev/badge/-Rust-000000.svg?logo=rust&amp;variant=branded&amp;size=sm&amp;mode=light"></picture>
 
-[![license](https://shieldcn.dev/github/vercel/next.js/license.svg)](https://github.com/vercel/next.js)
+[![license](https://www.shieldcn.dev/github/pietruszkaa/trybit-terminal/license.svg)](https://github.com/pietruszkaa/trybit-terminal/blob/main/LICENSE)
 <picture><source media="(prefers-color-scheme: dark)" srcset="https://www.shieldcn.dev/github/release/pietruszkaa/trybit-terminal.svg?size=sm&amp;mode=dark"><img alt="Release" src="https://www.shieldcn.dev/github/release/pietruszkaa/trybit-terminal.svg?size=sm&amp;mode=light"></picture>
 <picture><source media="(prefers-color-scheme: dark)" srcset="https://www.shieldcn.dev/github/commits/pietruszkaa/trybit-terminal.svg?variant=secondary&amp;size=sm&amp;mode=dark"><img alt="Commits" src="https://www.shieldcn.dev/github/commits/pietruszkaa/trybit-terminal.svg?variant=secondary&amp;size=sm&amp;mode=light"></picture>
 
 TryBit Terminal is a desktop terminal for Linux (Wayland and X11) built on the
-`wezterm-term` emulation core. It adds SSH profiles, snippets, themes, a right-hand
-profile rail, a command palette and a settings panel in one native Rust window.
+`wezterm-term` emulation core. It adds SSH profiles, snippets, themes, a profile
+rail, a command palette and a settings panel in one native Rust window.
 
-<img width="2560" height="1396" alt="Zrzut ekranu_20261218_000257" src="https://github.com/user-attachments/assets/1485ff3c-422a-4428-bb07-aeecabedd029" />
+<img width="2560" height="1396" alt="TryBit Terminal window" src="https://github.com/user-attachments/assets/1485ff3c-422a-4428-bb07-aeecabedd029" />
 
 ## Requirements
 

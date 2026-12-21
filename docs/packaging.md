@@ -36,8 +36,8 @@ bump, checks, package, checksum, commit, tag, push and GitHub upload. See
 ## Install from the package
 
 ```sh
-tar -xzf dist/trybit-terminal-1.0.0-x86_64.tar.gz
-cd trybit-terminal-1.0.0-x86_64
+tar -xzf dist/trybit-terminal-1.2.0-x86_64.tar.gz
+cd trybit-terminal-1.2.0-x86_64
 ./install.sh                 # /usr/local or /usr with root; PREFIX overrides
 ```
 

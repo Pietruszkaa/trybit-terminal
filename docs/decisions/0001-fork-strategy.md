@@ -92,18 +92,18 @@ Our repository; `wezterm-term` as a git dependency on a pinned rev; our own UI, 
 
 1. The pinned rev is a build input. It is recorded in `Cargo.toml`, in `docs/perf/README.md` and in every performance report.
 2. All use of upstream types stays behind `src/emulator/`. No other module names a `wezterm_*` type.
-3. A rev bump is its own phase item, with the full command set from `agents.md` and a note of what changed.
+3. A rev bump is its own phase item, with the full check set from `scripts/ci.sh`, `docs/manual-verification.md` and `docs/perf/README.md`, and a note of what changed.
 4. If we ever need to modify upstream code, we vendor the six crates into `vendor/` and keep the same adapter seam. We do not carry a patch series silently.
 
 ## Known advisory: `lru` 0.16.4 (RUSTSEC-2026-0253)
 
 Checked 2026-12-21 against the pinned rev and `Cargo.lock`.
 
-- **Advisory:** unsound, not a remote vulnerability. In `lru` 0.16.4, `LruCache::pop()`
+- Advisory: unsound, not a remote vulnerability. In `lru` 0.16.4, `LruCache::pop()`
   drops the key before it detaches the node. If that key's `Drop` panics while unwinding,
   the node stays in the list and a later eviction can write to freed memory. It needs
   unwinding panics, `catch_unwind`, and a key type whose `Drop` can panic.
-- **Reachability in TryBit: not reachable.** TryBit has no direct `lru` dependency. The
+- Reachability in TryBit: not reachable. TryBit has no direct `lru` dependency. The
   only path is `wezterm-term`, which holds one cache, `image_cache:
   LruCache<[u8; 32], Arc<ImageData>>` (`term/src/terminalstate/mod.rs`), and only calls
   `get` and `put` on it (`term/src/terminalstate/image.rs`). It never calls `pop`,
@@ -111,7 +111,7 @@ Checked 2026-12-21 against the pinned rev and `Cargo.lock`.
   and `put` detaches a node before returning the replaced entry. The release profile also
   sets `panic = "abort"`, so there is no unwinding, and neither TryBit nor `wezterm-term`
   calls `catch_unwind`.
-- **Plan when `wezterm-term` is vendored (TASK-018):** in the vendored
+- Plan when `wezterm-term` is vendored (TASK-018): in the vendored
   `vendor/wezterm-term/Cargo.toml`, replace `lru.workspace = true` with
   `lru = "0.18.2"` (or the newest 0.18 release). The `LruCache::new`, `get` and `put`
   calls it uses are unchanged. Regenerate `Cargo.lock`, confirm `cargo tree --offline -i
@@ -126,7 +126,7 @@ Checked 2026-12-21 with `cargo audit --no-fetch` and `cargo tree --offline --loc
 against the pinned rev and `Cargo.lock`. All three are unmaintained warnings, not known
 vulnerabilities, and none has a fixed upgrade.
 
-- **`adler` 1.0.2 (RUSTSEC-2025-0056): runtime crate, not reachable in TryBit today.**
+- `adler` 1.0.2 (RUSTSEC-2025-0056): runtime crate, not reachable in TryBit today.
   The only path is `wezterm-term` -> `miniz_oxide` 0.7.4 -> `adler`. `miniz_oxide` is
   called in one place, `term/src/terminalstate/kitty.rs`, to inflate zlib Kitty
   graphics payloads. `TerminalConfiguration::enable_kitty_graphics()` defaults to
@@ -134,12 +134,12 @@ vulnerabilities, and none has a fixed upgrade.
   returns early before decompression. Keep Kitty graphics off, or check this path
   again, if image support is enabled. When `wezterm-term` is vendored (TASK-018), move
   to a newer `miniz_oxide` that uses `adler2` if its API still fits.
-- **`paste` 1.0.15 (RUSTSEC-2024-0436): build-time only.** It is a proc-macro used by
+- `paste` 1.0.15 (RUSTSEC-2024-0436): build-time only. It is a proc-macro used by
   `rav1e` when `ravif` and `image` (with the `avif` feature) compile. Proc-macro code
   runs only at build time and is not linked into the app. No runtime mitigation is
   needed; the warning clears when `image` or `rav1e` moves to a maintained
   replacement such as `pastey`.
-- **`ttf-parser` 0.25.1 (RUSTSEC-2026-0192): reachable at runtime.** The path is
+- `ttf-parser` 0.25.1 (RUSTSEC-2026-0192): reachable at runtime. The path is
   `egui` -> `epaint` -> `ab_glyph` -> `owned_ttf_parser` -> `ttf-parser`. It parses
   fonts for the egui shell at runtime; the terminal grid uses `swash` instead. Today
   the only font bytes are bundled and fixed in the binary: `src/font.rs::database()`
@@ -155,19 +155,19 @@ The owner said: WezTerm is the base because it is Rust, a fork was never the ide
 Facts checked on 2026-12-11 against `wezterm/wezterm` (the repository moved from `wez/wezterm`):
 
 - Last tagged release `20240203-110809-5046fc22`, published 2024-02-03. That is 2 years and 10 months, so the owner is right about the age.
-- `main` head is `018215269712` from 2026-12-10, **1009 commits ahead** of that release. We pin `main`, so the age of the release never reaches us.
+- `main` head is `018215269712` from 2026-12-10, 1009 commits ahead of that release. We pin `main`, so the age of the release never reaches us.
 - 1561 open issues. The most-wanted are UI features: quake or visor hotkey (#1751, 265 reactions), tmux control mode (#336), tab drag-reorder (#549), cursor trail (#7387), switchable pane layouts (#3516), popup windows (#270), menu bar and command palette (#1485). Those sit in the `wezterm-gui` layer that this ADR replaces, so they are other people's roadmap, not our bug list.
 
 So the decision does not change, and the owner's three intentions fit inside it:
 
-1. **Rust base:** yes. `wezterm-term` and its neighbours are the emulator, in Rust, from a pinned rev.
-2. **No fork:** yes. Option C is a consumer of crates, not a copy of the tree.
-3. **Fix the biggest issues:** split by where the bug lives.
+1. Rust base: yes. `wezterm-term` and its neighbours are the emulator, in Rust, from a pinned rev.
+2. No fork: yes. Option C is a consumer of crates, not a copy of the tree.
+3. Fix the biggest issues: split by where the bug lives.
    - *In a crate we consume* (parser, grid, images, bidi, input encoding): we fix it in our tree, add a regression test, and offer the patch upstream. This is the only class we can fix without carrying the GUI.
    - *In the GUI, mux or Lua config:* not ours. We do not ship that code. Several of those requests we answer by design: the command palette, the saved layout, the settings screen.
    - *Staleness:* nothing is inherited from the 2024 release. Our own manifests pull current crate versions, and our compiler is 1.100.1.
 
-Cost of fixing upstream code, stated plainly: a local patch needs a vendored crate, so a rev bump becomes a rebase of that patch instead of a version edit. The budget that keeps this honest:
+A local patch needs a vendored crate, so a rev bump becomes a rebase of that patch instead of a version edit. To keep that cost bounded:
 
 - Up to three vendored crates at a time (the owner's answer, 2026-12-11), and only for a bug a user can hit in our app. Above three, a rev bump costs more than the fixes are worth, and the case goes back to the owner.
 - Every patch gets a row in `docs/upstream-patches.md`: what it fixes, the upstream issue number, the test that covers it, and the condition that lets us drop it.

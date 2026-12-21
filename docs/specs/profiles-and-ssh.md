@@ -21,7 +21,7 @@ A profile is one entry of `[profiles]` in the config file:
 | `icon`, `colour` | the tile on the sidebar rail |
 | `theme`, `font_family`, `font_size`, `font_weight`, `font_bold_family`, `font_bold_weight` | look overrides; a missing or empty value inherits the global setting |
 
-An SSH `password` field holds the **name of a system keyring entry**, never the
+An SSH `password` field holds the name of a system keyring entry, never the
 password itself. The profile form's masked password field writes the value to the
 keyring and stores only that entry name in the config.
 

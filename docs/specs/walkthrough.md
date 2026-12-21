@@ -52,25 +52,25 @@ When the walkthrough opens, the app takes a snapshot of the real state, swaps th
 to the demo config, and starts at the first step of the first topic. When it closes, the
 snapshot goes back.
 
-- **First start:** the window draws one normal frame, then opens when `ui.onboarding` is
+- First start: the window draws one normal frame, then opens when `ui.onboarding` is
   true, as today.
-- **From Settings:** `Open walkthrough` closes the Settings panel at once, with no slide,
+- From Settings: `Open walkthrough` closes the Settings panel at once, with no slide,
   and opens the walkthrough on the same frame or the next. The old collision between the
   sliding panel and the card cannot happen.
-- **Fresh each time:** each open starts at the first step with a fresh demo config. The
+- Fresh each time: each open starts at the first step with a fresh demo config. The
   second open is the same as the first.
-- **Snapshot:** profiles, snippets, keys, the look settings (theme, fonts, language), the
+- Snapshot: profiles, snippets, keys, the look settings (theme, fonts, language), the
   real tabs and their panes, the active tab, the split layout and the status bar state.
   The real panes keep running in the background while the window shows the demo panes;
   nothing is killed. Restore puts them back as they were.
-- **No writes in the mode:** every change made in the walkthrough goes to the in-memory
+- No writes in the mode: every change made in the walkthrough goes to the in-memory
   demo config. Nothing is written to the config file, the session file or the keyring.
   - A config or theme change from the file watcher that arrives while the walkthrough is
     open is held. The walkthrough keeps the config it started with. The latest real config
     applies at close.
   - Session save is suspended while the walkthrough is open. If the app closes during the
     walkthrough, it saves the snapshot's real tabs, never the demo tabs.
-- **Closing:** the close button on every step and `Finish` on the last step leave the mode
+- Closing: the close button on every step and `Finish` on the last step leave the mode
   in the same way. `ui.onboarding` becomes false only when the walkthrough was the
   first-run one and it was closed in either way. A walkthrough opened from Settings
   changes no config key.
@@ -83,26 +83,26 @@ text, a progress line (`Step n of m`), a `Done` mark, the topic's key list and t
 `Back`, `Next` or `Finish` buttons. `Next` is always enabled. A close button (`×`) sits at
 the top right of every step.
 
-- **Live regions:** each step names one or more live regions: window parts that stay fully
+- Live regions: each step names one or more live regions: window parts that stay fully
   usable, with a highlight in `primary` like today's target outline. The header bar, the
   rail tile, the focused pane, a list or form, the settings panel, a popup.
-- **Scrim:** the scrim covers the window outside the live regions and the card. A press on
+- Scrim: the scrim covers the window outside the live regions and the card. A press on
   the scrim does nothing: it neither reaches the window behind nor closes the walkthrough.
-- **Card:** the card sits beside the live regions and never covers them. In a small window
+- Card: the card sits beside the live regions and never covers them. In a small window
   it moves above or below them, as today. The card takes no keys for its buttons.
-- **Keyboard:** keys go to the live region as in the normal window. Typing in a focused
+- Keyboard: keys go to the live region as in the normal window. Typing in a focused
   pane reaches the terminal. Typing in a field reaches the field. `Escape` does its normal
   job inside a live region (a popup closes, a field loses focus) and never closes the
   walkthrough. The buttons of the card are reached with the pointer, as in the shell.
-- **Done:** a step shows a `Done` mark when the user does its try action. `Next` never
+- Done: a step shows a `Done` mark when the user does its try action. `Next` never
   waits for it. Going back and forward keeps the marks of the topic.
-- **Note:** the line under the card reads that this is walkthrough mode and that the
+- Note: the line under the card reads that this is walkthrough mode and that the
   user's own tabs and settings return when it closes (exact words in `strings.rs`).
 
 ## Topics and steps
 
-A **topic** is a named group with a title, one or more **steps** and the key rows that
-topic shows. A **step** is one card: its title, body, live regions, try action, done rule
+A topic is a named group with a title, one or more steps and the key rows that
+topic shows. A step is one card: its title, body, live regions, try action, done rule
 and the demo seed it needs. The runner walks the flat list of steps and knows nothing
 about what a step is for.
 
@@ -124,33 +124,33 @@ long list folds under a `Keys` line on the card.
 Each step points at one part or one pair of parts and states one idea. All words live in
 `src/ui/strings.rs`.
 
-1. **The list and its two groups.** Live region: the snippets tile, then the snippet
+1. The list and its two groups. Live region: the snippets tile, then the snippet
    list. Body: the snippets tile opens the list. The top group is the snippets pinned to
    the profile of the focused tab; they show only while that profile is active. The bottom
    group is the global snippets; they show in every profile. Try: press the snippets tile
    and open the list.
-2. **Type or run.** Live region: the snippet list and the focused terminal pane. Body:
+2. Type or run. Live region: the snippet list and the focused terminal pane. Body:
    a press on a row types the snippet's text into the focused pane, without Enter. A
    `Ctrl` press also presses Enter, so the line runs. The snippet's own key does the same
    as a plain press. Try: press one row plainly and one row with `Ctrl`.
-3. **Make one.** Live region: the list's `+ New snippet` button, then the snippet form.
+3. Make one. Live region: the list's `+ New snippet` button, then the snippet form.
    The form has these fields and rules, stated on the card:
-   - **Name:** unique. A taken name refuses `Save` and says so.
-   - **Text:** what the snippet types. An empty text refuses `Save`.
-   - **Profiles:** no profile chosen means the snippet runs in every terminal. One or more
+   - Name: unique. A taken name refuses `Save` and says so.
+   - Text: what the snippet types. An empty text refuses `Save`.
+   - Profiles: no profile chosen means the snippet runs in every terminal. One or more
      chosen profiles pin it to those profiles only. A pin whose profile is gone shows
      `(gone)` beside the name and stays until the user presses it off, so saving never
      drops a host by itself.
-   - **Key (optional):** a press on the key button listens for the next chord. `Clear`
+   - Key (optional): a press on the key button listens for the next chord. `Clear`
      removes it. A chord that the window itself answers is refused with that action's
      name. A chord another snippet holds is allowed only when the two pin lists do not
      overlap; a global snippet overlaps every snippet. `Save` is off while the key
      conflicts, and the form says why.
-   - **Save / Create / Delete / Cancel:** `Delete` in the edit form removes the snippet.
+   - Save / Create / Delete / Cancel: `Delete` in the edit form removes the snippet.
      `Cancel`, the form's `×` and `Escape` close the form without saving.
    Try: create a global snippet, give it a key, and save it. Done when the snippet is
    saved in the demo config.
-4. **Find and manage.** Live regions: the snippet group palette (`Ctrl+Shift+Space`) and
+4. Find and manage. Live regions: the snippet group palette (`Ctrl+Shift+Space`) and
    Settings → Snippets. Body: the snippet group palette lists the snippets that run in the
    active profile (pinned to it plus global) with search by name or text; arrows move,
    `Enter` or a press types the chosen snippet. It does not create or edit. Settings →
@@ -168,19 +168,19 @@ The demo config is a built-in `Config` value, built in code, not read from or wr
 disk. It takes the user's look: theme, fonts, language and window settings stay the
 user's. It replaces the data and the keys the walkthrough tries:
 
-- **Profiles:** three local profiles that start the local shell with a short built-in
+- Profiles: three local profiles that start the local shell with a short built-in
   start script. The script prints the sample prompt and sample lines, then hands over to
   the shell. It is created under the system temp folder and removed at close. No SSH
   profile, no password, no key, no keyring entry and no network.
-- **Snippets:** four demo snippets that show every option: one global with a key, one
+- Snippets: four demo snippets that show every option: one global with a key, one
   pinned to a demo profile with a key, one global without a key, and one pinned to another
   demo profile without a key. The text of each is a harmless command that prints a line
   (for example an `echo` or a listing of a demo name), so typing or running it gives
   visible output in the demo pane. The demo keys are chosen from chords the window's own
   actions do not hold.
-- **Keys:** the demo config may bind the window chords the walkthrough steps use, so the
+- Keys: the demo config may bind the window chords the walkthrough steps use, so the
   steps do not depend on the user's keymap.
-- **Status and terminal:** the status bar is shown so its step has something to switch,
+- Status and terminal: the status bar is shown so its step has something to switch,
   and the terminal scrollback holds enough sample lines to scroll back.
 
 The builder chooses the exact demo names and text; they live in `strings.rs` or beside
@@ -241,15 +241,3 @@ snippet key, the form fields and their refusals, the palette and Settings → Sn
 Outside presses and `Escape` do not leave the walkthrough; a popup inside a live region
 still closes with `Escape`. Settings → Snippets and the config file are unchanged after
 the walkthrough closes.
-
-## What is left to the builder
-
-- The module split under `src/ui/` (for example `src/ui/walkthrough/` for steps, runner,
-  card and demo seed), the exact step model fields and test file names.
-- The exact demo names, sample lines, demo snippet text and demo keys.
-- The exact wording of the cards, the progress line, the `Done` mark and the note under
-  the card, all in `src/ui/strings.rs`.
-- Which of the Profiles and Tabs steps share a demo state, and how the `Keys` line folds.
-- Whether the card marks a step done on the first try action or waits for all of them
-  when a step lists two (as in "press plainly and with `Ctrl`"); the design expects the
-  first one.

@@ -45,7 +45,7 @@ Obligation that follows: none for Tabby code. The MIT notice goes into `THIRD-PA
 ## After v1, last and optional: plugins
 The owner's answer (2026-12-11): plugins are the last feature after v1 and completely optional. Two reasons, both recorded. A plugin system lets users extend the terminal without waiting for us. And the best existing plugin sets are a source of feature ideas: we read what Tabby and WezTerm plugin authors built, then decide whether a feature belongs in the core.
 
-Cost, stated plainly: an extension ABI (WASM or a helper process), a registry, versioning, a sandbox and a trust model. It is a project, not a phase. It stays out of v1, out of the phase table and out of the dependency budget until the owner opens it. When it opens, it gets its own ADR, and the first question is what a plugin may touch.
+An extension system needs an ABI (WASM or a helper process), a registry, versioning, a sandbox and a trust model. That is a whole project, so it stays out of v1, the phase table and the dependency budget until the owner opens it. When it opens, it gets its own ADR, and the first question is what a plugin may touch.
 
 What it must not become: a way to keep alive a feature we decided not to build. A core feature is switched by the config (charter, feature switches); a plugin feature is somebody else's code.
 

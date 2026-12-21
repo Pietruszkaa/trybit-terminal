@@ -27,7 +27,7 @@ be chosen before phase 6 goes further.
 
 `egui` 0.32 with `egui-wgpu` 0.32 and `egui-winit` 0.32.
 
-- 0.32 is the release that depends on **wgpu 25**, which this tree already uses. The
+- 0.32 is the release that depends on wgpu 25, which this tree already uses. The
   versions move together or not at all.
 - `egui-wgpu::Renderer::render` draws into a render pass we already own, so the terminal
   grid and the shell share one surface, one frame, one submit. That is the mitigation

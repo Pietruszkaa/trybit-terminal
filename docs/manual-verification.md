@@ -136,7 +136,7 @@ Use a scratch config so the real session file stays untouched:
 - [✓] The Settings panel has no Vault group; profile passwords stay under Host
   credentials in the profile popup.
 - [✓] With several profiles, moving the pointer along the rail keeps several names
-  above and below it readable, not only the nearest one.
+  above and below it readable, including names beyond the nearest one.
 - [✓] Export to file shows a snackbar at the bottom center with the saved path for a
   few seconds, from both the terminal menu and the command palette.
 - [✓] The theme list in Appearance shows lowercase IDs: `dark`, `dark-red`, `dark-green`,
@@ -247,7 +247,7 @@ running window in this round.
 - [✓] `vim`, `less`, `htop`, `tmux` and other full-screen programs draw and resize
   correctly; scrollback stays at the configured limit.
 - [✓] Selection, Copy and Paste work with the clipboard; Copy path copies the focused
-  pane's working directory; Export writes the visible screen to `export_dir`. - Could use a small popup with "Copied!"
+  pane's working directory; Export writes the visible screen to `export_dir`.
 
 ## Phase 5: config and theme
 
@@ -275,7 +275,7 @@ running window in this round.
   in settings and is stored in the file. `Ctrl+Tab` and `Ctrl+Shift+Tab` walk tabs and
   a press picks one; the focus marker stays visible.
 - [✓] Snippets can be created, edited, deleted and run; a plain press types the text
-  and a Shift press also presses Enter; profile-pinned and global groups appear as
+  and a Ctrl press also presses Enter; profile-pinned and global groups appear as
   expected; a deleted profile's pin shows `(gone)`.
 - [✓] The terminal context menu offers Copy, Paste and Split in all four directions;
   Escape closes menus and popups, including New profile, Edit profile and the snippet
@@ -313,7 +313,7 @@ running window in this round.
   `language = "en"`; a file with another language is refused with an error.
 - [✓] The window shows the tab bar, rail, status bar and terminal grid first; the
   settings panel's font list is filled after the first frame and the font chooser lists
-  installed families when Settings is opened.
+  the bundled faces when Settings is opened.
 - [✓] A real shell in the window, a resize with a program running, and a theme change
   without a restart still work (see notes above).
 - [ ] Not checked: translations beyond English, notifications, single-instance handoff

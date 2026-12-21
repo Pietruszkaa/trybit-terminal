@@ -2,7 +2,7 @@ Summary: the design for a Material Design overhaul of the egui shell: one shared
 
 # Material UI overhaul
 
-Status: approved by the owner, 2026-12-19. Not built yet.
+Status: approved 2026-12-19 and built in 1.1.0; later changes are noted in the relevant sections.
 
 ## Intent
 
@@ -24,7 +24,7 @@ main gain: consistency.
 - Every screen of the egui shell uses these rules: title bar and tabs, sidebar, status bar,
   palette, switcher, menus, popups, forms, Settings and onboarding.
 - Settings has clear group names, clear row labels, a visible selected state and a search field.
-- Onboarding lets the user try each part in a small live demo. It does not only point at it.
+- Onboarding lets the user try each part in a small live demo.
 - Profile names over the grid hide by themselves when the mouse rests still.
 - The existing bottom notice becomes a shared snackbar and carries more short news.
 - Soft shadows mark floating layers. Roboto is the UI font. The grid keeps its own font.
@@ -70,18 +70,18 @@ main gain: consistency.
 
 Three ways were considered.
 
-1. **Shared rules first, then every screen.** Build the rule layer and the shared controls,
+1. Shared rules first, then every screen. Build the rule layer and the shared controls,
    then roll them through the screens two or three at a time. One place changes a rule, so
    every screen agrees and a review is easy. The first screen changes only after the base is
    ready.
-2. **One screen first, then copy the pattern.** Rebuild Settings first, then copy its parts
+2. One screen first, then copy the pattern. Rebuild Settings first, then copy its parts
    to the other screens. The change is visible early, but screens can drift apart and need
    clean-up later.
-3. **Onboarding first.** Rebuild onboarding with simulated actions first, then the shell and
+3. Onboarding first. Rebuild onboarding with simulated actions first, then the shell and
    Settings. The part the owner cares about most comes first, but onboarding shows only a few
    controls and the shell stays old for a long time.
 
-The owner picked **Approach 1**. The rest of this document describes that design.
+The owner picked Approach 1. The rest of this document describes that design.
 
 ## The rule layer
 
@@ -267,20 +267,20 @@ straight bottom corners (see "Corners where the bars meet"). The cross still tur
 
 The screens change in this order, with the tests for each step.
 
-1. **Title bar and tabs.** Restyle to the rule layer. The active tab keeps its accent fill.
+1. Title bar and tabs. Restyle to the rule layer. The active tab keeps its accent fill.
    Hover and press use state layers and `short` motion. Add the focus ring for the rename
    field. No change to drag, pin, scroll or close behaviour.
-2. **Sidebar and status bar.** Step 2 also adds the sidebar side switch (below). Tiles use
+2. Sidebar and status bar. Step 2 also adds the sidebar side switch (below). Tiles use
    the `tile` control. Name pills use `body_medium` in a `full` pill. Add the idle hide
    (below). The status bar uses `body_small` and the `on_surface_variant` colour, with the
    same segment order and icons.
-3. **Floating layers.** Context menu, profile menu, tab menu, switcher, palette, snippet
+3. Floating layers. Context menu, profile menu, tab menu, switcher, palette, snippet
    list, snippet palette, profile form, snippet form and session notice move to
    `popup_frame`, `menu` elevation and the shared controls. The palette keeps its 640 pt
    width, its search rules and its row order.
-4. **Settings.** New navigation, labels and search (below), plus the shared controls.
-5. **Onboarding.** New live demo flow (below).
-6. **Snackbar and docs.** The shared snackbar replaces `Toast` and takes the new messages.
+4. Settings. New navigation, labels and search (below), plus the shared controls.
+5. Onboarding. New live demo flow (below).
+6. Snackbar and docs. The shared snackbar replaces `Toast` and takes the new messages.
    ADR 0011 is added and the affected specs (`window-shell.md`, `config-and-theme.md`) are
    updated to match what was built.
 
@@ -290,34 +290,34 @@ The owner approved a change to the brief's one right sidebar: the sidebar can si
 right edge or the left edge of the window. The right side is the default, so an existing
 config and an existing window look the same as today.
 
-- **Config key:** `ui.sidebar_side = "right"` or `"left"`. A missing key means `"right"`,
+- Config key: `ui.sidebar_side = "right"` or `"left"`. A missing key means `"right"`,
   so an old config file keeps working. Any other value is refused at load with an error
   that names the key and the two accepted values, as the config module does for its other
   choices. The key is written out in `assets/config.toml` with its default, like every
   other key, and `Config::to_toml` writes it back.
-- **Live change:** a change of the key in the config file moves the rail on the next
+- Live change: a change of the key in the config file moves the rail on the next
   frame. No restart is needed, as for the other look settings. The side applies at once;
   there is no slide from one edge to the other.
-- **Rail geometry:** the rail keeps its 56 pt width, its 38 pt tiles, its colours and its
+- Rail geometry: the rail keeps its 56 pt width, its 38 pt tiles, its colours and its
   order (profiles, then `+`, snippets and settings at the foot). Only the edge changes.
   Its inside border, the 16 pt hover band beside it, the name pills and the tile push on
   neighbours all mirror to the inner side, so they still draw over the grid and away from
   the window edge. The names still draw on their own layer over the grid and below every
   popup.
-- **Grid:** a shown rail takes 56 pt from the grid on its own side: on the right today,
+- Grid: a shown rail takes 56 pt from the grid on its own side: on the right today,
   on the left when the side is left. A hidden rail takes none. The panes are fitted again
   when the side changes, through the same path that fits them when the rail is shown or
   hidden. The title bar and the status bar still span the full window width.
-- **Settings panel:** the slide-out still opens over the rail and from the rail's edge.
+- Settings panel: the slide-out still opens over the rail and from the rail's edge.
   It keeps its 740 pt width, its full height between the title bar and the window floor,
   its groups and its close rule. On the left side it comes in from the left edge, so it
   still covers the rail and not the opposite side of the grid.
-- **Settings fallback button:** while the rail is hidden, the title-bar Settings button
+- Settings fallback button: while the rail is hidden, the title-bar Settings button
   keeps its place left of the window buttons, on both sides. Its look is the one builder's
   choice listed at the end.
-- **Other overlays:** the onboarding highlight and pointer follow the targets they point
+- Other overlays: the onboarding highlight and pointer follow the targets they point
   at, so they follow the rail and settings to the new side without a change of their own.
-- **Not changed:** the `Ctrl+Shift+B` rail toggle, the `[keys] sidebar` chord, the rail's
+- Not changed: the `Ctrl+Shift+B` rail toggle, the `[keys] sidebar` chord, the rail's
   icons and order, and the profile hover falloff.
 
 ## Settings: navigation and labels
@@ -379,72 +379,6 @@ the close rule (outside click, Escape, and the `×`). Only its navigation and wo
   becomes "Show status bar". The group stays "Status bar".
 - A row that changes a value shows the change at once, as today. No Save button.
 - Free values stay file-only (the export folder is chosen with the system dialog).
-
-## Onboarding with simulated actions (superseded)
-
-Superseded on 2026-12-20 by `docs/specs/walkthrough.md`: the window runs a built-in demo
-config while the walkthrough is open, the pointed parts are live, and snippets get the
-longest topic. The practice card described in this section has been replaced by that
-built walkthrough.
-
-The walkthrough stays a modal overlay with Skip, Back, Next, Finish, Escape and the
-`ui.onboarding` rule. It keeps the five pages in the same order: Profiles, Tabs, Snippets,
-Settings, Terminal. The card grows to 560 pt wide. The window behind it is dimmed with
-`scrim` and does not take clicks. The highlight and pointer to the real part stay, but they
-become a small line under the demo.
-
-Each page has a **practice area**: a small live demo built from the shared controls and a
-local copy of the state in `onboarding::State`. The demo changes nothing in the real window
-or the config. The user can click, hover and (in fields) type in it. A line under the demo
-says "Demo only. Your window and settings stay as they are." When the user tries the main
-action, a small "Done" mark appears; Next is always enabled.
-
-```
-┌──────────────────────────────────────────────────────┐
-│ Tabs and panes                                    ×  │
-│                                                      │
-│ Open tabs from the title bar. Drag one to move it.   │
-│                                                      │
-│  ┌────────────────────────────────────────────────┐  │
-│  │ ●●● [1:shell] [2:logs ×]  +                    │  │  ← demo title bar
-│  └────────────────────────────────────────────────┘  │
-│  Demo only. Your window and settings stay as they    │
-│  are.                                    ✓ Try +     │
-│                                                      │
-│  Ctrl+Shift+D  Split side by side                    │
-│  Ctrl+Shift+E  Split stacked                         │
-│                                                      │
-│  Skip                         Back   Next            │
-└──────────────────────────────────────────────────────┘
-```
-
-The five practice areas:
-
-1. **Profiles.** A mini rail with three sample tiles. Hover slides the names out, as in the
-   real rail. A click opens a demo tab in a tiny window frame and types the profile name
-   into a demo terminal line. A right click shows a demo menu with "Edit profile" and
-   "Delete profile" (both safe: they show a short note that the real menu works the same
-   way). Try action: click a tile.
-2. **Tabs.** A demo title bar with two tabs and `+`. `+` adds a demo tab up to three; a click
-   on a tab makes it active; `×` closes a tab; a drag reorders two tabs. Try action: press
-   `+`.
-3. **Snippets.** A demo snippet list of two sample snippets and a demo terminal line. A click
-   types the snippet text into the demo line with a short type-on effect; Ctrl+click also
-   "runs" it and shows a new prompt line. Try action: run a snippet.
-4. **Settings.** A small preview window and two real controls: a Theme select and a switch.
-   The select switches the preview between the real dark and light looks; the switch turns
-   the preview's status bar on and off. The real config does not change. Try action: change
-   the theme.
-5. **Terminal.** A demo terminal panel with sample shell output and a real demo scrollbar.
-   The wheel and Shift+PageUp/PageDown move the demo scrollback; Shift+End returns to the
-   newest line. The page also shows the real key list. Try action: scroll back one page.
-
-The page keys list loses none of its rows. Long key lists fold under a "Keys" line on a page
-to keep the card short; the design leaves the exact fold open.
-
-The demo's local state is plain Rust and is tested headless: each page's try action reaches
-its "Done" state, and no demo action raises a `Chosen` value that changes the real window or
-the config.
 
 ## Auto-hide profile names
 
@@ -512,17 +446,3 @@ in dark and light, one coloured theme, a small window (tabs shrink, cross hides)
 wide window; the sidebar on the right and on the left, including the names band, the
 grid fit and the settings slide-out; keyboard silence in the terminal outside popups.
 
-## What is left to the builder
-
-- The exact control sizes within the constraints above, icon choice for Settings groups, and
-  the easing curve constants that match the tokens.
-- Exact copy for the new onboarding sentences, the demo labels and the snackbar messages in
-  `strings.rs`, and the order of the snackbar messages.
-- The demo art for each onboarding page: sample profile names, sample snippet text, sample
-  terminal lines, and how the preview window is framed.
-- How the modules are split inside `src/ui/material/` and `src/ui/controls/`, and the test
-  file names.
-- Whether the title bar Settings button (shown while the rail is hidden) uses the filled,
-  tonal or text button kind.
-- Whether the rail and the settings panel get a side transition when `ui.sidebar_side`
-  changes; this design applies the new side on the next frame.

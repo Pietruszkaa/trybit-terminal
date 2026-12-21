@@ -1,4 +1,4 @@
-# Summary: the licence and source policy for `cargo deny check` (scripts/ci.sh, agents.md §4.3).
+# Summary: the licence and source policy for `cargo deny check` (scripts/ci.sh).
 #
 # The allow list is permissive licences only: nothing here puts a condition on how the
 # binary is distributed. A crate with a licence choice (`MIT OR Apache-2.0`) passes when

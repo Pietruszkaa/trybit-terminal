@@ -197,17 +197,17 @@ one, so any colour a profile names stays readable.
 A profile is an entry in `[profiles]`, and the rail is its list, so the rail can change it.
 
 - The `+` under the profiles opens a popup (`src/ui/profile_form/mod.rs`) in the middle of
-  the window. New profiles are **SSH** hosts; the form has no Command choice. Editing an
+  the window. New profiles are SSH hosts; the form has no Command choice. Editing an
   older command profile shows its command with `Convert to snippet`, which turns it into
   a global snippet and removes the profile. The SSH form asks for the host, the user, the
   port and any hops (`user@host`, comma separated); it starts the system `ssh`, so
   `~/.ssh/config` and the agent keep working. A button reads the hosts out of
   `~/.ssh/config` through `ssh -G`, fills the form from one of them, and `Import all`
   creates every host as a profile. The popup is 540 points wide and laid out as a small
-  form: **Connection** (Name and Host share a row; User and Port share a row; Hops and the
-  import list below), **Host credentials** (the identity file in a field-like box beside
-  its buttons, then the password row), **Tile colour** (the wheel beside the brightness
-  slider, with the hex value shown) and **Look overrides** (the three dropdowns in one
+  form: Connection (Name and Host share a row; User and Port share a row; Hops and the
+  import list below), Host credentials (the identity file in a field-like box beside
+  its buttons, then the password row), Tile colour (the wheel beside the brightness
+  slider, with the hex value shown) and Look overrides (the three dropdowns in one
   row). The icon grid and the import list sit in `surface_container` cards. The `×` button
   at the top right and Escape close the popup and discard its edits.
 - The icon is one of a curated list of the Lucide set (`src/ui/icons.rs`), drawn in a
@@ -245,18 +245,18 @@ the window's left edge. Its slide time follows the `long` motion token. It takes
 the tab bar and the window's floor. Its left column has a `Search settings` field over
 `NavItem` rows, and one group is shown at a time on the right:
 
-- **Appearance**: the theme, the terminal font, the font size, the weight of normal text
+- Appearance: the theme, the terminal font, the font size, the weight of normal text
   and the weight of bold text; the separate bold family stays a config and profile key,
   not a panel row;
-- **Terminal**: the scrollback, the cursor shape, cursor blinking, the modifier needed to open links, and the export folder (`Choose…` in the system directory dialog, or `Reset` to beside the program);
-- **Window**: the space around the terminal, the logo switch, the tab numbers switch,
+- Terminal: the scrollback, the cursor shape, cursor blinking, the modifier needed to open links, and the export folder (`Choose…` in the system directory dialog, or `Reset` to beside the program);
+- Window: the space around the terminal, the logo switch, the tab numbers switch,
   the `Open walkthrough` button, the Language selector (English today), the status bar
   switch, whether a profile tab closes when it ends, and the Restore tabs and sessions
   switch;
-- **Status bar**: the style (percents or bars), the five switches of the band and the
+- Status bar: the style (percents or bars), the five switches of the band and the
   mounts it measures;
-- **Keybinds**: one row per action, with the chord that runs it;
-- **Snippets**: every snippet, with the popup behind `Edit` and `+ New snippet`
+- Keybinds: one row per action, with the chord that runs it;
+- Snippets: every snippet, with the popup behind `Edit` and `+ New snippet`
   (`docs/specs/snippets-and-keys.md`).
 
 Search filters the row labels and group names in any case. A press on a match opens that
@@ -445,7 +445,7 @@ The grid is placed below the bar with the render pass's viewport, not with an of
 shader, so the cell geometry does not change. The bar draws in the terminal's own family,
 given to egui through `fontdb`, so the two layers show one face. The costs accepted: the
 text is rasterised a second time into egui's atlas, and one extra pass over a 38 point band
-per frame, measured in `progress.md`.
+per frame, as measured in `docs/perf/README.md`.
 
 ## Colours reach the picture unchanged
 
@@ -543,33 +543,33 @@ installed, the log says so once, with the face that was drawn instead.
 The window has no desktop frame (`with_decorations(false)`), so the bar is the frame, and it
 carries what a frame carries:
 
-- **The handle.** A press anywhere on the bar that is not on a tab or a button asks the
+- The handle. A press anywhere on the bar that is not on a tab or a button asks the
   desktop to move the window (`Window::drag_window`), so the hand and the window move
   together with no threshold. The always-shown bar is 38 points high.
-- **The three buttons** at the right end, each 34 points wide and full height: minimize,
+- The three buttons at the right end, each 34 points wide and full height: minimize,
   maximize (the same press again gives the screen back) and close. The close one turns
   `ui.danger` under the pointer. They are drawn with the interface icons.
-- **The tabs**, one width for all, shrinking to 90 points and then scrolling under the
+- The tabs, one width for all, shrinking to 90 points and then scrolling under the
   wheel. A tab stands on the bar's floor with small round corners on top and square corners
   at the bottom. Its cross shows on the tab under the pointer and on the active tab,
   centered in the tab's right corner; a pinned tab instead shows the Lucide `pin` icon before its title and no
   cross, and a tab without a cross keeps its whole width for its name. The cross owns its
   corner: the tab's own press area stops before it, so one press on the cross closes the
   tab, whatever tab it is on.
-- **A close holds the width.** The tabs close ranks at once, so the next tab comes under
+- A close holds the width. The tabs close ranks at once, so the next tab comes under
   the hand, but every tab keeps its width for 600 ms. A hand closing several therefore
   finds the same cross where it left it, and the width takes the free room when it stops.
-- **The new-tab button** sits beside the last tab, as a browser's does, and keeps a slot of
+- The new-tab button sits beside the last tab, as a browser's does, and keeps a slot of
   its own at the strip's right end, so no tab can run under it. It is a 33 point square
   standing on the bar's floor with the same rounded corners, so it reads as the next tab.
   Its `+` is larger than the tab's cross.
-- **The menu.** A right press on the bar that is not on a tab or a button asks the desktop
+- The menu. A right press on the bar that is not on a tab or a button asks the desktop
   for its own window menu (`Window::show_window_menu`), which on Wayland is the desk's
   menu with its own actions, its own resize options and its own look. A desktop without a
   window menu gets the bar's own: New tab, Minimize, Maximize, Close, closed by a press
   outside it or Escape. Both menus are as wide as their widest word plus their padding,
   never wider.
-- **The edges and corners** resize the window: a 6 point strip along each edge, twice as
+- The edges and corners resize the window: a 6 point strip along each edge, twice as
   many pixels on a dense display so it looks the same size, with the corner winning where
   two strips meet. The room of the three window buttons is left out, so a press on the far
   edge of the close button still closes the window. The pointer over a strip gets the
@@ -577,18 +577,18 @@ carries what a frame carries:
   (`Window::drag_resize_window`). The
   strips belong to the window, not to a band, so they work with the status bar switched
   off.
-- **The menu** opens on a right press on the bar itself (not on a tab or a button): New tab,
+- The menu opens on a right press on the bar itself (not on a tab or a button): New tab,
   Minimize, Maximize, Close. A left press outside it, or Escape, closes it.
-- **An idle window draws nothing.** egui asks for a repaint when it is told about a
+- An idle window draws nothing. egui asks for a repaint when it is told about a
   redraw, so the shell hears the input and not the frames. Before that rule the window drew
   at the display's rate for as long as it was open, and every one of those frames was time
   a resize waited for.
-- **Frames are paced by the desk.** Every frame calls `Window::pre_present_notify` before it
+- Frames are paced by the desk. Every frame calls `Window::pre_present_notify` before it
   is handed over, which on Wayland asks for a frame callback and lets winit pace the next
   redraw to it: one frame per refresh, drawn at the newest size, instead of a frame for
   every size the pointer passed through. The present mode is pinned to `Fifo` rather than
   `AutoVsync`, which prefers `FifoRelaxed` where the desk offers it: a mode that presents
   faster than the desk shows is a queue of sizes waiting to be played back.
-- **A resize always draws.** Every size the window takes is drawn at once, even when the
+- A resize always draws. Every size the window takes is drawn at once, even when the
   cell grid did not change: the bands are laid out to the window's own size, so a frame
   that is skipped leaves the window behind the pointer.

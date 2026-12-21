@@ -38,7 +38,7 @@ A desktop terminal that keeps WezTerm's emulation core and adds the parts that m
 | 6 | Numbers behind "lightweight" | Ratios against the measured baseline: binary ≤ 0.60, idle RSS ≤ 0.70, start ≤ 1.00, input-to-photon p95 ≤ 1.00 of upstream at the same display rate and ≤ 2 frames, throughput ≥ 1.00 |
 | 7 | GPU API | `wgpu`, provisional until the phase 3 spike; `glutin` + `glow` is the alternative |
 | 8 | Text stack | `swash` + `fontdb`; ligatures after v1 |
-| 9 | Repository location | the harness project folder `~/.config/freebuff-desktop/local-projects/d5677f10-0eba-4187-b9a4-b9c3937e3744`; the legacy tree stays untouched at `~/Projekty/TryBitTerminal` |
+| 9 | Repository location | the repository root; no local checkout path is part of the product naming |
 | 10 | Forge | GitHub `Pietruszkaa/trybit-terminal`, private until the first release |
 | 11 | Autonomy | level 2, report after each phase |
 | 12 | First-run look | opinionated default theme, one-key swap to `light`, changeable later |
@@ -58,24 +58,9 @@ The V1 review on 2026-12-16 made two exceptions explicit. The tab bar is always 
 
 ## Module map
 
-| Module | Responsibility (one sentence) |
-|---|---|
-| `src/main.rs` | Arguments, config load, window start. Nothing else. |
-| `src/app/` | The event loop and the wiring of window, sessions, panels and persistence. |
-| `src/emulator/` | The only place that touches `wezterm-term`: builds the terminal, implements its configuration trait, exposes screen lines and input encoding. |
-| `src/session/` | One terminal: a pty, an emulator, a write queue and the state a pane needs to live. |
-| `src/pty/` | Spawning, resizing, reading and writing a child on `portable-pty`, including a bounded write queue. |
-| `src/session_store/` | The session file: tabs, splits, names, pins, profiles, working directories and scrollback, validated and restored. |
-| `src/mux/` | Tabs, names, pins, the split tree, focus, close guards and restore. Pure data. Zoom is not built yet. |
-| `src/render/` | GPU surface, glyph atlas, cell quads, cursor, selection and window chrome. |
-| `src/ui/` | Sidebar, command palette, tab switcher, settings screen, launcher, toasts and dialogs on `egui`. |
-| `src/config/` | The TOML schema, defaults, validation, first-run file and live reload. |
-| `src/theme/` | The token contract, the eight project-style themes, the opinionated default and live switching. |
-| `src/profile/` | Profile model, group inheritance, SSH config import, launcher search, saved recents. |
-| `src/ssh/` | A system `ssh` child, host key policy, jump hosts and the errors a user can act on. |
-| `src/secrets/` | Keyring wrapper. Secret types never print, never log, never serialize. |
-| `src/platform/` | Notifications, single-instance handoff, desktop integration, per-OS calls. |
-| `src/diag/` | Logging with levels and rotation, startup diagnostics, no terminal content by default. |
+The current module map is in `docs/codemap.md`. Planned pieces that are not built yet,
+such as notifications, single-instance handoff and diagnostic logging, are listed in
+`docs/specs/future-steps.md`.
 
 ## Risks
 
@@ -95,12 +80,12 @@ The V1 review on 2026-12-16 made two exceptions explicit. The tab bar is always 
 ## Fork and licence decisions
 Recorded in full in `docs/decisions/0001-fork-strategy.md` and `0002-tabby-reuse-and-licensing.md`.
 
-- WezTerm: MIT, copyright 2018-present Wez Furlong. We modify nothing and ship a notices file. Bundled fonts are OFL 1.1 and we ship none of them. `wezterm-bidi` adds a Unicode-DFS-2016 notice.
+- WezTerm: MIT, copyright 2018-present Wez Furlong. We modify nothing and ship a notices file. Our bundled fonts carry their own licences: LiterationMono Nerd Font Mono under OFL 1.1 and Roboto under Apache 2.0, recorded in `LICENSES/`. `wezterm-bidi` adds a Unicode-DFS-2016 notice.
 - Tabby: MIT, copyright 2017 Tabby Developers. No code, asset or string is copied; its product design informs ours.
 - Strategy: a workspace that consumes `wezterm-term` and friends from a pinned rev, with our own UI, pty plumbing, config, themes and profiles. A vendored patch is the fallback, and only with an ADR.
 
 ## Phase plan
-One goal per phase, one session, one readable commit, verification from `agents.md` §8.
+One goal per phase, one session, one readable commit, with checks from `scripts/ci.sh` and `docs/manual-verification.md`.
 
 | # | Phase | Goal | Completion criteria |
 |---|---|---|---|
@@ -122,4 +107,4 @@ One goal per phase, one session, one readable commit, verification from `agents.
 | 14 | Docker manager (after V1) | Manage containers from the terminal window | Container list, lifecycle actions, logs and shell attach through system Docker |
 | 15 | Windows build (after V1) | Make the terminal available on Windows | Windowing, rendering, pty, keyring and packaging work on Windows while Linux stays primary |
 
-Each phase ends with a report and a stop. Scope changes need approval before the next phase starts. The detailed TODO list for Phases 9 to 15 is in `docs/specs/future-steps.md`.
+Each phase ends with a report and a stop. Scope changes need approval before the next phase starts. The remaining work for Phases 9 to 15 is described in `docs/specs/future-steps.md`.

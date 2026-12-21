@@ -72,8 +72,7 @@ GitHub REST API.
    and download the checksum to confirm the published hash.
 2. Make the repository public if this is the first public release. Before that,
    scan the whole history for secrets.
-3. Keep the by-hand results in `docs/manual-verification.md` and the state in
-   `progress.md`.
+3. Keep the by-hand results in `docs/manual-verification.md`.
 
 ## By hand (same order)
 

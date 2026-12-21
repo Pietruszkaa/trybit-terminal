@@ -28,7 +28,7 @@ A name is the snippet's id, so it is unique. `text` is required. A pin is a prof
 
 ## A host that is gone
 
-**A pin to a name that no profile has is a past host.** Deleting a profile writes nothing
+A pin to a name that no profile has is a past host. Deleting a profile writes nothing
 into the snippets: the pin still says `box`, the rail cannot show it, because no tile is
 called `box`. If a profile called `box` is made again, its snippets come back by
 themselves. Nothing is migrated, no text is lost, and a snippet pinned to two hosts never
@@ -50,15 +50,15 @@ logs      journalctl -u box        No key         [Edit] [Delete]
 [+ New snippet]
 ```
 
-- **Edit** opens the snippet popup on that snippet, and **Delete** takes it out of the
+- Edit opens the snippet popup on that snippet, and Delete takes it out of the
   config and the file.
-- **+ New snippet** opens the same popup on an empty snippet.
+- + New snippet opens the same popup on an empty snippet.
 - The row shows the chord that runs the snippet, or `No key`.
 
 ## Keybinds
 
-A `Keybinds` category lists every action the window answers with its chord: the sidebar's
-the sidebar toggle, split, close pane, copy, paste, new tab, the settings panel and the command
+A `Keybinds` category lists every action the window answers with its chord: the
+sidebar toggle, split, close pane, copy, paste, new tab, the settings panel and the command
 palette. A press on a row starts listening, the next chord is taken, and a chord already
 in use is refused with the name of the action that has it. The file keeps a `[keys]`
 table: `sidebar = "Ctrl+Shift+B"` (the old name `sidebar_mode` is still read and written as `sidebar`). The palette's own `Ctrl+Shift+P` opens the search

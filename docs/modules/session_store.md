@@ -50,7 +50,7 @@ profile = "box"
 scrollback = ["$ ls", "notes.txt"]
 
 [[tabs.panes]]
-cwd = "/home/lester/project"
+cwd = "/home/user/project"
 ```
 
 ## Limits and invariants

@@ -3,8 +3,7 @@
 //! Every control takes its colours, shape, type and motion from `material` and paints the
 //! same states: enabled, hovered, focused, pressed, selected and disabled. A screen adds a
 //! control and reads its `Response`; it does not write its own colours or focus ring.
-//! The design is `docs/specs/material-ui.md`; the phase plan is
-//! `docs/specs/material-ui-plan.md`.
+//! The design is `docs/specs/material-ui.md`.
 
 pub mod button;
 pub mod choice;

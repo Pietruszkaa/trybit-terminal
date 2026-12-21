@@ -23,11 +23,11 @@ Checked with `wayland-info` and `kwin_wayland --help-all` on 2026-12-12, in the 
 
 | Rig | What it gives | What it costs | What it cannot do |
 |---|---|---|---|
-| **A. Private KWin session** (`kwin_wayland --virtual --socket wayland-probe`) | Focus belongs to the harness, so a key cannot land in the owner's windows. The owner's session is untouched. It runs at 180 Hz once a custom mode is set (answer 2 below). | A second KWin instance, its own DBus session, and a custom mode set with `kscreen-doctor` before each run. The mode is 179.94 Hz, not 180.00. | No real photons. The compositor is the same family as the owner's, but not the same instance. |
-| **B. The real session on its own virtual desktop** | The real 180 Hz mode, real presentation feedback, real pixels, and the mode the budget names. | Takes the owner's screen for the run: a desktop switch, a focused window that is ours, and a check that the window really has focus before each press. Two minutes per binary per series. | It is the owner's live session, so a stray key can reach the wrong window. It needs the owner's consent per run or a fixed measurement time. |
-| **C. Our own compositor** (smithay or wlroots) with an output set to 180 Hz | Total control: focus, frame clock and present timestamps all inside our code. No KDE-only protocol, no portal. Works headless. | A compositor is a project, not a script, and it becomes a test tool that we keep. It also leaves the shipped app untested on the compositor that users have. | It measures our compositor's frame, not the owner's. |
+| A. Private KWin session (`kwin_wayland --virtual --socket wayland-probe`) | Focus belongs to the harness, so a key cannot land in the owner's windows. The owner's session is untouched. It runs at 180 Hz once a custom mode is set (answer 2 below). | A second KWin instance, its own DBus session, and a custom mode set with `kscreen-doctor` before each run. The mode is 179.94 Hz, not 180.00. | No real photons. The compositor is the same family as the owner's, but not the same instance. |
+| B. The real session on its own virtual desktop | The real 180 Hz mode, real presentation feedback, real pixels, and the mode the budget names. | Takes the owner's screen for the run: a desktop switch, a focused window that is ours, and a check that the window really has focus before each press. Two minutes per binary per series. | It is the owner's live session, so a stray key can reach the wrong window. It needs the owner's consent per run or a fixed measurement time. |
+| C. Our own compositor (smithay or wlroots) with an output set to 180 Hz | Total control: focus, frame clock and present timestamps all inside our code. No KDE-only protocol, no portal. Works headless. | A compositor is a project, not a script, and it becomes a test tool that we keep. It also leaves the shipped app untested on the compositor that users have. | It measures our compositor's frame, not the owner's. |
 
-Recommended split: **A for the number, B as a cross-check once per release.** A is non-intrusive, its focus is ours, and answer 2 below shows it can run at the rate the budget names. B is the only rig that measures the owner's real display, so it is worth one run per release to show that A did not flatter us. C stays unbuilt.
+Recommended split: A for the number, B as a cross-check once per release. A is non-intrusive, its focus is ours, and answer 2 below shows it can run at the rate the budget names. B is the only rig that measures the owner's real display, so it is worth one run per release to show that A did not flatter us. C stays unbuilt.
 
 ## The observer both binaries share
 
@@ -106,9 +106,9 @@ Upstream is measured on the same rig with the same injector: `WEZTERM_LOG=wezter
 
 Upstream's log stamps whole milliseconds by default, which cannot resolve a comparison at this scale. The latency build therefore applies one patch, kept in `scripts/patches/wezterm-log-micros.patch`: `%H:%M:%S%.3f` becomes `%.6f` in `env-bootstrap/src/ringlog.rs`, the function that formats every log line. It changes the timestamp the logger prints and nothing else, so the code under test is untouched; the baseline build used for size, memory and throughput stays unpatched. Cargo needed `cargo clean -p env-bootstrap` before it took the change; without it the build reported "Fresh" and the old binary ran.
 
-Two facts about upstream's frames, both measured rather than assumed. It paints twice per key: at about 0.3 ms and about 1.2 ms. And a child that answers 50 ms after the key gets its answer painted only in the third and fourth paints, at about 55 ms, so the paints at 0.3 and 1.2 ms carry no answer and the answer's own paint follows the child. With a real shell the echo comes back in about 0.15 ms, before the first paint starts, so that first paint is the frame that shows it.
+Upstream paints twice per key, at about 0.3 ms and about 1.2 ms. A child that answers 50 ms after the key gets its answer painted only in the third and fourth paints, at about 55 ms, so the paints at 0.3 and 1.2 ms carry no answer and the answer's own paint follows the child. With a real shell the echo comes back in about 0.15 ms, before the first paint starts, so that first paint is the frame that shows it.
 
-What it measures: **the app has the key to the app has handed the frame to the compositor**. Our probe starts in `window_event` and ends when `present()` returns, so it holds the window-system path, the emulator, the pty round trip and the draw. What it leaves out:
+What it measures: the app has the key to the app has handed the frame to the compositor. Our probe starts in `window_event` and ends when `present()` returns, so it holds the window-system path, the emulator, the pty round trip and the draw. What it leaves out:
 
 - the compositor's own input path before our window, because the injector writes to the focused surface;
 - the time until the display shows the frame, because our `present()` returns at once when nothing else is queued. That part is up to one refresh, and the method note's capture client would measure it. It is not built.
@@ -132,19 +132,19 @@ Against the two limits:
 
 | Limit | Reading | Verdict |
 |---|---|---|
-| At most 1.00 of upstream | 0.345/0.363 = **0.95** at p50, 0.444/0.530 = **0.84** at p95 | **met** |
-| At most 2 frames (11.11 ms at 180 Hz) | our p95 to the handover is 0.575 ms, 0.10 of a frame, but the last part of the path, the frame reaching the display, is not measured | **not scored** |
+| At most 1.00 of upstream | 0.345/0.363 = 0.95 at p50, 0.444/0.530 = 0.84 at p95 | met |
+| At most 2 frames (11.11 ms at 180 Hz) | our p95 to the handover is 0.575 ms, 0.10 of a frame, but the last part of the path, the frame reaching the display, is not measured | not scored |
 
 So the parity limit is scored and met. The 2-frame limit is not scored, because nothing in this harness observes the display. The plan for that is the two clients in "Parts to write" above, and they are not built:
 
 - `wgpu` reads no `wp_presentation` feedback, so our own app cannot report when its frame was presented. Only the surface's owner receives that feedback, and `wgpu` owns our surface.
-- The capture client needs `zkde_screencast_unstable_v1` plus a PipeWire consumer. What the compositor's stream offers was probed on 2026-12-12; see below. It is not the DMA-BUF path this note assumed.
+- The capture client needs `zkde_screencast_unstable_v1` plus a PipeWire consumer. What the compositor's stream offers was probed on 2026-12-12; see below. The stream uses CPU-readable buffers, not DMA-BUF.
 
 The numbers do say how much room there is: at 0.575 ms to the handover, one refresh of the named mode would still leave the whole path at 6.13 ms, 1.10 frames. That is an estimate from the handover, and an estimate is not a measurement.
 
 What the numbers say about the app: the pty echo comes back in about 130 µs, so most of the 0.345 ms is our own path, and the drawing is not the limit. The earlier 0.46 ms reading included the submit; the marker now stops before it, which is where upstream's stops.
 
-Two traps found while building the rig, both recorded in `findings.md`: `kwin_wayland --virtual` is a compositor in a window whose DBus output configuration is the host's, so `kscreen-doctor` from inside it edits the owner's displays; and a private session without its own `XDG_CONFIG_HOME` writes the owner's `kwinoutputconfig.json`.
+Two traps found while building the rig: `kwin_wayland --virtual` is a compositor in a window whose DBus output configuration is the host's, so `kscreen-doctor` from inside it edits the owner's displays; and a private session without its own `XDG_CONFIG_HOME` writes the owner's `kwinoutputconfig.json`.
 
 ## What the screencast actually offers (probed 2026-12-12)
 
@@ -159,9 +159,9 @@ node=257
 The node is `media.class = Stream/Output/Video`, `media.name = kwin-screencast-Virtual-0`, `node.name = kwin_wayland`, owned by a KWin PipeWire client, with one port. Two `pw-cli enum-params 257 EnumFormat` answers describe what it will carry:
 
 - `mediaType video`, `mediaSubtype raw`, size as a range from 200x200 to 10000x10000, default 1280x720.
-- Video formats: **`BGRA` and `BGRx`**. `DMA_DRM` is not offered at all.
+- Video formats: `BGRA` and `BGRx`. `DMA_DRM` is not offered at all.
 
-So this note's earlier sentence that the frames arrive as DMA-BUF was **wrong**: it was never checked, and the format list says the opposite. BGRA and BGRx are formats carried in CPU-accessible memory, which would mean the pixel data can be read with a mapping rather than a GPU import.
+The format list offers BGRA and BGRx; DMA-BUF is not offered. BGRA and BGRx are carried in CPU-accessible memory, so the pixel data can be read through a mapping without a GPU import.
 
 What is not settled is whether a separate process may attach at all. With the node alive, both `gst-launch-1.0 pipewiresrc path=257` and `pw-cat --record --target 257` failed: `stream error: target not found`, PipeWire error -32, and `pw-cat` said `no target node available`. The node and its port existed and were visible, so the refusal is an access rule, not a missing node: KWin appears to allow only the requesting client to link to it, which is what the portal is. The probe could not confirm how the buffers are actually carried, because it could not get a buffer.
 
@@ -184,15 +184,15 @@ node=257
 | Port list | `pw-link -o 257` | empty |
 | Registry, manager client | `pw-dump` | node 257 and its port are listed |
 
-The difference between the listed and the failing cases is who is asking. `pw-dump` connects with `remote.intention = manager` and sees the object; `gst` and `pw-cat` connect as ordinary clients, and to them the node cannot be targeted at all, by id or by serial. That is the shape of a **restricted object**: PipeWire lets a privileged viewer list it but keeps it out of an ordinary client's registry, so a stream that names it as its target fails with `-ENOENT`.
+The difference between the listed and the failing cases is who is asking. `pw-dump` connects with `remote.intention = manager` and sees the object; `gst` and `pw-cat` connect as ordinary clients, and to them the node cannot be targeted at all, by id or by serial. That is the shape of a restricted object: PipeWire lets a privileged viewer list it but keeps it out of an ordinary client's registry, so a stream that names it as its target fails with `-ENOENT`.
 
-Who is allowed, then? The portal. `org.freedesktop.portal.ScreenCast` is present on the session bus, and its documented way to consume a screencast is `OpenPipeWireRemote`, which returns a **file descriptor** of a PipeWire connection that carries the permission. `zkde_screencast_unstable_v1` has no such fd in any of its requests, which is consistent with the node being reachable only through the portal's connection.
+Who is allowed, then? The portal. `org.freedesktop.portal.ScreenCast` is present on the session bus, and its documented way to consume a screencast is `OpenPipeWireRemote`, which returns a file descriptor of a PipeWire connection that carries the permission. `zkde_screencast_unstable_v1` has no such fd in any of its requests, which is consistent with the node being reachable only through the portal's connection.
 
-That was not tested on purpose at first: the portal shows a consent dialog in the owner's session. It was tested on 2026-12-12, with the dialog left for the owner to accept or refuse.
+That path was not tested at first because the portal shows a consent dialog in the owner's session. On 2026-12-12 it was tested, with the dialog left for the owner to accept or refuse.
 
-Test: a PyGObject `Gio` client on the session bus ran `CreateSession`, `SelectSources` (monitor, cursor hidden), `Start` and then `OpenPipeWireRemote`, with a 50 s timeout on each answer. What the owner saw on screen was the standard portal dialog: a **"Screen Sharing"** window titled by the portal that lists the selectable screens, and a **Share** and a **Cancel** button, plus the Screen Sharing indicator in the system tray once a stream starts. Nothing is captured until Share is pressed.
+Test: a PyGObject `Gio` client on the session bus ran `CreateSession`, `SelectSources` (monitor, cursor hidden), `Start` and then `OpenPipeWireRemote`, with a 50 s timeout on each answer. What the owner saw on screen was the standard portal dialog: a "Screen Sharing" window titled by the portal that lists the selectable screens, and a Share and a Cancel button, plus the Screen Sharing indicator in the system tray once a stream starts. Nothing is captured until Share is pressed.
 
-Result on the second attempt, 2026-12-12: **it works, and no dialog appeared.** `CreateSession`, `SelectSources`, `Start` and `OpenPipeWireRemote` all answered with `code=0`, the first three at 0.0 s, `Start` at 5.6 s, and no window was shown and no click was made. The first attempt's silence was a fault in the probe, not a refusal: it dropped its D-Bus connection, so the request answers had nowhere to go, and it also listened for the answer only after making the call. Both are fixed: one connection for the run, one subscription before the first request. The owner should know that on this machine a plain session-bus client can start a monitor screencast with no consent dialog.
+Result on the second attempt, 2026-12-12: it works, and no dialog appeared. `CreateSession`, `SelectSources`, `Start` and `OpenPipeWireRemote` all answered with `code=0`, the first three at 0.0 s, `Start` at 5.6 s, and no window was shown and no click was made. The first attempt's silence was a fault in the probe, not a refusal: it dropped its D-Bus connection, so the request answers had nowhere to go, and it also listened for the answer only after making the call. Both are fixed: one connection for the run, one subscription before the first request. The owner should know that on this machine a plain session-bus client can start a monitor screencast with no consent dialog.
 
 The stream: `streams: [(257, {mapping_id: DP-1, pipewire-serial: 17927, size: 2560x1440, source_type: 1})]`, and `OpenPipeWireRemote` returned fd 9.
 
@@ -205,7 +205,7 @@ caps = video/x-raw, format=(string)BGRA, width=(int)2560, height=(int)1440,
 raw frame: 14745600 bytes = 2560 x 1440 x 4, pixels present
 ```
 
-So the buffers are **`BGRA` in ordinary CPU-readable memory**, one 14,745,600-byte frame, with no `memory:DMABuf` feature on the caps, a variable frame rate (0/1, live) and a maximum of 179.998 fps. That matches the format list the node advertised (`BGRA`, `BGRx`, no `DMA_DRM`) and settles the memory question: no GPU import path is needed to read these frames.
+So the buffers are `BGRA` in ordinary CPU-readable memory, one 14,745,600-byte frame, with no `memory:DMABuf` feature on the caps, a variable frame rate (0/1, live) and a maximum of 179.998 fps. That matches the format list the node advertised (`BGRA`, `BGRx`, no `DMA_DRM`) and settles the memory question: no GPU import path is needed to read these frames.
 
 What that means for a capture client: the portal fd plus the node id is a working route, and the frames are CPU-readable, so a capture client is a small amount of GStreamer or libpipewire code. The cost is a portal session per run, and on this machine that cost is not a dialog but a D-Bus call that is granted silently.
 
@@ -220,13 +220,13 @@ The plan was to patch `wgpu` so the app can read `wp_presentation` for the frame
 The work, now built:
 
 - `vendor/winit` (1.3 MB, `winit 0.30.13`) with one added accessor, `WindowExtWayland::wayland_surface() -> Option<WlSurface>`, beside `xdg_toplevel()`. It returns the proxy itself rather than a raw pointer, so the app gets an object it can send requests on, and `[patch.crates-io]` points at it. Nothing else in the crate is changed.
-- `src/app/present.rs`: binds `wp_presentation` (v1..=2) on the connection that owns the surface, asks for `feedback` on the surface **before** the frame is committed and flushes, then waits up to 20 ms for `presented` and reports its `tv_sec_hi/tv_sec_lo/tv_nsec`. It is constructed only when `TRYBIT_TERMINAL_LATENCY_LOG` names a file, so the shipped path neither binds the global nor waits.
+- `src/app/present.rs`: binds `wp_presentation` (v1..=2) on the connection that owns the surface, asks for `feedback` on the surface before the frame is committed and flushes, then waits up to 20 ms for `presented` and reports its `tv_sec_hi/tv_sec_lo/tv_nsec`. It is constructed only when `TRYBIT_TERMINAL_LATENCY_LOG` names a file, so the shipped path neither binds the global nor waits.
 - The compositor's clock is `CLOCK_MONOTONIC` (`clock_id = 1`, read back and logged), so its timestamp lands on the probe's own zero, taken with `clock_gettime` at start; `presented_us` in the log is on the same scale as `key_us`. A compositor that names another clock turns the measurement off (the timestamp is dropped, `presented_us=-1`) instead of reporting a number on the wrong scale.
 
 Two things had to be got right before the number meant anything, and both were wrong in the first build:
 
-- **Which frame answered.** The first version took any `presented` event and reported frames 6 s old, because the first frame of a run is presented long after it was committed. The module now remembers the `ObjectId` of the feedback it asked for and drops answers to any other.
-- **A frame cannot be shown before it is sent.** A timestamp earlier than our own `present_us` is a stale frame; those are dropped and logged as `-1` rather than folded into the percentiles.
+- Which frame answered. The first version took any `presented` event and reported frames 6 s old, because the first frame of a run is presented long after it was committed. The module now remembers the `ObjectId` of the feedback it asked for and drops answers to any other.
+- A frame cannot be shown before it is sent. A timestamp earlier than our own `present_us` is a stale frame; those are dropped and logged as `-1` rather than folded into the percentiles.
 
 `wp_fifo_manager_v1` (KWin offers it) makes the commit wait for the right refresh, which is why `present()` returns in 0.1 ms and why the display information has to come from feedback instead.
 
@@ -241,13 +241,13 @@ Run: `scripts/latency.sh`, private `kwin_wayland --virtual` at `2560x1440@60`, 2
 | key to `presented` | 9.854 ms | 16.969 ms | 52.834 ms |
 | same, in frames of the rig's 60 Hz | 0.59 | 1.02 | 3.17 |
 
-200 of 200 samples carried a `presented` timestamp. The maximum is the **first** frame of the run, which pays for the pipeline's first commit; the p95 is what the budget is written against.
+200 of 200 samples carried a `presented` timestamp. The maximum is the first frame of the run, which pays for the pipeline's first commit; the p95 is what the budget is written against.
 
-Against the limit: **1.02 frames at p95 is inside the 2-frame limit**, and that is the reading the budget is written in, because one frame is one refresh of the mode in use. The absolute reading at 180 Hz needs the owner's display; it is below.
+Against the limit: 1.02 frames at p95 is inside the 2-frame limit, and that is the reading the budget is written in, because one frame is one refresh of the mode in use. The absolute reading at 180 Hz needs the owner's display; it is below.
 
 ### The 180 Hz reading, 2026-12-12
 
-Rig B, on the owner's own session: `DP-1`, `2560x1440`, refresh `179.998 Hz`, and the compositor's own reported frame period is **5,555,617 ns**, so a frame is 5.556 ms and 2 frames are 11.111 ms. Run: `scripts/latency-real.sh`, 80 injected keys 150 ms apart, `target/release/trybit-terminal`, `LATENCY_REFRESH_HZ=179.998 scripts/latency_stats.py`:
+Rig B, on the owner's own session: `DP-1`, `2560x1440`, refresh `179.998 Hz`, and the compositor's own reported frame period is 5,555,617 ns, so a frame is 5.556 ms and 2 frames are 11.111 ms. Run: `scripts/latency-real.sh`, 80 injected keys 150 ms apart, `target/release/trybit-terminal`, `LATENCY_REFRESH_HZ=179.998 scripts/latency_stats.py`:
 
 | Segment | p50 | p95 | max |
 |---|---|---|---|
@@ -256,43 +256,43 @@ Rig B, on the owner's own session: `DP-1`, `2560x1440`, refresh `179.998 Hz`, an
 | key to `presented` | 7.050 ms | 10.207 ms | 10.557 ms |
 | same, in frames of 180 Hz | 1.27 | 1.84 | 1.90 |
 
-**Met: p95 10.207 ms is under the 11.111 ms limit, and 1.84 frames is under 2.** The reading holds the same shape as the 60 Hz run (the drawn part is unchanged at about 0.4 ms; almost all of it is the wait for the display).
+Met: p95 10.207 ms is under the 11.111 ms limit, and 1.84 frames is under 2. The reading holds the same shape as the 60 Hz run (the drawn part is unchanged at about 0.4 ms; almost all of it is the wait for the display).
 
 On 2026-12-16 the probe was checked again on the phase 8 build. While `TRYBIT_TERMINAL_LATENCY_LOG` is set, the app leaves `pre_present_notify`'s frame-callback pacing off: the probe reads `wp_presentation` events on the shared Wayland connection, and winit would otherwise wait for a frame callback the probe has already read on its own queue until the next input event, which batches keys and delays redraws. The normal path, and the resize path, still request the frame callback. With that change the 200-key private run logs one line per key. The phase 8 latency regression was also traced to `scripts/latency.sh` not pinning `SHELL=/bin/sh`: TryBit inherited zsh while upstream ran with sh. The script now sets `SHELL=/bin/sh`, and the final 200-key run measured drawn p50 0.331 ms, p95 0.757 ms against upstream's 0.386/0.776 ms; see `docs/perf/README.md` under "Phase 8 final measurements".
 
 Two things about rig B are worth writing down:
 
-- **The window must be clicked.** KWin did not give an unfocused window the focus, and `Window::focus_window()` did not change that: two runs got no keys at all rather than typing them into the wrong window. The driver refuses to send a key until the app prints `latency: focus true`, and stops the injector if it prints `latency: focus false`. That guard fired twice on 2026-12-12 and is why some attempts have fewer than 80 samples or none.
-- **The app prints the frame period it is scored against.** `presented` carries the compositor's `refresh`, so the log line `latency: compositor frame period 5555617 ns` is the compositor telling us the mode, not a number copied from a settings dialog.
+- The window must be clicked. KWin did not give an unfocused window the focus, and `Window::focus_window()` did not change that: two runs got no keys at all rather than typing them into the wrong window. The driver refuses to send a key until the app prints `latency: focus true`, and stops the injector if it prints `latency: focus false`. That guard fired twice on 2026-12-12 and is why some attempts have fewer than 80 samples or none.
+- The app prints the frame period it is scored against. `presented` carries the compositor's `refresh`, so the log line `latency: compositor frame period 5555617 ns` is the compositor telling us the mode, not a number copied from a settings dialog.
 
 ## Real-app harness refresh (2026-12-21)
 
 The harness now measures the real app and its current features, not a synthetic grid:
 
-- **Startup probe:** `src/app/latency.rs` records a `startup` line on the frame that
+- Startup probe: `src/app/latency.rs` records a `startup` line on the frame that
   first shows shell output, with `echo_us`, `drawn_us`, `present_us`, `presented_us` and
   `presented_wall_ns` (the compositor's shown time on `CLOCK_REALTIME`). The `start`
   benchmark takes process start just before exec and compares it with
   `presented_wall_ns`, so the cold-start row is the first presented frame instead of
   shell start. Upstream still uses a shell marker because its log has no first-frame
   timestamp.
-- **UI action probe:** the app logs `action=<name> key_us=... drawn_us=... present_us=...
+- UI action probe: the app logs `action=<name> key_us=... drawn_us=... present_us=...
   presented_us=...` for palette, settings, sidebar, snippet group, split, close-pane
   and escape chords. `examples/type_keys.rs` sends those chords (`actions <gap_ms>
   <action>...`) through `org_kde_kwin_fake_input`.
-- **Action-only mode:** `TRYBIT_TERMINAL_NO_PRESENT=1` stops the probe from creating
+- Action-only mode: `TRYBIT_TERMINAL_NO_PRESENT=1` stops the probe from creating
   `Present` and reading `wp_presentation` feedback on the shared Wayland connection.
   A panel that requests every-frame redraws (palette, settings, snippets) made the
   probe's read steal or delay injected keys in the smoke tests; with this mode the
   action sequence is reliable and reports key-to-drawn and key-to-handover only.
   Echo runs keep presentation feedback on.
-- **Same-session upstream:** `./scripts/bench.sh latency` builds the patched upstream
+- Same-session upstream: `./scripts/bench.sh latency` builds the patched upstream
   latency binary if needed, saves both `wezterm` and `wezterm-gui` in
   `$BENCH_DIR/wezterm-latency-bin/`, measures upstream default and TryBit default/rich
   echo plus the rich UI chords, and restores the baseline binaries and unpatched
   source afterwards. The patched upstream run uses a temporary Lua config
   `return { debug_key_events = true }`.
-- **Coverage:** both default and rich configs use isolated `TRYBIT_TERMINAL_CONFIG`
+- Coverage: both default and rich configs use isolated `TRYBIT_TERMINAL_CONFIG`
   directories; the rich config restores a two-tab window with three split panes,
   profiles and pinned/global snippets. The stats script reports echo, startup, aggregate
   UI and per-action drawn/present/handover percentiles.

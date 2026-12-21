@@ -32,7 +32,7 @@ Command: `cargo build --release -j 6` in `~/.cache/trybit/terminal/baseline/wezt
 | Throughput | 8,412 ms for 200 MB, 23 MB/s, median of 3 (8,412 / 8,426 / 8,383) | `./scripts/bench.sh throughput`: `cat` of a 200 MB file until it returns |
 | Input-to-photon latency | met: key to `presented` p95 10.207 ms on the owner's 180 Hz display, which is 1.84 frames; parity also met: see "Input latency, measured" below | the app times itself to the handover, and reads `wp_presentation` for its own surface through a vendored `winit` |
 
-Two honest notes on the numbers above. The start figure is **process start to a usable shell**, not to the first frame: upstream has no frame timestamp we can read, so it is a lower bound. The first idle run measured 111,280 kB with a cold font cache; the three runs above came after it. A ratio against these numbers is only valid when both binaries are measured the same way.
+Two limits apply to the numbers above. The start figure is process start to a usable shell, not to the first frame: upstream has no frame timestamp we can read, so it is a lower bound. The first idle run measured 111,280 kB with a cold font cache; the three runs above came after it. A ratio against these numbers is only valid when both binaries are measured the same way.
 
 Dropped frames during the throughput run are not counted yet: it needs a frame counter we add with our own renderer in phase 3.
 
@@ -82,7 +82,7 @@ Evidence:
 - `~/.config/kwinoutputconfig.json` was written at 13:52:43 today, and the journal shows the lock screen coming up at 13:52:41 and the output being configured again. That is the only display configuration event in this boot.
 - The interval is exactly one period, p95 within 0.15 ms of p50, over 300 frames on both backends. A free-running loop would not sit on 5.55 ms.
 
-Not proven: that the output was at 60 Hz during the phase 3 runs. The arithmetic fits (16.67 ms is one refresh at 60 Hz), but no log records the earlier mode. The owner can confirm whether the refresh rate or HDR changed at 13:52 today. The 60 Hz run below measures what this code does on a 60 Hz mode, which is the part that can be measured today.
+Not proven: that the output was at 60 Hz during the phase 3 runs. The arithmetic fits (16.67 ms is one refresh at 60 Hz), but no log records the earlier mode. No log records the display mode at the time of those runs. The 60 Hz run below measures what this code does on a 60 Hz mode, which is the part that can be measured today.
 
 ## Display at 60 Hz, measured (2026-12-12)
 
@@ -133,8 +133,8 @@ The old absolute `p95 <= 16 ms` figure was one refresh at 60 Hz, so it was never
 
 The owner adopted the input-latency budget proposed at the end of the renderer spike, replacing the phase 1 figure in `docs/charter.md` row 6. It has two limits, and both must hold:
 
-1. **At most 1.00 of upstream, at the same display rate.** Upstream and TryBit are timed on the same display mode in the same session, with the same injector. This is the parity limit: it says we did not make input slower than the terminal we came from.
-2. **At most 2 frames.** One frame is one refresh of the mode in use, so the limit follows the display, not a millisecond figure that is wrong on every other display.
+1. At most 1.00 of upstream, at the same display rate. Upstream and TryBit are timed on the same display mode in the same session, with the same injector. This is the parity limit: it says we did not make input slower than the terminal we came from.
+2. At most 2 frames. One frame is one refresh of the mode in use, so the limit follows the display, not a millisecond figure that is wrong on every other display.
 
 Display mode this budget is measured on: `2560x1440@180.00` on `DP-1`, VRR `Never`, HDR enabled (`kscreen-doctor -o`, 2026-12-12). One refresh there is 5.56 ms, so the 2-frame limit is 11.11 ms, and at `2560x1440@59.95` the same rule gives 33.36 ms. The mode is named because the frame period sets the limit: a run at another mode reports its own period, and the 2-frame limit is computed from it, not from 11.11 ms.
 
@@ -174,10 +174,10 @@ Upstream's own log stamps whole milliseconds, so the latency run uses a build wi
 | At most 1.00 of upstream | 0.345/0.363 = 0.95 at p50, 0.444/0.530 = 0.84 at p95 | met |
 | At most 2 frames (11.111 ms at 180 Hz) | key to `presented` p50 7.050 ms, p95 10.207 ms, max 10.557 ms on `DP-1` at 179.998 Hz; the compositor reports a 5,555,617 ns frame | met |
 
-Three limits on these numbers, all of them written down rather than smoothed over:
+Three limits apply to these numbers:
 
 - The display part is measured: the app asks the compositor for `wp_presentation` feedback on its own surface, just before the commit, and records the `presented` timestamp on `CLOCK_MONOTONIC`. That needed one accessor in a vendored `winit`; `wgpu` reads no feedback itself. Two rigs are run: the private 60 Hz session for regression, and the owner's 180 Hz display for the budget. The 180 Hz number is the one the budget is scored on.
-- The capture route is no longer needed for the number, but it is now known to work: the portal's `OpenPipeWireRemote` returns an fd, no consent dialog appears on this machine, and the stream delivers `BGRA` frames of 2560x1440 in CPU memory (`docs/perf/input-latency-method.md`). A separate PipeWire consumer cannot attach to KWin's screencast node without that fd, and the node offers `BGRA` and `BGRx` rather than `DMA_DRM`, so the earlier DMA-BUF claim in this file was wrong.
+- The capture route is no longer needed for the number, but it works: the portal's `OpenPipeWireRemote` returns an fd, no consent dialog appears on this machine, and the stream delivers `BGRA` frames of 2560x1440 in CPU memory (`docs/perf/input-latency-method.md`). A separate PipeWire consumer cannot attach to KWin's screencast node without that fd; the node offers `BGRA` and `BGRx`.
 - The rig's output is 60 Hz, not the named 180 Hz, because a private session takes its output configuration from the host. The interval holds no wait for the display, so the 180 Hz frame is the right one to score it against, and it is the tighter limit.
 - Both binaries are compared at the point their own logs can report: ours before the submit, upstream at the end of `paint_impl` and before its commit.
 
@@ -199,7 +199,7 @@ Measured on the same machine, depot and toolchain as the baseline, with the pinn
 Notes on the input-latency row:
 
 - The parity half compares key-to-drawn against upstream's first paint after the same key event, as in phase 4. The latency build of upstream, with the microsecond log patch, was built temporarily for this run and the baseline binary and source were restored unpatched. TryBit's probe leaves `pre_present_notify`'s frame-callback pacing off while `TRYBIT_TERMINAL_LATENCY_LOG` is set; otherwise the probe's read of the shared Wayland connection consumes the frame callback that winit waits for and delays the next redraw until the next input event.
-- Parity was met in phase 4, regressed when the egui shell arrived in phase 6, and is met again on the final build. The 2.014 ms reading came first from the harness: `scripts/latency.sh` did not pin `SHELL=/bin/sh`, so TryBit inherited `/usr/bin/zsh` while upstream ran with `sh`, and zsh's line editor added about 0.4–0.5 ms to each echo. The script now sets `SHELL=/bin/sh`. The remaining cost was in our frame path: the renderer drew an empty glyph quad for each space cell, copied a 400 KB scratch buffer each frame and made two grid passes; the egui shell rebuilt its layout and sampled `/proc` on echo frames; single-pane compose copied a blank grid; pty writes went through the writer thread; and the atlas hashed every cell. The final build skips blank cells, uses one quad pass, caches the shell frame, refreshes stats after present, skips unchanged buffer uploads, takes a direct pty write path, uses a non-blocking read and an ASCII atlas table. On the final 200-key run the drawn part is p50 0.331 ms, p95 0.757 ms, 0.86 and 0.98 of upstream, so parity is **met**. A second run lost one key in the injector (199 keys) and measured drawn p50 0.331 ms, p95 0.694 ms; both runs are under upstream. The owner's 180 Hz display was not re-measured in phase 8, so the 2-frame result here is the private 60 Hz reading of 1.04 frames against the 33.33 ms limit; the 11.111 ms limit at 180 Hz is not measured on this build.
+- Parity was met in phase 4, regressed when the egui shell arrived in phase 6, and is met again on the final build. The 2.014 ms reading came first from the harness: `scripts/latency.sh` did not pin `SHELL=/bin/sh`, so TryBit inherited `/usr/bin/zsh` while upstream ran with `sh`, and zsh's line editor added about 0.4 to 0.5 ms to each echo. The script now sets `SHELL=/bin/sh`. The remaining cost was in our frame path: the renderer drew an empty glyph quad for each space cell, copied a 400 KB scratch buffer each frame and made two grid passes; the egui shell rebuilt its layout and sampled `/proc` on echo frames; single-pane compose copied a blank grid; pty writes went through the writer thread; and the atlas hashed every cell. The final build skips blank cells, uses one quad pass, caches the shell frame, refreshes stats after present, skips unchanged buffer uploads, takes a direct pty write path, uses a non-blocking read and an ASCII atlas table. On the final 200-key run the drawn part is p50 0.331 ms, p95 0.757 ms, 0.86 and 0.98 of upstream, so parity is met. A second run lost one key in the injector (199 keys) and measured drawn p50 0.331 ms, p95 0.694 ms; both runs are under upstream. The owner's 180 Hz display was not re-measured in phase 8, so the 2-frame result here is the private 60 Hz reading of 1.04 frames against the 33.33 ms limit; the 11.111 ms limit at 180 Hz is not measured on this build.
 
 ## V1 release measurements (2026-12-17)
 
@@ -290,14 +290,14 @@ threads, 15 GB RAM, Linux 7.3.9-arch1-1, Intel Arc B580, KDE Plasma Wayland. Too
 
 The harness now measures the real app with one isolated config and session per window:
 
-- **Default scenario:** one shell pane, dark theme, 3,500-line scrollback, sidebar and
+- Default scenario: one shell pane, dark theme, 3,500-line scrollback, sidebar and
   status bar, no restored session.
-- **Rich scenario:** six profiles, five profile-pinned snippets and one global snippet,
+- Rich scenario: six profiles, five profile-pinned snippets and one global snippet,
   sidebar on the right, status bar and a restored two-tab window whose active tab has
   three split panes (profiles `build`, `logs`, `notes`). Every TryBit window gets a
   fresh `TRYBIT_TERMINAL_CONFIG`; the owner's config and session are never read or
   written.
-- **Start is process start to the first presented frame that shows shell output** for
+- Start is process start to the first presented frame that shows shell output for
   TryBit, median of ten runs, default and rich. The app writes the compositor's
   `presented_wall_ns` in its `startup` line and the harness compares it with the
   clock taken just before exec. Upstream has no first-frame timestamp in its log, so
@@ -305,18 +305,18 @@ The harness now measures the real app with one isolated config and session per w
   bound and not a like-for-like first-frame comparison. The old 13 ms TryBit figure
   measured shell start only, not the first frame; the new ~111 ms figure is the first
   frame and must not be compared with that old 13 ms number.
-- **RSS** is read from `/proc/<pid>/status` after 60 s idle and after `seq 1 2000000`
+- RSS is read from `/proc/<pid>/status` after 60 s idle and after `seq 1 2000000`
   plus 12 s, for upstream and for both TryBit scenarios.
-- **Throughput** is a 200 MB `cat` through the pty, for upstream, TryBit default and
+- Throughput is a 200 MB `cat` through the pty, for upstream, TryBit default and
   TryBit rich. Dropped frames are still not counted: the app has no frame counter.
-- **Input latency** runs in the private 60 Hz `bwrap` session: upstream default with
+- Input latency runs in the private 60 Hz `bwrap` session: upstream default with
   the microsecond log patch, TryBit default echo, TryBit rich echo with the two-tab
   session restored, and TryBit rich UI action chords. The harness builds the patched
   upstream latency binary when it is missing, saves both `wezterm` and `wezterm-gui`
   under `$BENCH_DIR/wezterm-latency-bin/`, and restores the baseline binaries and clean
   source afterwards. Echo runs measure key to drawn, key to handover and key to
   `presented` (`wp_presentation`).
-- **UI action run:** ten chords 400 ms apart: `palette`, `escape`, `settings`, `escape`,
+- UI action run: ten chords 400 ms apart: `palette`, `escape`, `settings`, `escape`,
   `sidebar`, `sidebar`, `snippet_group`, `escape`, `split_horizontal`, `close_pane`.
   It sets `TRYBIT_TERMINAL_NO_PRESENT=1`, so the probe does not read presentation
   feedback on the shared Wayland socket. An open panel (palette, settings, snippets)
@@ -329,29 +329,29 @@ The harness now measures the real app with one isolated config and session per w
 | Binary, stripped | 29,288,336 B | 13,739,248 B | 0.469 | met (at most 0.60; 0.55 target met) |
 | Idle RSS | 117,672 kB | 33,764 kB default; 33,904 kB rich | 0.287 default; 0.288 rich | met (at most 0.70) |
 | Full-scrollback RSS | 122,636 kB | 37,228 kB default; 37,308 kB rich | 0.304 default; 0.304 rich | met (at most 0.70) |
-| Cold start, median of 10 | start to shell 43.5 ms (43, 43, 43, 43, 43, 44, 44, 44, 44, 46) | first presented frame default 111.475 ms (108.554–115.824); rich 113.322 ms (109.732–116.113) | not computed directly (different end points) | TryBit first-frame measured; upstream is a lower bound |
+| Cold start, median of 10 | start to shell 43.5 ms (43, 43, 43, 43, 43, 44, 44, 44, 44, 46) | first presented frame default 111.475 ms (108.554 to 115.824); rich 113.322 ms (109.732 to 116.113) | not computed directly (different end points) | TryBit first-frame measured; upstream is a lower bound |
 | Throughput, 200 MB | 8,490 ms, 23 MB/s | 7,114 ms, 28 MB/s default; 7,499 ms, 26 MB/s rich | 1.19 speed default; 1.13 rich | met (at least 1.00) |
 | Echo latency, private 60 Hz, 200 keys | painted p50 0.437 ms, p95 3.454 ms | default drawn p50 0.337 / p95 0.437 ms, presented p50 9.985 / p95 16.902 ms (1.01 frames); rich drawn p50 0.395 / p95 0.520 ms, presented p50 10.337 / p95 17.228 ms (1.03 frames) | default 0.77 at p50, 0.13 at p95; rich 0.90 at p50, 0.15 at p95 | parity met; 2-frame limit met (limit 33.33 ms at 60 Hz) |
 | UI actions, rich, 10 chords | not reported | drawn p50 9.009 ms, p95 50.649 ms (0.54 / 3.04 frames); handover p50 9.091 ms, p95 50.758 ms (0.55 / 3.05 frames) | n/a | baseline only (not a budget row); see per-action note |
 
 Notes on the run:
 
-- **UI action timings:** `palette` 26.736 ms, `close_pane` 50.649 ms (3.04 frames),
+- UI action timings: `palette` 26.736 ms, `close_pane` 50.649 ms (3.04 frames),
   `settings` 9.648 ms, `escape` p50 8.450 / p95 10.137 ms, `sidebar` p50 9.009 / p95
   9.387 ms, `snippet_group` 8.136 ms, `split_horizontal` 8.141 ms (all key-to-drawn).
   `close_pane` is the clear outlier; this is a baseline observation, not a pass/fail
   budget. The UI action numbers have no `presented` sample by design.
-- **Echo latency:** upstream painted p95 3.454 ms is higher than the 0.582 ms in the
+- Echo latency: upstream painted p95 3.454 ms is higher than the 0.582 ms in the
   1.1.0 session, while p50 is 0.437 ms; parity is still met. The 2-frame limit at the
   private rig's 60 Hz is 33.33 ms, so both TryBit echo runs meet it. The owner's 180 Hz
   display was not measured in this run (`BENCH_REAL_DISPLAY=1` enables that optional
   step with one click). Startup `presented` values in the latency runs are `-1` when
   the 20 ms feedback wait timed out; the dedicated `start` runs all got a real
   `presented_wall_ns`.
-- **Start method:** `./scripts/bench.sh start` times TryBit from just before exec to
+- Start method: `./scripts/bench.sh start` times TryBit from just before exec to
   the compositor's shown timestamp for the frame that carries the first shell output.
   Each run re-checks that the rich session restored (`session: restored 2 tab`).
-- **Rich scenario cost:** rich throughput is 5.4% slower than default (7,499 vs 7,114
+- Rich scenario cost: rich throughput is 5.4% slower than default (7,499 vs 7,114
   ms) and startup is 1.7% slower (113.322 vs 111.475 ms); both stay inside the
   existing budgets.
 
@@ -359,7 +359,7 @@ Notes on the run:
 
 Profile of the default scenario's start to first presented frame, before any
 optimization work. Same machine, rev and toolchain as the baseline above. Ten runs,
-median **111.348 ms** (min 106.883 ms, max 118.112 ms), using fresh isolated configs
+median 111.348 ms (min 106.883 ms, max 118.112 ms), using fresh isolated configs
 and the same shell wrapper and `TRYBIT_TERMINAL_LATENCY_LOG` probe as
 `./scripts/bench.sh start`. This matches the unprofiled baseline (111.475 ms).
 
@@ -401,27 +401,27 @@ The medians do not add exactly (109.622 ms listed, 111.348 ms total) because eac
 stage median comes from runs with different totals; the remainder is small setup and
 stat work between marks.
 
-**Biggest costs:**
+Biggest costs:
 
-1. **System font database walk: 49.585 ms, 44.5%.** `font::database()` calls
+1. System font database walk: 49.585 ms, 44.5%. `font::database()` calls
    `load_system_fonts()` on every start. The machine has 2,559 faces in 2,470 unique
    files (about 1.1 GB under `/usr/share/fonts` and 47 MB under the user font
 directory). This single call is larger than everything after it in the renderer setup.
-2. **wgpu setup: 23.126 ms, 20.8%.** Instance 7.676 ms, surface and adapter 7.153 ms,
+2. wgpu setup: 23.126 ms, 20.8%. Instance 7.676 ms, surface and adapter 7.153 ms,
    device 5.277 ms, swapchain configure 3.020 ms. This is Vulkan initialization and
    adapter creation on the Intel Arc B580 machine.
-3. **Display waits and the empty first frame: 16.261 ms, 14.6%.** The first frame
+3. Display waits and the empty first frame: 16.261 ms, 14.6%. The first frame
    waits 6.319 ms for presentation and the startup frame waits 9.942 ms. The first
    wait is on a frame with no shell output; the shell output was ready at 8.255 ms but
    its event was handled only at 100.677 ms, after the first frame and its wait.
-4. **Atlas first texture upload: 4.658 ms, 4.2%.** Texture creation is 0.031 ms; the
+4. Atlas first texture upload: 4.658 ms, 4.2%. Texture creation is 0.031 ms; the
    cost is almost all in the first `queue.write_texture` call. The atlas is small
    (16 columns, about 30 KB), so this is wgpu/driver first-upload overhead, not data
    volume.
-5. **Font chain and atlas build after the database: 3.494 ms, 3.1%.** Sorting 2,470
+5. Font chain and atlas build after the database: 3.494 ms, 3.1%. Sorting 2,470
    candidate faces and parsing the 2.8 MB bundled primary face costs 1.878 + 1.616
    ms.
-6. **First frame drawing: 2.720 ms, 2.4%.** First egui run and tessellation is
+6. First frame drawing: 2.720 ms, 2.4%. First egui run and tessellation is
    1.937 ms; grid drawing, shell paint, submit and present are about 0.77 ms.
 
 Smaller setup costs are event loop 2.68 ms, window 1.33 ms, shell 0.86 ms, `Shell::new`
@@ -433,12 +433,12 @@ last display refresh wait.
 
 Two startup costs from the profile were changed:
 
-- **Bundled fonts only at startup.** `font::database()` no longer calls
+- Bundled fonts only at startup. `font::database()` no longer calls
   `load_system_fonts()`. It loads only the bundled terminal face (with bundled Roboto
   already used by the shell), so the ~50 ms system font scan is gone from startup.
   Configs that name a system font fall back to the bundled face for now; changing to
   system fonts is left for a later change and must not block startup when added.
-- **Poll pty output before the first frame.** `App::draw` polls pending session output
+- Poll pty output before the first frame. `App::draw` polls pending session output
   once before composing the first frame, so the first presented frame can carry the
   shell prompt instead of drawing an empty frame and waiting for it to be shown.
 
@@ -492,23 +492,23 @@ the uncommitted harness and startup changes.
 | Binary, stripped | 29,288,336 B | 13,628,184 B | 0.465 | met (at most 0.60; 0.55 target met) |
 | Idle RSS | 117,440 kB | 30,696 kB default; 31,332 kB rich | 0.261 default; 0.267 rich | met (at most 0.70) |
 | Full-scrollback RSS | 125,056 kB | 34,528 kB default; 34,968 kB rich | 0.276 default; 0.280 rich | met (at most 0.70) |
-| Cold start, median of 10 | start to shell 43 ms (39, 41, 42, 42, 43, 43, 43, 43, 45, 49) | first presented frame default 50.892 ms (44.991–53.419); rich 54.067 ms (49.720–57.391) | not computed directly (different end points) | TryBit first-frame measured; upstream is a lower bound |
+| Cold start, median of 10 | start to shell 43 ms (39, 41, 42, 42, 43, 43, 43, 43, 45, 49) | first presented frame default 50.892 ms (44.991 to 53.419); rich 54.067 ms (49.720 to 57.391) | not computed directly (different end points) | TryBit first-frame measured; upstream is a lower bound |
 | Throughput, 200 MB | 8,487 ms, 23 MB/s | 7,257 ms, 27 MB/s default; 7,667 ms, 26 MB/s rich | 1.17 speed default; 1.11 rich | met (at least 1.00) |
 | Echo latency, private 60 Hz, 200 keys | painted p50 0.447 ms, p95 3.499 ms | default drawn p50 0.333 / p95 0.428 ms, presented p50 8.941 / p95 16.972 ms (1.02 frames); rich drawn p50 0.389 / p95 0.527 ms, presented p50 9.767 / p95 16.777 ms (1.01 frames) | default 0.75 at p50, 0.12 at p95; rich 0.87 at p50, 0.15 at p95 | parity met; 2-frame limit met (limit 33.33 ms at 60 Hz) |
 | UI actions, rich, 10 chords | not reported | drawn p50 3.819 ms, p95 50.707 ms (0.23 / 3.04 frames); handover p50 3.923 ms, p95 50.789 ms (0.24 / 3.05 frames) | n/a | baseline only (not a budget row); see per-action note |
 
 Notes on the run:
 
-- **`startup` line checked end to end:** all 20 TryBit start runs (10 default, 10 rich)
+- `startup` line checked end to end: all 20 TryBit start runs (10 default, 10 rich)
   wrote a `startup` line with `echo_us`, `drawn_us`, `present_us`, `presented_us` and a
   real `presented_wall_ns`, and the harness parsed each one to its first presented
   frame. Every rich run also passed the two-tab session restore check. Echo logs had
   201 key samples plus the `startup` line.
-- **UI action timings:** `palette` 7.325 ms, `escape` p50 3.577 / p95 5.063 ms,
+- UI action timings: `palette` 7.325 ms, `escape` p50 3.577 / p95 5.063 ms,
   `settings` 4.346 ms, `sidebar` p50 3.819 / p95 3.935 ms, `snippet_group` 3.702 ms,
   `split_horizontal` 2.852 ms, `close_pane` 50.707 ms (3.04 frames), all key-to-drawn.
   `close_pane` is still the only large outlier.
-- **Startup and budgets:** default 50.892 ms and rich 54.067 ms are close to the earlier
+- Startup and budgets: default 50.892 ms and rich 54.067 ms are close to the earlier
   50.607 ms and 53.987 ms; all size, memory, throughput and latency budgets stay met.
 - The owner's 180 Hz display and dropped-frame counting were not measured, as before.
 
@@ -552,4 +552,4 @@ The scripts are `scripts/bench.sh` and `scripts/upstream.sh`. A metric that need
 
 ## Report format
 
-One table per run, fields `metric | upstream | trybit | ratio | verdict`, and a line under it naming machine, rev and date. A phase that touches rendering, input, the emulator adapter or scrollback policy runs `all` and adds the table to `progress.md`.
+One table per run, fields `metric | upstream | trybit | ratio | verdict`, and a line under it naming machine, rev and date. A phase that touches rendering, input, the emulator adapter or scrollback policy runs `all` and adds the table to this file.

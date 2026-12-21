@@ -24,14 +24,14 @@ the helper and `SSH_ASKPASS_REQUIRE=force`.
 
 ## Alternatives
 
-- **`keyring` crate**: direct Secret Service support without a helper process, but
+- `keyring` crate: direct Secret Service support without a helper process, but
   a new direct dependency and a larger crate tree for a feature that needs only
   store, lookup and clear. Removal plan would be to swap the three functions in
   `src/secrets/` if the CLI becomes a problem.
-- **Encrypted file with `gpg`**: works without a keyring but adds a vault
+- Encrypted file with `gpg`: works without a keyring but adds a vault
   passphrase and an unlock surface that this phase does not have. The legacy vault
   design is evidence, not this phase's scope.
-- **No stored password**: the system `ssh` already handles keys and agent, but
+- No stored password: the system `ssh` already handles keys and agent, but
   then the phase's keyring criterion is unmet.
 
 ## Consequences

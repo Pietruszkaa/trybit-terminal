@@ -52,7 +52,7 @@ scrollback = 3500
 # icon = "server"
 # [profiles.box.ssh]
 # host = "box.example.org"
-# user = "lester"
+# user = "name"
 # port = 22
 # hops = ["gate"]
 # key = "~/.ssh/id_ed25519"

@@ -68,7 +68,7 @@ font_weight = 500         # optional, 100 to 900
 # font_bold_family and font_bold_weight are optional too
 [profiles.box.ssh]
 host = "box.example.org"
-user = "lester"
+user = "name"
 port = 22
 hops = ["gate"]          # a host, or the name of another SSH profile
 key = "~/.ssh/id_ed25519" # optional: passed to ssh with -i
@@ -178,7 +178,7 @@ same as at start, and the log says which face is on the screen.
 
 A family name is matched exactly first. A name that differs only in case and spacing is
 tried next, so `Literation Mono Nerd Font Mono` finds the `LiterationMono Nerd Font Mono`
-family inside the file. That matters because a family that silently falls back looks
+family inside the file. Without this check, a family that silently falls back looks
 exactly like a font setting that does nothing.
 
 Normal text asks the family for a face at `font_weight`; bold text asks for
@@ -231,11 +231,6 @@ file apply without a restart.
 
 `scrollback` reaches the emulator: each new session starts with the configured limit, so
 600 lines of output with `scrollback = 40` keep 40.
-
-The old rule, replaced: `font_family` and `font_size` were read at start only, because the
-glyph atlas was built once, and
-rebuilding it live is its own change. A reload reports that in `findings.md` and the
-docs; it is not silent.
 
 ## Errors
 

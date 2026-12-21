@@ -2,9 +2,9 @@ Summary: the remaining TryBit Terminal work after the V1 pass, ordered into phas
 
 # Future steps
 
-This file holds work that is not in the V1 build. The phases below are ordered by
-importance. Phase 11 comes next; the custom theme and image work waits until after the
-V1 release.
+This file lists work that is not built yet. Phases 9 to 11 shipped in 1.1.0. Phase 12,
+custom themes and the app icon, is next, followed by image rendering and detached
+windows.
 
 ## Missing from the plan
 
