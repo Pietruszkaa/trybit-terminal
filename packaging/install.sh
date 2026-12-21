@@ -23,6 +23,7 @@ install_file 644 share/doc/trybit-terminal/LICENSE share/doc/trybit-terminal/LIC
 install_file 644 share/doc/trybit-terminal/THIRD-PARTY-NOTICES.md share/doc/trybit-terminal/THIRD-PARTY-NOTICES.md
 install_file 644 share/doc/trybit-terminal/RELEASE-NOTES.md share/doc/trybit-terminal/RELEASE-NOTES.md
 install_file 644 share/licenses/trybit-terminal/liberation-mono-nerd-font.txt share/licenses/trybit-terminal/liberation-mono-nerd-font.txt
+install_file 644 share/licenses/trybit-terminal/roboto.txt share/licenses/trybit-terminal/roboto.txt
 install_file 644 share/licenses/trybit-terminal/lucide.txt share/licenses/trybit-terminal/lucide.txt
 
 printf 'installed trybit-terminal %s under %s\n' "${VERSION:-unknown}" "$dest"

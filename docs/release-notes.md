@@ -2,7 +2,7 @@ Summary: release notes for TryBit Terminal 1.1.0, including the Material UI pass
 
 # TryBit Terminal 1.1.0 release notes
 
-Released 2026-12-20. This release brings the Material UI pass, a live walkthrough, and a set of settings and profile form fixes.
+Released 2026-12-21. This release brings the Material UI pass, a live walkthrough, and a set of settings and profile form fixes.
 
 ## What is in this release
 
