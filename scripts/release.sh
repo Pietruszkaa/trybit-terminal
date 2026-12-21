@@ -147,7 +147,7 @@ else
   else
     git tag -a "$TAG" -m "TryBit Terminal $VERSION"
   fi
-  git push origin main
+  git push origin HEAD:main
   git push origin "refs/tags/$TAG"
 fi
 
