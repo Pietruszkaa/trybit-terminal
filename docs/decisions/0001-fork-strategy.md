@@ -95,6 +95,31 @@ Our repository; `wezterm-term` as a git dependency on a pinned rev; our own UI, 
 3. A rev bump is its own phase item, with the full command set from `agents.md` and a note of what changed.
 4. If we ever need to modify upstream code, we vendor the six crates into `vendor/` and keep the same adapter seam. We do not carry a patch series silently.
 
+## Known advisory: `lru` 0.16.4 (RUSTSEC-2026-0253)
+
+Checked 2026-12-21 against the pinned rev and `Cargo.lock`.
+
+- **Advisory:** unsound, not a remote vulnerability. In `lru` 0.16.4, `LruCache::pop()`
+  drops the key before it detaches the node. If that key's `Drop` panics while unwinding,
+  the node stays in the list and a later eviction can write to freed memory. It needs
+  unwinding panics, `catch_unwind`, and a key type whose `Drop` can panic.
+- **Reachability in TryBit: not reachable.** TryBit has no direct `lru` dependency. The
+  only path is `wezterm-term`, which holds one cache, `image_cache:
+  LruCache<[u8; 32], Arc<ImageData>>` (`term/src/terminalstate/mod.rs`), and only calls
+  `get` and `put` on it (`term/src/terminalstate/image.rs`). It never calls `pop`,
+  `pop_entry`, `pop_lru` or `pop_mru`. The key `[u8; 32]` is a copy type with no `Drop`,
+  and `put` detaches a node before returning the replaced entry. The release profile also
+  sets `panic = "abort"`, so there is no unwinding, and neither TryBit nor `wezterm-term`
+  calls `catch_unwind`.
+- **Plan when `wezterm-term` is vendored (TASK-018):** in the vendored
+  `vendor/wezterm-term/Cargo.toml`, replace `lru.workspace = true` with
+  `lru = "0.18.2"` (or the newest 0.18 release). The `LruCache::new`, `get` and `put`
+  calls it uses are unchanged. Regenerate `Cargo.lock`, confirm `cargo tree --offline -i
+  lru` shows 0.18.2 and `cargo audit --no-fetch` no longer lists RUSTSEC-2026-0253, and
+  run the image parsing tests. If a rev bump moves `wezterm-term`'s own `lru` line first,
+  keep the bump and only carry this change while the lock still resolves 0.16.4. Until
+  then, keep the "no `pop` on the image cache" condition in the release security check.
+
 ## Revision 2026-12-11: the owner's intent, and what "fix the biggest issues" means
 
 The owner said: WezTerm is the base because it is Rust, a fork was never the idea, and the stale release leaves room to update things, read the issues and fix the biggest ones.
